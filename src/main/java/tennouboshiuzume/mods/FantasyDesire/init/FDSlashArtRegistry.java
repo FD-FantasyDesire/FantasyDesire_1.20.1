@@ -24,7 +24,8 @@ public class FDSlashArtRegistry {
         public static final RegistryObject<SlashArts> OVER_CHARGE = FD_SLASH_ARTS.register("over_charge",
                         () -> new FDSlashArts((e) -> FDCombo.OVER_CHARGE.getId()));
         public static final RegistryObject<SlashArts> ECHOING_VOID = FD_SLASH_ARTS.register("echoing_void",
-                        () -> new FDSlashArts((e) -> FDCombo.ECHOING_VOID.getId()));
+                        () -> new FDSlashArts((e) -> FDCombo.ECHOING_VOID.getId())
+                                        .setComboStateSuper((e) -> FDCombo.STARLESS_CONSTELLATION.getId()));
         public static final RegistryObject<SlashArts> FREEZE_ZERO = FD_SLASH_ARTS.register("freeze_zero",
                         () -> new FDSlashArts((e) -> FDCombo.FREEZE_ZERO.getId())
                                         .setComboStateJust((e) -> FDCombo.FREEZE_ZERO_JUST.getId()));

@@ -6,6 +6,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import tennouboshiuzume.mods.FantasyDesire.particle.BladeRiftParticleOptions;
+import tennouboshiuzume.mods.FantasyDesire.particle.CosmicCleaveParticleOptions;
 import tennouboshiuzume.mods.FantasyDesire.particle.GlowingLineParticleOptions;
 import tennouboshiuzume.mods.FantasyDesire.particle.AstraLightningParticleOptions;
 import tennouboshiuzume.mods.FantasyDesire.particle.AstraStarParticleOptions;
@@ -126,6 +127,26 @@ public class ParticleUtils {
             sendForceParticles(serverLevel, options, start.x, start.y, start.z, 1, 0, 0, 0, 0, radius);
         } else if (level.isClientSide()) {
             level.addParticle(options, true, start.x, start.y, start.z, 0, 0, 0);
+        }
+    }
+
+    /** 空间斩痕；只在服务端或客户端其中一侧调用，避免重复生成。颜色仅染边缘。 */
+    public static void spawnCosmicCleaveParticles(Level level, Vec3 start, Vec3 end, int lifetime,
+            int edgeColor) {
+        spawnCosmicCleaveParticles(level, start, end, lifetime, edgeColor, level.random.nextLong());
+    }
+
+    /** 显式种子由发送端决定；所有客户端复现同一道裂口的曲折和余屑轨迹。 */
+    public static void spawnCosmicCleaveParticles(Level level, Vec3 start, Vec3 end, int lifetime,
+            int edgeColor, long seed) {
+        CosmicCleaveParticleOptions options = new CosmicCleaveParticleOptions(start, end, lifetime, edgeColor, seed);
+        Vec3 center = start.scale(0.5).add(end.scale(0.5));
+        if (level instanceof ServerLevel serverLevel) {
+            // 包含完整长轴、同比宽厚与余屑，避免长切痕远端观察者收不到参数。
+            double radius = 96.0 + start.distanceTo(end) + 5.0;
+            sendForceParticles(serverLevel, options, center.x, center.y, center.z, 1, 0, 0, 0, 0, radius);
+        } else if (level.isClientSide()) {
+            level.addParticle(options, true, center.x, center.y, center.z, 0, 0, 0);
         }
     }
 

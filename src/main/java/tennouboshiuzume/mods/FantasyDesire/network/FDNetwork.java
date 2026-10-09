@@ -13,10 +13,12 @@ import tennouboshiuzume.mods.FantasyDesire.FantasyDesire;
 import tennouboshiuzume.mods.FantasyDesire.client.PlayerVisualStateCache;
 
 import java.util.UUID;
+import java.util.Optional;
+import net.minecraftforge.network.NetworkDirection;
 import java.util.function.Supplier;
 
 public final class FDNetwork {
-    private static final String PROTOCOL_VERSION = "1";
+    private static final String PROTOCOL_VERSION = "2";
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(FantasyDesire.MODID, "main"),
             () -> PROTOCOL_VERSION,
@@ -31,6 +33,15 @@ public final class FDNetwork {
                 PlayerVisualStateMessage::encode,
                 PlayerVisualStateMessage::decode,
                 PlayerVisualStateMessage::handle);
+        CHANNEL.registerMessage(1, StarlessMessages.Snapshot.class, StarlessMessages.Snapshot::encode,
+                StarlessMessages.Snapshot::decode, StarlessMessages.Snapshot::handle,
+                Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        CHANNEL.registerMessage(2, StarlessMessages.Burst.class, StarlessMessages.Burst::encode,
+                StarlessMessages.Burst::decode, StarlessMessages.Burst::handle,
+                Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        CHANNEL.registerMessage(3, StarlessMessages.AirSlash.class, StarlessMessages.AirSlash::encode,
+                StarlessMessages.AirSlash::decode, StarlessMessages.AirSlash::handle,
+                Optional.of(NetworkDirection.PLAY_TO_SERVER));
     }
 
     public static void sendToTrackingAndSelf(ServerPlayer player, PlayerVisualStateMessage message) {

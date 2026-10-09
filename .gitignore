@@ -24,10 +24,23 @@ run2
 net
 run-data
 deplib
-plans
+/plans/
 .vscode
 docs
-logs
+artwork
+shaderDev
+tools
+
+logs/
+*.log
+*.log.*
+*.tmp
+*.temp
+*.bak
+*~
+hs_err_pid*.log
+replay_pid*.log
+*.hprof
 
 # datagen cache
 src/generated/resources/.cache/
@@ -36,7 +49,7 @@ src/generated/resources/.cache/
 forge*changelog.txt
 
 # some shader else 
-shaderDev/SuperNovaConvergence
+shaderDev/Shaders/SuperNovaConvergence
 shaderDev/SomeShaderPacks 
 
 # no ready for public yet (我很确定没写完，可视化glsl真麻烦)

@@ -25,6 +25,7 @@ import tennouboshiuzume.mods.FantasyDesire.damagesource.FDDamageSource;
 import tennouboshiuzume.mods.FantasyDesire.items.fantasyslashblade.IFantasySlashBladeState;
 import tennouboshiuzume.mods.FantasyDesire.slasharts.*;
 import tennouboshiuzume.mods.FantasyDesire.specialeffects.effects.starlessnight.StarlessNightEffects;
+import tennouboshiuzume.mods.FantasyDesire.specialeffects.effects.starlessnight.StarlessConstellation;
 import tennouboshiuzume.mods.FantasyDesire.utils.AddonSlashUtils;
 import tennouboshiuzume.mods.FantasyDesire.utils.CapabilityUtils;
 import tennouboshiuzume.mods.FantasyDesire.utils.ItemUtils;
@@ -550,6 +551,17 @@ public class FDCombo extends ComboStateRegistry {
                                                 StunManager.setStun(target, 40);
                                                 TwinSlash.HitEffect(target, 5f);
                                         })::build);
+        // 无星之夜超 SA：短起手后恢复自由操作，星阵拥有独立生命周期。
+        public static final RegistryObject<ComboState> STARLESS_CONSTELLATION = FD_COMBO_STATES.register(
+                        "starless_constellation",
+                        ComboState.Builder.newInstance().startAndEnd(0, 20).priority(50)
+                                        .motionLoc(DefaultResources.ExMotionLocation)
+                                        .next(ComboState.TimeoutNext.buildFromFrame(12,
+                                                        entity -> SlashBlade.prefix("none")))
+                                        .nextOfTimeout(entity -> SlashBlade.prefix("none"))
+                                        .clickAction(StarlessConstellation::cast)
+                                        ::build);
+
         // 虚空回响
         public static final RegistryObject<ComboState> ECHOING_VOID = FD_COMBO_STATES.register("echoing_void",
                         ComboState.Builder.newInstance().startAndEnd(0, 1).priority(50)

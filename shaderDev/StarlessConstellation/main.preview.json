@@ -1,0 +1,14 @@
+{
+  "shader": "../../src/main/resources/assets/fantasydesire/shaders/core/fd_starless_effect.json",
+  "target": "screen",
+  "volumeScale":0.5,
+  "state": {"depthTest":false,"depthWrite":false,"cull":false},
+  "camera": {"yaw":35,"pitch":15,"distance":12,"fov":60},
+  "textures": {"DepthSampler":"@scene_depth","AuraSampler":"@volume_color"},
+  "uniforms": {"EffectRadius":6,"EffectSeed":37,"LifeOpacity":1,"EffectMode":1,"OwnerMarker":0,"Selected":0},
+  "bindings": {
+    "InvViewProj":"inverse_view_projection_rotation",
+    "EffectCenter":{"source":"camera_relative","value":[0,3.5,0]},
+    "EffectAge":"seconds"
+  }
+}

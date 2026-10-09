@@ -19,6 +19,8 @@ public class ModDamageTypeTagsProvider extends DamageTypeTagsProvider {
 
         @Override
         protected void addTags(HolderLookup.Provider provider) {
+                // 超新星自行按会话限制贡献次数，不通过清零实体无敌帧影响其他攻击。
+                this.tag(DamageTypeTags.BYPASSES_COOLDOWN).add(FDDamageSource.SUPERNOVA);
                 // 无视护甲
                 this.tag(DamageTypeTags.BYPASSES_ARMOR)
                                 .add(FDDamageSource.DIMENSION)

@@ -833,11 +833,24 @@ public final class FDConfig {
     /** 宙极崩毁(EchoingVoid)：叠层 + 多段范围回响斩 */
     public static class EchoingVoidSa {
         public final ForgeConfigSpec.ConfigValue<Integer> voidStrikeStacks;
+        public final ForgeConfigSpec.IntValue starCount;
+        public final ForgeConfigSpec.IntValue starLifetime;
+        public final ForgeConfigSpec.DoubleValue starSelectRange;
+        public final ForgeConfigSpec.DoubleValue supernovaRadius;
+        public final ForgeConfigSpec.DoubleValue supernovaDamageRatio;
+        public final ForgeConfigSpec.IntValue supernovaHitsPerTarget;
 
         private EchoingVoidSa(ForgeConfigSpec.Builder builder) {
             push(builder, "slash_art", "echoing_void",
                     "宙极崩毁(EchoingVoid)");
             voidStrikeStacks = builder.defineInRange("void_strike_stacks", 10, 1, MAX_STACKS);
+            builder.comment("超 SA 星阵：数量、落定后寿命(tick)、选星距离(格)、爆炸半径(格)、刀伤害倍率与每目标贡献上限。");
+            starCount = builder.defineInRange("star_count", 6, 1, 12);
+            starLifetime = builder.defineInRange("star_lifetime", 200, 40, 600);
+            starSelectRange = builder.defineInRange("star_select_range", 24.0, 8.0, 48.0);
+            supernovaRadius = builder.defineInRange("supernova_radius", 6.0, 1.0, 16.0);
+            supernovaDamageRatio = builder.defineInRange("supernova_damage_ratio", 2.0, 0.0, 20.0);
+            supernovaHitsPerTarget = builder.defineInRange("supernova_hits_per_target", 3, 1, 12);
             builder.pop(3);
         }
 

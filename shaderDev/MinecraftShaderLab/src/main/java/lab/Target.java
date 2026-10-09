@@ -9,10 +9,13 @@ import java.nio.file.*;
 import static org.lwjgl.opengl.GL33C.*;
 import com.google.gson.JsonObject;
 
-/** 使用独立 RGBA8/DEPTH24 目标；采样永远不读取当前写入的附件。 */
+/** 独立 RGBA8、RGBA16F 或 RGBA32F /DEPTH24 目标；不采样当前写入附件。 */
 final class Target implements AutoCloseable {
     final int fbo,color,depth,width,height;
-    Target(int w,int h){width=w;height=h;fbo=glGenFramebuffers();glBindFramebuffer(GL_FRAMEBUFFER,fbo);color=texture(GL_RGBA8,GL_RGBA,GL_UNSIGNED_BYTE);depth=texture(GL_DEPTH_COMPONENT24,GL_DEPTH_COMPONENT,GL_UNSIGNED_INT);glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,color,0);glFramebufferTexture2D(GL_FRAMEBUFFER,GL_DEPTH_ATTACHMENT,GL_TEXTURE_2D,depth,0);if(glCheckFramebufferStatus(GL_FRAMEBUFFER)!=GL_FRAMEBUFFER_COMPLETE)throw new IllegalStateException("离屏 framebuffer 不完整");glBindFramebuffer(GL_FRAMEBUFFER,0);}
+    Target(int w,int h){this(w,h,false);}
+    Target(int w,int h,boolean hdr){this(w,h,hdr?GL_RGBA16F:GL_RGBA8);}
+    /** 数据预计算需要完整 float 精度，不能用 RGBA16F 保存轨迹坐标。 */
+    Target(int w,int h,int internal){width=w;height=h;fbo=glGenFramebuffers();glBindFramebuffer(GL_FRAMEBUFFER,fbo);color=texture(internal,GL_RGBA,internal==GL_RGBA8?GL_UNSIGNED_BYTE:GL_FLOAT);depth=texture(GL_DEPTH_COMPONENT24,GL_DEPTH_COMPONENT,GL_UNSIGNED_INT);glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,color,0);glFramebufferTexture2D(GL_FRAMEBUFFER,GL_DEPTH_ATTACHMENT,GL_TEXTURE_2D,depth,0);if(glCheckFramebufferStatus(GL_FRAMEBUFFER)!=GL_FRAMEBUFFER_COMPLETE)throw new IllegalStateException("离屏 framebuffer 不完整");glBindFramebuffer(GL_FRAMEBUFFER,0);}
     private int texture(int internal,int format,int type){int id=glGenTextures();glBindTexture(GL_TEXTURE_2D,id);glTexImage2D(GL_TEXTURE_2D,0,internal,width,height,0,format,type,(ByteBuffer)null);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);return id;}
     void bind(){glBindFramebuffer(GL_FRAMEBUFFER,fbo);glViewport(0,0,width,height);}
     void clear(){bind();glDepthMask(true);glClearColor(.035f,.05f,.08f,1);glClearDepth(1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);}

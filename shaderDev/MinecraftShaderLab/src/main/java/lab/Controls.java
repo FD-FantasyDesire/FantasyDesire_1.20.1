@@ -37,7 +37,7 @@ final class Controls {
         body.add(row(button("打开文件",()->chooseOpen()),button("加载路径",()->queue(()->renderer.load(Path.of(path.getText())))),button("重新加载",()->queue(()->renderer.load(renderer.requested)))));
         JComboBox<String> presets=new JComboBox<>(new String[]{"surface","entity","sky","depth","fantasy-rift","fantasy-void","fantasy-frost"});body.add(row(new JLabel("示例"),presets,button("打开示例",()->{String name=(String)presets.getSelectedItem();queue(()->renderer.load(renderer.root.resolve("examples/"+name+".preview.json")));})));
         body.add(label("试验对象"));body.add(row(target,entity));
-        target.addActionListener(e->{if(!updating){String value=(String)target.getSelectedItem();queue(()->{renderer.target=value;renderer.depthTest=!Set.of("sky","screen","volume").contains(value);renderer.depthWrite=value.equals("blocks")||value.equals("entity");renderer.cull=renderer.depthWrite||value.equals("volume");});}});
+        target.addActionListener(e->{if(!updating){String value=(String)target.getSelectedItem();queue(()->{if((renderer.geometryProgram!=null||renderer.dataProgram!=null)&&!value.equals("screen"))throw new IOException("独立数据或几何 pass 需要 screen target");renderer.target=value;renderer.depthTest=!Set.of("sky","screen","volume").contains(value);renderer.depthWrite=value.equals("blocks")||value.equals("entity");renderer.cull=renderer.depthWrite||value.equals("volume");});}});
         entity.addActionListener(e->{if(!updating){String value=(String)entity.getSelectedItem();queue(()->renderer.entity=value);}});
         body.add(row(depth,write,cull));body.add(row(overlay));
         depth.addActionListener(e->{if(!updating){boolean value=depth.isSelected();queue(()->renderer.depthTest=value);}});
@@ -70,13 +70,17 @@ final class Controls {
         if(renderer.project==null)throw new IOException("请先加载 shader");
         JsonObject json=renderer.project.preview.deepCopy();
         json.addProperty("shader",out.getParent().relativize(renderer.project.descriptor).toString().replace('\\','/'));json.addProperty("target",renderer.target);json.addProperty("entity",renderer.entity);json.addProperty("overlay",renderer.overlay);
+        if(renderer.geometryProject!=null)Project.object(json,"geometry").addProperty("shader",out.getParent().relativize(renderer.geometryProject.descriptor).toString().replace('\\','/'));
+        if(renderer.dataProject!=null)Project.object(json,"dataPass").addProperty("shader",out.getParent().relativize(renderer.dataProject.descriptor).toString().replace('\\','/'));
         JsonObject uniforms=Project.object(json,"uniforms"),bindings=Project.object(json,"bindings");renderer.overrides.entrySet().forEach(e->{uniforms.add(e.getKey(),e.getValue());bindings.remove(e.getKey());});json.add("uniforms",uniforms);json.add("bindings",bindings);
         JsonObject state=new JsonObject();state.addProperty("depthTest",renderer.depthTest);state.addProperty("depthWrite",renderer.depthWrite);state.addProperty("cull",renderer.cull);json.add("state",state);
         JsonObject camera=new JsonObject();camera.addProperty("yaw",renderer.yaw);camera.addProperty("pitch",renderer.pitch);camera.addProperty("distance",renderer.distance);camera.addProperty("fov",renderer.fov);json.add("camera",camera);
         JsonObject scene=new JsonObject();scene.addProperty("terrain",renderer.showTerrain);scene.addProperty("entity",renderer.showEntity);json.add("scene",scene);
+        scene.addProperty("background",renderer.showBackground);
         // 配置另存到别处时同步重定位纹理与资源目录。
         if(json.has("resourceRoots")){JsonArray roots=new JsonArray();for(JsonElement r:json.getAsJsonArray("resourceRoots"))roots.add(out.getParent().relativize(renderer.project.input.getParent().resolve(r.getAsString()).normalize()).toString().replace('\\','/'));json.add("resourceRoots",roots);}
         JsonObject textures=Project.object(json,"textures");for(var e:textures.entrySet()){String s=e.getValue().getAsString();if(!s.startsWith("@")&&!s.contains(":"))e.setValue(new JsonPrimitive(out.getParent().relativize(renderer.project.input.getParent().resolve(s).normalize()).toString().replace('\\','/')));}
+        JsonObject mesh=Project.object(json,"mesh");if(mesh.has("model")){String model=mesh.get("model").getAsString();if(!model.contains(":"))mesh.addProperty("model",out.getParent().relativize(renderer.project.input.getParent().resolve(model).normalize()).toString().replace('\\','/'));}
         Files.writeString(out,Project.JSON.toJson(json));renderer.status="配置已保存: "+out;
     }
     void refresh(){

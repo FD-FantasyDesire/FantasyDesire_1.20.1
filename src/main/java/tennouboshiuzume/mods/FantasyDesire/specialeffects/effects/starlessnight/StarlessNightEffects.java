@@ -30,6 +30,7 @@ import tennouboshiuzume.mods.FantasyDesire.utils.ParticleUtils;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Random;
 
 @Mod.EventBusSubscriber(modid = FantasyDesire.MODID, bus = Mod.EventBusSubscriber.Bus.FORGE)
 public class StarlessNightEffects {
@@ -58,6 +59,7 @@ public class StarlessNightEffects {
                 .requireSE(FDSpecialEffectsRegistry.VoidStrike)
                 .match() != null) {
             stackVoidStrike(target);
+            HitEffect(target, 3f, 0x7A8CFF);
         }
     }
 
@@ -237,5 +239,15 @@ public class StarlessNightEffects {
     // 获取实体的虚空强袭层数
     private static int getVoidStrikeLayers(LivingEntity entity) {
         return VoidStrikeEffect.getVoidStrikeLayers(entity);
+    }
+
+    private static void HitEffect(Entity entity, float radiusMult, int color) {
+        Random rd = new Random();
+        float halfLength = (entity.getBbHeight() + entity.getBbWidth()) / 3 * radiusMult;
+        Vec3 base = new Vec3(0, 0, halfLength)
+                .yRot((float) Math.toRadians(rd.nextInt(360))).xRot((float) Math.toRadians(rd.nextInt(360)));
+        Vec3 start = entity.position().add(base).add(0, entity.getBbHeight() / 2, 0);
+        Vec3 end = entity.position().add(base.scale(-1)).add(0, entity.getBbHeight() / 2, 0);
+        ParticleUtils.spawnCosmicCleaveParticles(entity.level(), start, end, 20, color);
     }
 }

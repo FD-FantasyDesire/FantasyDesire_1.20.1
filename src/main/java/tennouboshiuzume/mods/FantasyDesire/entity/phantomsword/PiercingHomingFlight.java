@@ -16,6 +16,7 @@ import tennouboshiuzume.mods.FantasyDesire.entity.EntityFDPhantomSword;
 
 import java.util.Comparator;
 
+/* 穿刺追踪 */
 public final class PiercingHomingFlight extends HomingFlight {
     private static final double CHAIN_SPEED_MULTIPLIER = 1.5;
     private static final double CHAIN_TURN_MULTIPLIER = 3;
@@ -24,7 +25,6 @@ public final class PiercingHomingFlight extends HomingFlight {
 
     private static final class TargetRules {
         // 世界查询时才加载依赖 Forge 访问转换的类型，行为工厂与存档本身不依赖世界启动。
-        // 敌我判断使用射手，但视线另从剑弹出发，避免射手身后的墙影响转火。
         private static final TargetingConditions ATTACKABLE = new TargetSelector.SlashBladeTargetingConditions()
                 .ignoreLineOfSight().ignoreInvisibilityTesting().selector(new TargetSelector.AttackablePredicate());
     }
@@ -156,7 +156,8 @@ public final class PiercingHomingFlight extends HomingFlight {
 
     private boolean canSeeFromImpact(EntityFDPhantomSword sword, LivingEntity target) {
         Vec3 origin = sword.position();
-        Vec3[] points = { target.getBoundingBox().getCenter(), target.getEyePosition(), target.position().add(0, 0.2, 0) };
+        Vec3[] points = { target.getBoundingBox().getCenter(), target.getEyePosition(),
+                target.position().add(0, 0.2, 0) };
         for (Vec3 point : points) {
             if (sword.level().clip(new ClipContext(origin, point, ClipContext.Block.COLLIDER,
                     ClipContext.Fluid.NONE, sword)).getType() == HitResult.Type.MISS)
@@ -187,7 +188,8 @@ public final class PiercingHomingFlight extends HomingFlight {
     @Override
     public void load(CompoundTag tag) {
         budget = new PiercingHitBudget(tag.contains("RemainingHits", Tag.TAG_ANY_NUMERIC)
-                ? tag.getInt("RemainingHits") : 3);
+                ? tag.getInt("RemainingHits")
+                : 3);
         float radius = tag.contains("SearchRadius", Tag.TAG_ANY_NUMERIC) ? tag.getFloat("SearchRadius") : 16f;
         searchRadius = Float.isFinite(radius) ? Mth.clamp(radius, 0, 64) : 16f;
         ListTag hits = tag.getList("HitTargets", Tag.TAG_COMPOUND);

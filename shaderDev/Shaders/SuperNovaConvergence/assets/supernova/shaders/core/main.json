@@ -12,6 +12,7 @@
     "Position"
   ],
   "samplers": [
+    { "name": "GeometrySampler" },
     {
       "name": "DepthSampler"
     },

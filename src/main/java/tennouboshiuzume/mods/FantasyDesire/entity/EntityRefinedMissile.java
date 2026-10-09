@@ -22,6 +22,7 @@ import tennouboshiuzume.mods.FantasyDesire.particle.SpreadingRingParticleOptions
 import tennouboshiuzume.mods.FantasyDesire.damagesource.FDDamageSource;
 import tennouboshiuzume.mods.FantasyDesire.init.FDPotionEffects;
 import tennouboshiuzume.mods.FantasyDesire.utils.FDTargetSelector;
+import tennouboshiuzume.mods.FantasyDesire.utils.ParticleUtils;
 
 public class EntityRefinedMissile extends EntityFDPhantomSword {
     // 绝肃·爆裂 智能弹头
@@ -35,7 +36,7 @@ public class EntityRefinedMissile extends EntityFDPhantomSword {
             FlatSpreadingRingParticleOptions particleOptions = new FlatSpreadingRingParticleOptions(
                     getColor(), getExpRadius(), getExpRadius() * 0.1f, 20);
             Vec3 spawnPos = this.position();
-            tennouboshiuzume.mods.FantasyDesire.utils.ParticleUtils.sendForceParticles(serverLevel, particleOptions,
+            ParticleUtils.sendForceParticles(serverLevel, particleOptions,
                     spawnPos.x, spawnPos.y,
                     spawnPos.z, 1, 0, 0,
                     0, 0, 64.0);
@@ -114,7 +115,7 @@ public class EntityRefinedMissile extends EntityFDPhantomSword {
                     SpreadingRingParticleOptions particleOptions = new SpreadingRingParticleOptions(
                             getColor(), 1 * getScale(), 0.1f * getScale(), 60);
                     Vec3 spawnPos = this.position();
-                    tennouboshiuzume.mods.FantasyDesire.utils.ParticleUtils.sendForceParticles(serverLevel,
+                    ParticleUtils.sendForceParticles(serverLevel,
                             particleOptions, spawnPos.x, spawnPos.y,
                             spawnPos.z, 1, 0, 0,
                             0, 0, 64.0);
@@ -127,7 +128,7 @@ public class EntityRefinedMissile extends EntityFDPhantomSword {
                     SpreadingRingParticleOptions particleOptions = new SpreadingRingParticleOptions(
                             getColor(), 1 * getScale(), 0.1f * getScale(), 60);
                     Vec3 spawnPos = this.position();
-                    tennouboshiuzume.mods.FantasyDesire.utils.ParticleUtils.sendForceParticles(serverLevel,
+                    ParticleUtils.sendForceParticles(serverLevel,
                             particleOptions, spawnPos.x, spawnPos.y,
                             spawnPos.z, 1, 0, 0,
                             0, 0, 64.0);

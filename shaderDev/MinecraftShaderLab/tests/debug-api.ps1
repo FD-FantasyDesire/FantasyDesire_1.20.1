@@ -169,6 +169,162 @@ void main(){
     Invoke-Lab '/v1/load' @{path='examples/surface.preview.json'} | Out-Null
     $normalAgain=(Invoke-Lab '/v1/render' @{width=320;height=240;time=1.25}).result
     Assert-Lab ($normalAgain.sha256 -eq $first.sha256 -and $normalAgain.volumeScale -eq 1) 'Switching away from reduced volume restores ordinary rendering'
+    # 有限几何先写浮点附件；检查共享默认值、实例前缀、重载与资源清空。
+    $geometryVertex=@'
+#version 150
+in vec3 Position;
+uniform int InstanceCount;
+void main(){
+    int slot=gl_VertexID/6;
+    gl_Position=slot<InstanceCount?vec4(Position.xy*vec2(0.22,0.4)+vec2(float(slot)*0.7-0.35,0),0,1):vec4(2,2,2,1);
+}
+'@
+    $geometryFragment=@'
+#version 150
+uniform float Gain;
+#moj_import <brightness.glsl>
+out vec4 fragColor;
+void main(){fragColor=vec4(Gain*brightness,0,0,0);}
+'@
+    [IO.File]::WriteAllText("$fixture/brightness.glsl",'const float brightness=1.0;',$utf8)
+    [IO.File]::WriteAllText("$fixture/geometry.vsh",$geometryVertex,$utf8)
+    [IO.File]::WriteAllText("$fixture/geometry.fsh",$geometryFragment,$utf8)
+    [IO.File]::WriteAllText("$fixture/geometry.json",'{"vertex":"geometry","fragment":"geometry","attributes":["Position"],"blend":{"srcrgb":"one","dstrgb":"one"},"samplers":[],"uniforms":[{"name":"InstanceCount","type":"int","count":1,"values":[2]},{"name":"Gain","type":"float","count":1,"values":[0.9]}]}',$utf8)
+    [IO.File]::WriteAllText("$fixture/composite.vsh",'#version 150'+"`nin vec3 Position;void main(){gl_Position=vec4(Position.xy,0,1);}",$utf8)
+    [IO.File]::WriteAllText("$fixture/composite.fsh",'#version 150'+"`nuniform sampler2D GeometrySampler;uniform vec2 ScreenSize;out vec4 fragColor;void main(){fragColor=vec4(texture(GeometrySampler,gl_FragCoord.xy/ScreenSize).rgb,1);}",$utf8)
+    [IO.File]::WriteAllText("$fixture/composite.json",'{"vertex":"composite","fragment":"composite","attributes":["Position"],"samplers":[{"name":"GeometrySampler"}],"uniforms":[{"name":"ScreenSize","type":"float","count":2,"values":[1,1]},{"name":"InstanceCount","type":"int","count":1,"values":[1]},{"name":"Gain","type":"float","count":1,"values":[0.3]}]}',$utf8)
+    $geometryPreview='{"shader":"composite.json","target":"screen","textures":{"GeometrySampler":"@geometry_color"},"geometry":{"shader":"geometry.json","copies":2,"quadsPerInstance":1},"state":{"depthTest":false,"depthWrite":false,"cull":false}}'
+    [IO.File]::WriteAllText("$fixture/geometry.preview.json",$geometryPreview,$utf8)
+    $geometryLoaded=(Invoke-Lab '/v1/load' @{path="$fixture/geometry.preview.json"}).result
+    $geometryFrame=(Invoke-Lab '/v1/render' @{width=537;height=311;time=0}).result
+    $geometryImage=[Drawing.Bitmap]::new($geometryFrame.capture)
+    try {
+        Assert-Lab ($geometryLoaded.geometryLoaded -and $geometryImage.GetPixel(174,155).R -ge 75 -and $geometryImage.GetPixel(174,155).R -le 78 -and $geometryImage.GetPixel(362,155).R -eq 0) 'Geometry inherits main defaults and draws only the requested instance prefix'
+    } finally { $geometryImage.Dispose() }
+    Assert-Lab (@($geometryLoaded.watched|Where-Object { $_ -like '*brightness.glsl' }).Count -eq 1) 'Geometry include dependencies participate in reload watching'
+    Invoke-Lab '/v1/configure' @{uniforms=@{InstanceCount=2;Gain=0.6}}|Out-Null
+    $geometryBoth=(Invoke-Lab '/v1/render' @{width=537;height=311;time=0}).result
+    $geometryImage=[Drawing.Bitmap]::new($geometryBoth.capture)
+    try { Assert-Lab ($geometryImage.GetPixel(174,155).R -ge 152 -and $geometryImage.GetPixel(362,155).R -ge 152) 'Geometry receives shared overrides and draws the second instance' } finally { $geometryImage.Dispose() }
+    $geometrySame=(Invoke-Lab '/v1/render' @{width=537;height=311;time=0}).result
+    Assert-Lab ($geometrySame.sha256 -eq $geometryBoth.sha256) 'Geometry float target clears deterministically between frames'
+    Invoke-Lab '/v1/configure' @{target='quad'} 400|Out-Null
+    [IO.File]::WriteAllText("$fixture/geometry.fsh",$geometryFragment+'BROKEN_SHADER',$utf8)
+    Invoke-Lab '/v1/reload' @{} 422|Out-Null
+    $geometryRetained=(Invoke-Lab '/v1/render' @{width=537;height=311;time=0}).result
+    Assert-Lab ($geometryRetained.geometryLoaded -and $geometryRetained.generation -eq $geometryLoaded.generation -and $geometryRetained.sha256 -eq $geometryBoth.sha256) 'Failed geometry compilation retains both programs and pixels'
+    [IO.File]::WriteAllText("$fixture/geometry.fsh",$geometryFragment,$utf8)
+    [IO.File]::WriteAllText("$fixture/brightness.glsl",'const float brightness=2.0;',$utf8)
+    Invoke-Lab '/v1/reload' @{}|Out-Null
+    $geometryReload=(Invoke-Lab '/v1/render' @{width=537;height=311;time=0}).result
+    Assert-Lab ($geometryReload.generation -gt $geometryLoaded.generation -and $geometryReload.sha256 -ne $geometryFrame.sha256) 'Geometry include repair reload changes real pixels'
+    [IO.File]::WriteAllText("$fixture/geometry.preview.json",$geometryPreview.Replace('"copies":2','"copies":1.5'),$utf8)
+    Invoke-Lab '/v1/reload' @{} 422|Out-Null
+    $geometryInvalid=(Invoke-Lab '/v1/render' @{width=537;height=311;time=0}).result
+    Assert-Lab ($geometryInvalid.sha256 -eq $geometryReload.sha256) 'Invalid geometry allocation preserves the valid layer'
+    $benchmark=(Invoke-Lab '/v1/benchmark' @{width=320;height=240;times=@(0.1,0.2);samples=3;warmup=1}).result
+    Assert-Lab ($benchmark.measurements.Count -eq 2 -and $benchmark.measurements[0].customGpuMs.Count -eq 3 -and $benchmark.geometryLoaded -and $benchmark.frame -eq $geometryInvalid.frame) 'Benchmark returns repeated GPU samples without creating captures'
+    $benchmarkFrame=& "$Root/debug-client.ps1" -Session $labSessionPath -Command frame -Output "$labTestRoot/benchmark cached.png"
+    Assert-Lab ((Get-FileHash -LiteralPath $benchmarkFrame).Hash.ToLowerInvariant() -eq $geometryInvalid.sha256) 'Benchmark preserves the last captured PNG'
+    Invoke-Lab '/v1/benchmark' @{times=@(100,-1)} 400|Out-Null
+    Invoke-Lab '/v1/benchmark' @{times=@(0,1);samples=1.5} 400|Out-Null
+    Invoke-Lab '/v1/benchmark' @{times=@(0..63);samples=16} 400|Out-Null
+    $benchmarkAfter=(Invoke-Lab '/v1/status').result
+    Assert-Lab ($benchmarkAfter.time -eq 0.2) 'Invalid benchmark is fully validated before changing time'
+    $ordinary=(Invoke-Lab '/v1/load' @{path='examples/surface.preview.json'}).result
+    Assert-Lab (!$ordinary.geometryLoaded) 'Loading an ordinary project releases the geometry layer'
+
+    # 固定尺寸数据 pass：RGBA32F 保留大坐标、共享时间与参数，失败保留上一版。
+    $dataFragment=@'
+#version 150
+uniform float Gain;
+uniform float Clock;
+uniform float Offset;
+out vec4 fragColor;
+void main(){fragColor=vec4(4096.125+Gain+Offset,Clock,gl_FragCoord.x,1);}
+'@
+    [IO.File]::WriteAllText("$fixture/data.fsh",$dataFragment,$utf8)
+    $dataDescriptor='{"vertex":"composite","fragment":"data","attributes":["Position"],"samplers":[],"uniforms":[{"name":"Gain","type":"float","count":1,"values":[0.9]},{"name":"Clock","type":"float","count":1,"values":[0]},{"name":"Offset","type":"float","count":1,"values":[0]}]}'
+    [IO.File]::WriteAllText("$fixture/data.json",$dataDescriptor,$utf8)
+    [IO.File]::WriteAllText("$fixture/data-composite.fsh",'#version 150'+"`nuniform sampler2D DataSampler;uniform float Gain;uniform float Clock;out vec4 fragColor;void main(){vec4 d=texelFetch(DataSampler,ivec2(1,0),0);fragColor=vec4(d.x-4096.125,d.y*0.25,d.z/3,1);}",$utf8)
+    [IO.File]::WriteAllText("$fixture/data-composite.json",'{"vertex":"composite","fragment":"data-composite","attributes":["Position"],"samplers":[{"name":"DataSampler"}],"uniforms":[{"name":"Gain","type":"float","count":1,"values":[0.3]},{"name":"Clock","type":"float","count":1,"values":[0]}]}',$utf8)
+    $dataPreview='{"shader":"data-composite.json","target":"screen","textures":{"DataSampler":"@data_color"},"bindings":{"Clock":"seconds"},"dataPass":{"shader":"data.json","width":3,"height":2},"state":{"depthTest":false,"depthWrite":false,"cull":false}}'
+    [IO.File]::WriteAllText("$fixture/data.preview.json",$dataPreview,$utf8)
+    $dataLoaded=(Invoke-Lab '/v1/load' @{path="$fixture/data.preview.json"}).result
+    $dataFrame=(Invoke-Lab '/v1/render' @{width=537;height=311;time=2}).result
+    $dataImage=[Drawing.Bitmap]::new($dataFrame.capture)
+    try {
+        $pixel=$dataImage.GetPixel(250,155)
+        Assert-Lab ($dataLoaded.dataPassLoaded -and $pixel.R -ge 75 -and $pixel.R -le 78 -and $pixel.G -ge 127 -and $pixel.G -le 128 -and $pixel.B -ge 127 -and $pixel.B -le 128) 'Data pass uses fixed texel coordinates, full float precision, shared defaults and time'
+    } finally { $dataImage.Dispose() }
+    Invoke-Lab '/v1/configure' @{uniforms=@{Offset=0.1}}|Out-Null
+    $dataOnly=(Invoke-Lab '/v1/render' @{width=320;height=240;time=2}).result
+    $dataImage=[Drawing.Bitmap]::new($dataOnly.capture)
+    try { Assert-Lab ($dataImage.GetPixel(150,120).R -ge 101 -and $dataImage.GetPixel(150,120).R -le 103) 'Inputs declared only in the data shader remain configurable without inactive main JSON slots' } finally { $dataImage.Dispose() }
+    Invoke-Lab '/v1/configure' @{uniforms=@{Offset=0}}|Out-Null
+    Invoke-Lab '/v1/configure' @{uniforms=@{Gain=0.6}}|Out-Null
+    $dataOverride=(Invoke-Lab '/v1/render' @{width=320;height=240;time=1}).result
+    $dataImage=[Drawing.Bitmap]::new($dataOverride.capture)
+    try { Assert-Lab ($dataImage.GetPixel(150,120).R -ge 152 -and $dataImage.GetPixel(150,120).G -ge 63 -and $dataImage.GetPixel(150,120).G -le 64) 'Data pass follows shared overrides and time across output resize' } finally { $dataImage.Dispose() }
+    $dataSame=(Invoke-Lab '/v1/render' @{width=320;height=240;time=1}).result
+    Assert-Lab ($dataSame.sha256 -eq $dataOverride.sha256) 'Data target is cleared and deterministic'
+    Invoke-Lab '/v1/configure' @{target='quad'} 400|Out-Null
+    foreach($invalidData in @($dataPreview.Replace('"width":3','"width":0'),$dataPreview.Replace('"width":3','"width":1.5'),$dataPreview.Replace('"height":2','"height":257'),$dataPreview.Replace('"@data_color"','"@scene_color"'))) {
+        [IO.File]::WriteAllText("$fixture/data.preview.json",$invalidData,$utf8)
+        Invoke-Lab '/v1/reload' @{} 422|Out-Null
+        $retainedData=(Invoke-Lab '/v1/render' @{width=320;height=240;time=1}).result
+        Assert-Lab ($retainedData.generation -eq $dataLoaded.generation -and $retainedData.sha256 -eq $dataOverride.sha256) 'Invalid data dimensions or missing data input preserve both programs'
+    }
+    [IO.File]::WriteAllText("$fixture/data.preview.json",$dataPreview,$utf8)
+    [IO.File]::WriteAllText("$fixture/data.json",$dataDescriptor.Replace('"samplers":[]','"samplers":[{"name":"DataSampler"}]'),$utf8)
+    [IO.File]::WriteAllText("$fixture/data.fsh",$dataFragment.Replace('uniform float Gain;','uniform sampler2D DataSampler;uniform float Gain;').Replace('4096.125+Gain+Offset','4096.125+Gain+Offset+texelFetch(DataSampler,ivec2(0),0).x'),$utf8)
+    Invoke-Lab '/v1/reload' @{} 422|Out-Null
+    $feedbackRetained=(Invoke-Lab '/v1/render' @{width=320;height=240;time=1}).result
+    Assert-Lab ($feedbackRetained.sha256 -eq $dataOverride.sha256) 'Data framebuffer feedback is rejected before drawing and preserves the valid pass'
+    [IO.File]::WriteAllText("$fixture/data.json",$dataDescriptor,$utf8)
+    [IO.File]::WriteAllText("$fixture/data.fsh",$dataFragment+'BROKEN_SHADER',$utf8)
+    Invoke-Lab '/v1/reload' @{} 422|Out-Null
+    $retainedData=(Invoke-Lab '/v1/render' @{width=320;height=240;time=1}).result
+    Assert-Lab ($retainedData.sha256 -eq $dataOverride.sha256) 'Failed data compilation retains the working float attachment'
+    [IO.File]::WriteAllText("$fixture/data.fsh",$dataFragment.Replace('Clock,','Clock*0.5,'),$utf8)
+    Invoke-Lab '/v1/reload' @{}|Out-Null
+    $repairedData=(Invoke-Lab '/v1/render' @{width=320;height=240;time=1}).result
+    Assert-Lab ($repairedData.generation -gt $dataLoaded.generation -and $repairedData.sha256 -ne $dataOverride.sha256) 'Data repair reload replaces the program and real pixels'
+    $ordinary=(Invoke-Lab '/v1/load' @{path='examples/surface.preview.json'}).result
+    $ordinaryFrame=(Invoke-Lab '/v1/render' @{width=320;height=240;time=1.25}).result
+    Assert-Lab (!$ordinary.dataPassLoaded -and $ordinaryFrame.sha256 -eq $first.sha256) 'Switching to an ordinary shader releases data resources and restores rendering'
+
+    # 通用 OBJ：组选择、负索引、四边形三角化、连续副本 ID 与透明导出。
+    $objVertex = "#version 150`nin vec3 Position;in vec2 UV0;out vec2 uv;void main(){gl_Position=vec4(Position.xy+vec2(float(gl_VertexID/6)*0.8-0.4,0),0,1);uv=UV0;}`n"
+    $objFragment = "#version 150`nin vec2 uv;out vec4 fragColor;void main(){fragColor=vec4(uv,0,1);}`n"
+    $objSource = "v -0.2 -0.2 0`nv 0.2 -0.2 0`nv 0.2 0.2 0`nv -0.2 0.2 0`nvt 0 0`nvt 1 0`nvt 1 1`nvt 0 1`ng ignored`nf 1 2 3`ng emblem`nf -4/1 -3/2 -2/3 -1/4`n"
+    $objPreview = '{"shader":"obj.json","target":"quad","mesh":{"model":"model.obj","group":"emblem","copies":2},"state":{"depthTest":false,"depthWrite":false,"cull":false},"scene":{"terrain":false,"entity":false,"background":false}}'
+    [IO.File]::WriteAllText("$fixture/obj.vsh",$objVertex,$utf8)
+    [IO.File]::WriteAllText("$fixture/obj.fsh",$objFragment,$utf8)
+    [IO.File]::WriteAllText("$fixture/obj.json",'{"vertex":"obj","fragment":"obj","attributes":["Position","UV0"],"samplers":[],"uniforms":[]}',$utf8)
+    [IO.File]::WriteAllText("$fixture/model.obj",$objSource,$utf8)
+    [IO.File]::WriteAllText("$fixture/obj.preview.json",$objPreview,$utf8)
+    $objLoaded=(Invoke-Lab '/v1/load' @{path="$fixture/obj.preview.json"}).result
+    $objFrame=(Invoke-Lab '/v1/render' @{width=320;height=240;time=0}).result
+    $objImage=[Drawing.Bitmap]::new($objFrame.capture)
+    try {
+        Assert-Lab ($objImage.GetPixel(96,120).A -eq 255 -and $objImage.GetPixel(224,120).A -eq 255 -and $objImage.GetPixel(160,120).A -eq 0) 'OBJ group, negative indices, quad triangulation and batch IDs draw two separated models'
+        Assert-Lab ($objImage.GetPixel(96,105).G -lt $objImage.GetPixel(96,135).G -and $objImage.GetPixel(96,120).R -gt 110) 'OBJ UVs retain Minecraft vertical origin and interpolate across triangles'
+        Assert-Lab ($objImage.GetPixel(0,0).A -eq 0 -and !$objFrame.scene.background) 'Background switch exports actual transparent PNG pixels'
+    } finally { $objImage.Dispose() }
+    foreach ($badObj in @($objSource.Replace('-4/1','-99/1'),$objSource.Replace('v -0.2','v NaN'),$objSource.Replace('g emblem','g missing'))) {
+        [IO.File]::WriteAllText("$fixture/model.obj",$badObj,$utf8)
+        Invoke-Lab '/v1/reload' @{} 422 | Out-Null
+        $retainedObj=(Invoke-Lab '/v1/render' @{width=320;height=240;time=0}).result
+        Assert-Lab ($retainedObj.generation -eq $objLoaded.generation -and $retainedObj.sha256 -eq $objFrame.sha256) 'Invalid OBJ preserves previous mesh, render state and pixels'
+    }
+    [IO.File]::WriteAllText("$fixture/model.obj",$objSource.Replace('v 0.2','v 0.3'),$utf8)
+    Invoke-Lab '/v1/reload' @{} | Out-Null
+    $objRepair=(Invoke-Lab '/v1/render' @{width=320;height=240;time=0}).result
+    Assert-Lab ($objRepair.generation -gt $objLoaded.generation -and $objRepair.sha256 -ne $objFrame.sha256) 'OBJ repair reload replaces the mesh and real pixels'
+    Invoke-Lab '/v1/configure' @{scene=@{background=$true}} | Out-Null
+    $opaqueObj=(Invoke-Lab '/v1/render' @{width=320;height=240;time=0}).result
+    Assert-Lab ($opaqueObj.scene.background -and $opaqueObj.sha256 -ne $objRepair.sha256) 'API restores the ordinary background after transparent export'
     Invoke-Lab '/v1/shutdown' @{} | Out-Null
     Assert-Lab ($labHelper.WaitForExit(10000)) 'Shutdown exits the hidden helper'
     $stopped = [IO.File]::ReadAllText($labSessionPath) | ConvertFrom-Json

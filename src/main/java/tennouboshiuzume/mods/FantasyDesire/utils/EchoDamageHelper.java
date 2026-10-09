@@ -34,7 +34,6 @@ public class EchoDamageHelper {
         } else {
             echoData = new CompoundTag();
         }
-
         String uuidStr = attackerUUID.toString();
         float currentDamage = echoData.getFloat(uuidStr);
         echoData.putFloat(uuidStr, currentDamage + amount);
@@ -65,6 +64,7 @@ public class EchoDamageHelper {
         }
     }
 
+    /* 单体物理引爆回响伤害 */
     public static void detonateSingle(LivingEntity target) {
         target.getCapability(EchoDamageProvider.ECHO_DAMAGE).ifPresent(cap -> {
             Map<UUID, Float> damageMap = cap.getAllDamage();
@@ -72,7 +72,6 @@ public class EchoDamageHelper {
                 syncTotalDamageAttribute(target, cap);
                 return;
             }
-
             boolean triggered = false;
             List<UUID> keysToRemove = new java.util.ArrayList<>();
             if (target.level() instanceof ServerLevel serverLevel) {
@@ -80,7 +79,6 @@ public class EchoDamageHelper {
                 for (Map.Entry<UUID, Float> entry : entriesToProcess) {
                     UUID attackerUUID = entry.getKey();
                     float damage = entry.getValue();
-
                     if (damage > 0) {
                         Entity attackerEntity = serverLevel.getEntity(attackerUUID);
                         if (attackerEntity != null) {
@@ -97,21 +95,17 @@ public class EchoDamageHelper {
                     }
                 }
             }
-
             for (UUID key : keysToRemove) {
                 damageMap.remove(key);
             }
             syncTotalDamageAttribute(target, cap);
-
             if (triggered) {
                 target.playSound(SoundEvents.TRIDENT_RETURN, 1f, 1.5f);
-                ParticleUtils.generateRingParticles(ParticleTypes.END_ROD, target.level(),
-                        target.getX(),
-                        target.getY() + target.getBbHeight() / 4, target.getZ(), 1, 20);
             }
         });
     }
 
+    /* 范围魔法引爆回响伤害 */
     public static void detonateArea(LivingEntity centerEntity, double radius) {
         centerEntity.getCapability(EchoDamageProvider.ECHO_DAMAGE).ifPresent(cap -> {
             Map<UUID, Float> damageMap = cap.getAllDamage();
@@ -163,12 +157,10 @@ public class EchoDamageHelper {
                     }
                 }
             }
-
             for (UUID key : keysToRemove) {
                 damageMap.remove(key);
             }
             syncTotalDamageAttribute(centerEntity, cap);
-
             if (triggered) {
                 centerEntity.playSound(SoundEvents.TRIDENT_RETURN, 1f, 1.5f);
                 if (centerEntity.level() instanceof ServerLevel serverLevel) {

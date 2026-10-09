@@ -65,7 +65,12 @@ final class Mesh implements AutoCloseable {
     // 内向绕序绘制射线出口面，镜头进入体积后仍覆盖可见区域。
     static Mesh volume(){Mesh m=sky();for(int i=0;i<m.vertices.size();i+=3)Collections.swap(m.vertices,i,i+2);return m;}
     void draw(ShaderProgram program){
-        if(staticBatch&&uploadedProgram==program){glBindVertexArray(vao);glDrawArrays(GL_TRIANGLES,0,vertices.size());glBindVertexArray(0);return;}
+        draw(program,vertices.size());
+    }
+    void draw(ShaderProgram program,int count){
+        if(count<0||count>vertices.size())throw new IllegalArgumentException("网格绘制顶点数越界");
+        if(count==0)return;
+        if(staticBatch&&uploadedProgram==program){glBindVertexArray(vao);glDrawArrays(GL_TRIANGLES,0,count);glBindVertexArray(0);return;}
         ByteBuffer data=MemoryUtil.memAlloc(vertices.size()*program.stride);
         try{
             for(Vertex v:vertices){int start=data.position();for(ShaderProgram.Attribute a:program.attributes){data.position(start+a.offset());switch(a.name()){
@@ -79,7 +84,7 @@ final class Mesh implements AutoCloseable {
             glBindVertexArray(vao);glBindBuffer(GL_ARRAY_BUFFER,vbo);glBufferData(GL_ARRAY_BUFFER,data,GL_DYNAMIC_DRAW);
             for(int i=0;i<8;i++)glDisableVertexAttribArray(i);
             for(int i=0;i<program.attributes.size();i++){var a=program.attributes.get(i);glEnableVertexAttribArray(i);if(a.integer())glVertexAttribIPointer(i,a.size(),a.type(),program.stride,a.offset());else glVertexAttribPointer(i,a.size(),a.type(),a.normalized(),program.stride,a.offset());}
-            glDrawArrays(GL_TRIANGLES,0,vertices.size());glBindVertexArray(0);if(staticBatch)uploadedProgram=program;
+            glDrawArrays(GL_TRIANGLES,0,count);glBindVertexArray(0);if(staticBatch)uploadedProgram=program;
         }finally{MemoryUtil.memFree(data);}
     }
     @Override public void close(){glDeleteBuffers(vbo);glDeleteVertexArrays(vao);}

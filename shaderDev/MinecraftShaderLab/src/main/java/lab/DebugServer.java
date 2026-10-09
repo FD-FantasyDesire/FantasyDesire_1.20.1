@@ -163,6 +163,7 @@ final class DebugServer implements AutoCloseable {
                 result = status();
                 result.addProperty("capture", png.toString());
                 result.addProperty("customGpuMs", renderer.gpuTimersAvailable ? renderer.customGpuMs : null);
+                result.addProperty("geometryGpuMs", renderer.gpuTimersAvailable ? renderer.geometryGpuMs : null);
                 result.addProperty("sha256", HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(lastFrame)));
                 if (attachments) {
                     renderer.blocks.capture(folder.resolve("terrain-color.png"));
@@ -176,6 +177,7 @@ final class DebugServer implements AutoCloseable {
                 result.addProperty("lastError", "");
                 Files.writeString(folder.resolve("state.json"), Project.JSON.toJson(result));
             }
+            case "POST /v1/benchmark" -> result = benchmark(request.body);
             case "GET /v1/frame.png" -> {
                 if (lastFrame == null) return failure(request.id, 404, "no_frame", "请先 render");
                 return new Reply(200, "image/png", lastFrame);
@@ -206,6 +208,8 @@ final class DebugServer implements AutoCloseable {
         data.addProperty("generation", renderer.generation);
         data.addProperty("target", renderer.target);
         data.addProperty("volumeScale", renderer.volumeScale);
+        data.addProperty("geometryLoaded", renderer.geometryProgram != null);
+        data.addProperty("dataPassLoaded", renderer.dataProgram != null);
         data.addProperty("entity", renderer.entity);
         data.addProperty("time", renderer.seconds);
         data.addProperty("paused", renderer.paused);
@@ -223,6 +227,7 @@ final class DebugServer implements AutoCloseable {
         data.add("state", state);
         JsonObject scene = new JsonObject();
         scene.addProperty("terrain", renderer.showTerrain); scene.addProperty("entity", renderer.showEntity);
+        scene.addProperty("background", renderer.showBackground);
         data.add("scene", scene);
         JsonArray uniforms = new JsonArray();
         if (renderer.program != null) for (var u : renderer.program.uniforms.values()) {
@@ -253,17 +258,59 @@ final class DebugServer implements AutoCloseable {
         return data;
     }
 
+    private JsonObject benchmark(JsonObject body) throws IOException {
+        only(body, "width", "height", "times", "samples", "warmup");
+        int w = integer(body, "width", width, 16, 4096);
+        int h = integer(body, "height", height, 16, 4096);
+        if ((long)w * h > 8_388_608) throw new IOException("渲染尺寸最多 8 百万像素");
+        int samples = integer(body, "samples", 3, 1, 16);
+        int warmup = integer(body, "warmup", 2, 0, 8);
+        if (!body.has("times") || !body.get("times").isJsonArray()) throw new IOException("times 必须是时间数组");
+        JsonArray times = body.getAsJsonArray("times");
+        if (times.isEmpty() || times.size() > 64 || times.size() * (samples + warmup) > 256)
+            throw new IOException("times 长度为 1–64；含热身最多绘制 256 帧");
+        double[] validated = new double[times.size()];
+        for (int i = 0; i < times.size(); i++) {
+            JsonObject item = new JsonObject(); item.add("time", times.get(i));
+            validated[i] = number(item, "time", 0, 0, 1e7);
+        }
+        if (renderer.program == null) throw new IOException("尚无有效 shader，请先 load");
+        if (!renderer.gpuTimersAvailable) throw new IOException("GPU 不支持 timer query");
+        // 不编码截图；每个时间点先热身，再同步读回 GPU draw 耗时。
+        JsonArray measurements = new JsonArray();
+        renderer.measureGpu = true;
+        try {
+            for (double time : validated) {
+                renderer.seconds = time;
+                JsonArray custom = new JsonArray(), geometry = new JsonArray();
+                for (int n = 0; n < warmup + samples; n++) {
+                    renderer.render(w, h);
+                    if (n >= warmup) { custom.add(renderer.customGpuMs); geometry.add(renderer.geometryGpuMs); }
+                }
+                JsonObject item = new JsonObject(); item.addProperty("time", time);
+                item.add("customGpuMs", custom); item.add("geometryGpuMs", geometry);
+                measurements.add(item);
+            }
+        } finally { renderer.measureGpu = false; }
+        width = w; height = h; lastError = "";
+        JsonObject result = status(); result.addProperty("samples", samples); result.addProperty("warmup", warmup);
+        result.add("measurements", measurements);
+        return result;
+    }
+
     private void configure(JsonObject body) throws IOException {
         only(body, "time", "camera", "target", "entity", "state", "scene", "uniforms", "clearOverrides");
         double time = number(body, "time", renderer.seconds, 0, 1e7);
         String target = Project.string(body, "target", renderer.target);
         String entity = Project.string(body, "entity", renderer.entity);
         if (!Set.of("blocks", "sky", "entity", "quad", "screen", "volume").contains(target)) throw new IOException("未知 target");
+        if (renderer.geometryProgram != null && !target.equals("screen")) throw new IOException("geometry 需要 screen target");
+        if (renderer.dataProgram != null && !target.equals("screen")) throw new IOException("dataPass 需要 screen target");
         if (!Set.of("zombie", "creeper").contains(entity)) throw new IOException("未知 entity");
         JsonObject camera = Project.object(body, "camera"), state = Project.object(body, "state"), scene = Project.object(body, "scene");
         only(camera, "yaw", "pitch", "distance", "fov");
         only(state, "depthTest", "depthWrite", "cull", "overlay");
-        only(scene, "terrain", "entity");
+        only(scene, "terrain", "entity", "background");
         float yaw = (float)number(camera, "yaw", renderer.yaw, -3600, 3600);
         float pitch = (float)number(camera, "pitch", renderer.pitch, -85, 85);
         float distance = (float)number(camera, "distance", renderer.distance, 1.5, 60);
@@ -271,6 +318,7 @@ final class DebugServer implements AutoCloseable {
         boolean depth = bool(state, "depthTest", renderer.depthTest), write = bool(state, "depthWrite", renderer.depthWrite);
         boolean cull = bool(state, "cull", renderer.cull), overlay = bool(state, "overlay", renderer.overlay);
         boolean terrain = bool(scene, "terrain", renderer.showTerrain), actor = bool(scene, "entity", renderer.showEntity);
+        boolean background = bool(scene, "background", renderer.showBackground);
         boolean clear = bool(body, "clearOverrides", false);
         JsonObject uniforms = Project.object(body, "uniforms");
         for (var e : uniforms.entrySet()) {
@@ -284,6 +332,7 @@ final class DebugServer implements AutoCloseable {
         renderer.yaw = yaw; renderer.pitch = pitch; renderer.distance = distance; renderer.fov = fov;
         renderer.depthTest = depth; renderer.depthWrite = write; renderer.cull = cull; renderer.overlay = overlay;
         renderer.showTerrain = terrain; renderer.showEntity = actor;
+        renderer.showBackground = background;
         if (clear) renderer.overrides.entrySet().clear();
         uniforms.entrySet().forEach(e -> renderer.overrides.add(e.getKey(), e.getValue()));
     }

@@ -1,6 +1,6 @@
 ﻿param(
     [Parameter(Mandatory=$true)][string]$Session,
-    [ValidateSet('status','load','reload','configure','render','frame','shutdown')][string]$Command = 'status',
+    [ValidateSet('status','load','reload','configure','render','benchmark','frame','shutdown')][string]$Command = 'status',
     [string]$Body = '{}',
     [string]$InputFile = '',
     [string]$Output = ''

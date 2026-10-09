@@ -29,12 +29,20 @@ public class FDShaderHandler {
     /** BFG 敌人连接桥的自定义核心着色器实例 */
     private static ShaderInstance bfgBridgeShader;
     private static ShaderInstance bladeRiftShader;
+    private static ShaderInstance cosmicCleaveShader;
+    private static boolean cosmicCleaveShaderLoaded;
+    private static ShaderInstance cosmicCleaveFastShader;
+    private static boolean cosmicCleaveFastShaderLoaded;
+    private static ShaderInstance cosmicCleaveDataShader;
+    private static boolean cosmicCleaveDataShaderLoaded;
     private static ShaderInstance astraLightningShader;
     private static ShaderInstance astraStarShader;
     private static ShaderInstance frostFieldShader;
     private static ShaderInstance frostCrystalShader;
     private static ShaderInstance voidFlameShader;
     private static ShaderInstance shinShader;
+    private static ShaderInstance starlessEffectShader;
+    private static boolean starlessEffectShaderLoaded;
 
     /** 着色器是否成功加载 */
     private static boolean crossFlashShaderLoaded = false;
@@ -73,6 +81,38 @@ public class FDShaderHandler {
 
     public static ShaderInstance getBladeRiftShader() {
         return bladeRiftShader;
+    }
+
+    public static ShaderInstance getStarlessEffectShader() {
+        return starlessEffectShader;
+    }
+
+    public static boolean isStarlessEffectShaderLoaded() {
+        return starlessEffectShaderLoaded && starlessEffectShader != null;
+    }
+
+    public static ShaderInstance getCosmicCleaveShader() {
+        return cosmicCleaveShader;
+    }
+
+    public static boolean isCosmicCleaveShaderLoaded() {
+        return cosmicCleaveShaderLoaded && cosmicCleaveShader != null;
+    }
+
+    public static ShaderInstance getCosmicCleaveFastShader() {
+        return cosmicCleaveFastShader;
+    }
+
+    public static boolean isCosmicCleaveFastShaderLoaded() {
+        return cosmicCleaveFastShaderLoaded && cosmicCleaveFastShader != null;
+    }
+
+    public static ShaderInstance getCosmicCleaveDataShader() {
+        return cosmicCleaveDataShader;
+    }
+
+    public static boolean isCosmicCleaveDataShaderLoaded() {
+        return cosmicCleaveDataShaderLoaded && cosmicCleaveDataShader != null;
     }
 
     public static ShaderInstance getAstraLightningShader() {
@@ -142,6 +182,57 @@ public class FDShaderHandler {
     @SubscribeEvent
     public static void onRegisterShaders(RegisterShadersEvent event) {
         FDShaderCompat.resetShaders();
+        tennouboshiuzume.mods.FantasyDesire.client.renderer.StarlessConstellationRenderer.onShaderReload();
+        starlessEffectShader = null;
+        starlessEffectShaderLoaded = false;
+        try {
+            ShaderInstance shader = new ShaderInstance(event.getResourceProvider(),
+                    FantasyDesire.prefix("fd_starless_effect"), DefaultVertexFormat.POSITION);
+            FDShaderCompat.registerShader(event, shader, FDShaderCompat.Pass.POST_WORLD, loaded -> {
+                starlessEffectShader = loaded;
+                starlessEffectShaderLoaded = true;
+            });
+        } catch (IOException exception) {
+            System.err.println("[FantasyDesire] 无星之夜星阵着色器加载失败：" + exception.getMessage());
+        }
+        tennouboshiuzume.mods.FantasyDesire.client.renderer.CosmicCleaveRenderer.onShaderReload();
+        cosmicCleaveShader = null;
+        cosmicCleaveShaderLoaded = false;
+        cosmicCleaveFastShader = null;
+        cosmicCleaveFastShaderLoaded = false;
+        cosmicCleaveDataShader = null;
+        cosmicCleaveDataShaderLoaded = false;
+        try {
+            ShaderInstance shader = new ShaderInstance(event.getResourceProvider(),
+                    new ResourceLocation(FantasyDesire.MODID, "fd_cosmic_cleave_fast"), DefaultVertexFormat.POSITION_TEX);
+            FDShaderCompat.registerShader(event, shader, FDShaderCompat.Pass.POST_WORLD, loaded -> {
+                cosmicCleaveFastShader = loaded;
+                cosmicCleaveFastShaderLoaded = true;
+            });
+        } catch (IOException e) {
+            System.err.println("[FantasyDesire] Failed to register CosmicCleave fast shader: " + e.getMessage());
+        }
+        try {
+            ShaderInstance shader = new ShaderInstance(event.getResourceProvider(),
+                    new ResourceLocation(FantasyDesire.MODID, "fd_cosmic_cleave_data"), DefaultVertexFormat.POSITION_TEX);
+            FDShaderCompat.registerShader(event, shader, FDShaderCompat.Pass.POST_WORLD, loaded -> {
+                cosmicCleaveDataShader = loaded;
+                cosmicCleaveDataShaderLoaded = true;
+            });
+        } catch (IOException e) {
+            System.err.println("[FantasyDesire] Failed to register CosmicCleave data shader: " + e.getMessage());
+        }
+        try {
+            ShaderInstance shader = new ShaderInstance(event.getResourceProvider(),
+                    new ResourceLocation(FantasyDesire.MODID, "fd_cosmic_cleave"), DefaultVertexFormat.POSITION_TEX);
+            FDShaderCompat.registerShader(event, shader, FDShaderCompat.Pass.POST_WORLD, loaded -> {
+                cosmicCleaveShader = loaded;
+                cosmicCleaveShaderLoaded = true;
+                System.out.println("[FantasyDesire] CosmicCleave shader loaded successfully.");
+            });
+        } catch (IOException e) {
+            System.err.println("[FantasyDesire] Failed to register CosmicCleave shader: " + e.getMessage());
+        }
         try {
             ShaderInstance shader = new ShaderInstance(event.getResourceProvider(),
                     new ResourceLocation(FantasyDesire.MODID, "fd_shin"), DefaultVertexFormat.POSITION);

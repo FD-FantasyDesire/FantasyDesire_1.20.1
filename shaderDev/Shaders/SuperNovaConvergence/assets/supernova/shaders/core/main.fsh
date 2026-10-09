@@ -1,4 +1,5 @@
 #version 150
+uniform sampler2D GeometrySampler;
 
 uniform sampler2D DepthSampler;
 uniform sampler2D AuraSampler;
@@ -18,7 +19,6 @@ uniform float ExplosionTime;
 uniform float Seed;
 uniform float Exposure;
 uniform int VolumeSteps;
-uniform int TrailSteps;
 uniform int InstanceCount;
 uniform int InstanceColumns;
 uniform float InstanceSpacing;
@@ -33,13 +33,14 @@ out vec4 fragColor;
 const float AFTERMATH_DURATION = 3.6;
 const int PAIR_COUNT = 7;
 const int PARTICLES = PAIR_COUNT * 2;
-const int MAX_TRAIL_STEPS = 18;
 const int MAX_VOLUME_STEPS = 80;
 const int MAX_INSTANCES = 32;
 const float PI = 3.14159265359;
 const float TAU = 6.28318530718;
 const vec3 IVORY = vec3(1.0, 0.92, 0.75);
 const vec3 CYAN = vec3(0.12, 0.72, 1.0);
+
+#moj_import <supernova:convergence.glsl>
 
 // 每个实例的局部坐标以 EffectScale 格为单位；深度上限也转换到同一空间。
 vec3 instanceCenter;
@@ -56,21 +57,10 @@ float visiblePoint(vec3 p, vec3 ro, vec3 forward) {
     return step(0.05 / localScale, along) * step(rayDistance, sceneLimit + 0.002);
 }
 
-float sat(float x) { return clamp(x, 0.0, 1.0); }
-float sq(float x) { return x * x; }
-float hash11(float p) {
-    p = fract(p * 0.1031);
-    p *= p + 33.33;
-    return fract(p * (p + p));
-}
 float hash31(vec3 p) {
     p = fract(p * 0.1031);
     p += dot(p, p.yzx + 33.33);
     return fract((p.x + p.y) * p.z);
-}
-mat2 rotate2(float a) {
-    float c = cos(a), s = sin(a);
-    return mat2(c, s, -s, c);
 }
 float noise3(vec3 p) {
     vec3 i = floor(p), f = fract(p);
@@ -89,48 +79,6 @@ float fbm(vec3 p) {
     }
     return f;
 }
-vec3 seedRotation(vec3 p, float seed) {
-    p.xz = rotate2(TAU * hash11(seed + 3.1)) * p.xz;
-    p.yz = rotate2((hash11(seed + 7.8) - 0.5) * 1.3) * p.yz;
-    p.xy = rotate2((hash11(seed + 1.9) - 0.5) * 0.8) * p.xy;
-    return p;
-}
-vec3 streamColor(float i) {
-    if (i < 0.5) return vec3(0.12, 1.0, 0.82);
-    if (i < 1.5) return vec3(1.0, 0.51, 0.10);
-    if (i < 2.5) return vec3(0.85, 0.24, 0.62);
-    if (i < 3.5) return vec3(0.55, 1.0, 0.18);
-    if (i < 4.5) return vec3(0.17, 0.58, 1.0);
-    if (i < 5.5) return vec3(1.0, 0.25, 0.09);
-    return vec3(0.77, 0.68, 1.0);
-}
-
-// x=出生时剩余秒数，y=抵达时剩余秒数。每对共享计划，最后一对恰好用尽倒计时。
-vec2 pairSchedule(float pair, float seed, float explosionTime) {
-    float slot = pair / float(PAIR_COUNT - 1);
-    float birthRemaining = 0.94 - slot * 0.19 - hash11(seed + pair * 7.7) * 0.035;
-    float arrivalRemaining = (1.0 - slot) * (0.40 + hash11(seed + pair * 2.3) * 0.03);
-    return vec2(birthRemaining, arrivalRemaining) * explosionTime;
-}
-void particlePath(float i, float seed, out vec3 source,
-                  out vec3 controlA, out vec3 controlB, out vec3 target) {
-    float pair = floor(i * 0.5);
-    float side = mod(i, 2.0) < 0.5 ? 1.0 : -1.0;
-    float h = hash11(seed + pair * 11.31);
-    float angle = pair / float(PAIR_COUNT) * PI + (h - 0.5) * 0.28;
-    // 每对的另一条轨迹由整个控制多边形关于爆心反射得到，随机扰动也保持成对。
-    vec3 radial = normalize(vec3(cos(angle), sin(angle), (hash11(h * 43.0) - 0.5) * 1.6));
-    vec3 tangent = normalize(cross(radial, vec3(0.18, -0.12, 1.0)));
-    float radius = 2.65 + hash11(seed + pair * 8.9) * 0.65;
-    target = vec3(0.0);
-    source = target + side * seedRotation(radial * radius, seed);
-    controlA = target + side * seedRotation(radial * radius * 0.93 + tangent * (1.15 + h * 0.5), seed);
-    controlB = target + side * seedRotation(radial * radius * 0.12 + tangent * (0.54 + h * 0.52), seed);
-}
-vec3 bezier(vec3 a, vec3 b, vec3 c, vec3 d, float t) {
-    float v = 1.0 - t;
-    return v*v*v*a + 3.0*v*v*t*b + 3.0*v*t*t*c + t*t*t*d;
-}
 vec2 projectPoint(vec3 p, vec3 ro, vec3 right, vec3 up, vec3 forward) {
     vec4 clip = viewProjection * vec4(instanceCenter + p * localScale, 1.0);
     return clip.xy / max(clip.w, 0.001) * aspectScale - screenOrigin;
@@ -140,78 +88,6 @@ float segmentDistance(vec2 p, vec2 a, vec2 b) {
     float h = sat(dot(p - a, ab) / max(dot(ab, ab), 0.0000001));
     return length(p - a - ab * h);
 }
-float star(vec2 p, float size, float angle) {
-    p = rotate2(angle) * p;
-    // 菱形臂有有限端点，外层辉光也在同一包围域内归零。
-    float x = abs(p.x), y = abs(p.y);
-    float horizontal = x / size + y / (size * 0.065);
-    float vertical = y / (size * 1.23) + x / (size * 0.065);
-    // 距离场并集只计算一次覆盖率，交叉处不重复叠加颜色或透明度。
-    float shape = 1.0 - smoothstep(0.72, 1.0, min(horizontal, vertical));
-    float r = length(p);
-    float halo = exp(-r * r / max(size * size * 0.1, 0.000001));
-    float cutoff = 1.0 - smoothstep(size * 1.3, size * 1.8, r);
-    return (shape + (1.0 - shape) * halo * 0.26) * cutoff;
-}
-
-vec3 convergence(vec2 uv, vec3 ro, vec3 right, vec3 up, vec3 forward,
-                 float t, float seed, float ignition, float pixel) {
-    vec3 light = vec3(0.0);
-    float remaining = ignition - t;
-    for (int j = 0; j < PARTICLES; ++j) {
-        float i = float(j);
-        float pair = floor(i * 0.5);
-        vec2 schedule = pairSchedule(pair, seed, ignition);
-        if (remaining <= schedule.x && remaining > schedule.y) {
-            float age = (schedule.x - remaining) / max(schedule.x - schedule.y, 0.0001);
-            float head = pow(sat(age), 1.65);
-            // 只画当前头部往回一小段时间窗；没有累计全轨道或幽灵起点。
-            float tail = pow(sat(age - 0.34), 1.65);
-            tail = mix(tail, head, smoothstep(0.83, 1.0, age));
-            vec3 a, b, c, d;
-            particlePath(i, seed, a, b, c, d);
-            vec3 hue = streamColor(pair);
-            float life = smoothstep(0.0, 0.08, age);
-            int trailCount = clamp(TrailSteps, 4, MAX_TRAIL_STEPS);
-            for (int k = 0; k < MAX_TRAIL_STEPS; ++k) {
-                if (k >= trailCount) break;
-                float f0 = float(k) / float(trailCount);
-                float f1 = float(k + 1) / float(trailCount);
-                vec3 p0 = bezier(a, b, c, d, mix(tail, head, f0));
-                vec3 p1 = bezier(a, b, c, d, mix(tail, head, f1));
-                vec2 s0 = projectPoint(p0, ro, right, up, forward);
-                vec2 s1 = projectPoint(p1, ro, right, up, forward);
-                if (dot(p0 - ro, forward) <= 0.05 / localScale
-                    || dot(p1 - ro, forward) <= 0.05 / localScale) continue;
-                float dist = segmentDistance(uv, s0, s1);
-                vec2 edge = s1 - s0;
-                float nearest = sat(dot(uv - s0, edge) / max(dot(edge, edge), 0.0000001));
-                float visible = visiblePoint(mix(p0, p1, nearest), ro, forward);
-                float depthScale = 9.0 / max(length(ro - p1), 0.001);
-                float width = max(pixel * 0.7, (0.0009 + 0.0017 * f1) * depthScale);
-                float taper = smoothstep(0.0, 0.35, f1);
-                float core = exp(-sq(dist / width) * 1.6);
-                float glow = exp(-sq(dist / (width * 4.8))) * 0.1;
-                // 分段取最大值式覆盖的近似权重，避免连接点累加成为珠串。
-                float segmentLength = max(length(s1 - s0), pixel);
-                float weight = min(1.0, segmentLength / (width * 2.8));
-                light += (hue * (core + glow) + IVORY * core * 0.16) * taper * life * weight * visible;
-            }
-            vec3 point = bezier(a, b, c, d, head);
-            life *= visiblePoint(point, ro, forward);
-            vec2 screen = projectPoint(point, ro, right, up, forward);
-            float depthScale = 9.0 / max(length(ro - point), 0.001);
-            float radius = max(0.0062 * depthScale, pixel * 1.1);
-            float dist = length(uv - screen);
-            float body = exp(-sq(dist / radius) * 1.5);
-            float glow = exp(-sq(dist / (radius * 4.0))) * 0.25;
-            light += (mix(hue, IVORY, 0.67) * body * 3.2 + hue * glow) * life;
-            light += hue * star(uv - screen, radius * 3.4, pair * 1.2) * life * 0.65;
-        }
-    }
-    return light;
-}
-
 // 初始星核和爆发星芒是同一层，只改变尺寸、角度、亮度与生命周期。
 // 返回预乘颜色及覆盖率，中心颜色不受双星臂或体积背景重复叠加影响。
 vec4 centralStar(vec2 uv, float t, float seed, float explosionTime) {
@@ -521,7 +397,6 @@ void main() {
             vec2 uv = ndc * aspectScale - screenOrigin;
             float age = t - ignition;
             vec3 light = shockFront(ro, rd, age, seed)
-                       + convergence(uv, ro, right, up, forward, t, seed, ignition, pixel)
                        + burstSparks(uv, ro, right, up, forward, age, seed, pixel);
             float starScale = abs((viewProjection * vec4(up, 0.0)).y) * aspectScale.y * 9.2
                             / (1.9 * max(length(ro), 0.01));
@@ -532,6 +407,7 @@ void main() {
             total.a = total.a * (1.0 - core.a) + core.a;
         }
     }
+    if (ResolvePass != 0) total.rgb += displayColor(texture(GeometrySampler, uvScreen).rgb);
     // 低分辨率附件保存未调制颜色；最终阶段只应用一次颜色/透明度调制。
     fragColor = ResolvePass == 0 ? total
         : vec4(total.rgb * ColorModulator.rgb * ColorModulator.a, total.a * ColorModulator.a);

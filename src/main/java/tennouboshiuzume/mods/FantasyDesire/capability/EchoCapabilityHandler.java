@@ -11,6 +11,7 @@ import net.minecraftforge.fml.common.Mod;
 public class EchoCapabilityHandler {
     public static final ResourceLocation ECHO_CAP = new ResourceLocation("fantasydesire", "echo_damage");
 
+    // 为所有实体附加回响统计Cap
     @SubscribeEvent
     public static void onAttachCapabilities(AttachCapabilitiesEvent<Entity> event) {
         if (event.getObject() instanceof LivingEntity) {

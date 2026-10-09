@@ -6,9 +6,12 @@
     "refmap": "fantasydesire.refmap.json",
     "mixins": [
         "PlayerGlidingMixin",
-        "LivingEntityGlidingMixin"
+        "LivingEntityGlidingMixin",
+        "StarlessComboMixin",
+        "StarlessBladeStateMixin"
     ],
     "client": [
+        "client.BlendModeAccessor",
         "client.BufferUploaderMixin",
         "client.GameRendererShaderCompatMixin",
         "client.ShaderInstanceAccessor",

@@ -7,10 +7,6 @@ import net.minecraft.network.chat.Component;
 
 //用于颜色计算的工具类
 public class ColorUtils {
-    /**
-     * Reads the particle command form 0xRRGGBB (the alpha channel is never
-     * accepted).
-     */
     public static int readRgb(StringReader reader) throws CommandSyntaxException {
         String value = reader.readString();
         try {

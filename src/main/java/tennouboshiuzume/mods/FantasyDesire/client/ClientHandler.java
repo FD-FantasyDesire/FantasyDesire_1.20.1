@@ -147,6 +147,7 @@ public class ClientHandler {
         event.registerSpecial(FDParticles.COLOR_SHARD.get(), new ColorShardParticle.Provider());
         event.registerSpecial(FDParticles.ENDER_SHARD.get(), new EnderShardParticle.Provider());
         event.registerSpecial(FDParticles.BLADE_RIFT.get(), new BladeRiftParticleProvider());
+        event.registerSpecial(FDParticles.COSMIC_CLEAVE.get(), new CosmicCleaveParticleProvider());
         event.registerSpecial(FDParticles.ASTRA_LIGHTNING.get(), new AstraLightningParticleProvider());
         event.registerSpecial(FDParticles.ASTRA_STAR.get(), new AstraStarParticleProvider());
     }
