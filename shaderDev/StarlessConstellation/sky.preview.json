@@ -1,0 +1,33 @@
+{
+  "shader": "../../src/main/resources/assets/fantasydesire/shaders/core/fd_starless_sky.json",
+  "target": "screen",
+  "state": {
+    "depthTest": false,
+    "depthWrite": false,
+    "cull": false
+  },
+  "scene": {
+    "terrain": false,
+    "entity": false
+  },
+  "camera": {
+    "yaw": 25,
+    "pitch": -85,
+    "distance": 10,
+    "fov": 110
+  },
+  "textures": {
+    "DepthSampler": "@scene_depth"
+  },
+  "uniforms": {
+    "EffectAge": 2,
+    "LifeOpacity": 1,
+    "Seed": 17,
+    "OpeningRadius": 64
+  },
+  "bindings": {
+    "InvViewProj": "inverse_view_projection_rotation",
+    "OpeningCenter": {"source": "camera_relative", "value": [0, 35, 0]},
+    "SkyTime": "seconds"
+  }
+}

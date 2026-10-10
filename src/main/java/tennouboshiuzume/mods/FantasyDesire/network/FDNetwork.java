@@ -18,7 +18,8 @@ import net.minecraftforge.network.NetworkDirection;
 import java.util.function.Supplier;
 
 public final class FDNetwork {
-    private static final String PROTOCOL_VERSION = "2";
+    // 删除 EnderSlash 的 VisualOnly 同步字段后，拒绝旧版实体数据布局的客户端。
+    private static final String PROTOCOL_VERSION = "10";
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(FantasyDesire.MODID, "main"),
             () -> PROTOCOL_VERSION,

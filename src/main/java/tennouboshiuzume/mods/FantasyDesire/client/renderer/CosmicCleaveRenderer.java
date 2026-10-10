@@ -44,6 +44,8 @@ public final class CosmicCleaveRenderer {
     private static final BufferBuilder QUAD_BUILDER = new BufferBuilder(256);
     private static final List<CosmicCleaveParticle> LIVE = new ArrayList<>();
     private static final long SKY_START = System.nanoTime();
+    /** 各种空间裂口共用单调星海动画时钟，单位秒。 */
+    public static float skyTimeSeconds() { return (float) ((System.nanoTime() - SKY_START) * 1.0E-9); }
     private static ClientLevel currentLevel;
     private static RenderTarget depthCopy, colorCopy, leakData, riftMask;
     private static VertexBuffer screenQuad;
@@ -155,7 +157,7 @@ public final class CosmicCleaveRenderer {
             // 实际游戏秒数：几何阶段单独限时，星屑按 20 Hz 出生，EffectTime 固定为零。
             shader.safeGetUniform("EffectTime").set(0F);
             // 公共单调秒时钟，生成技能、切维度及 F3+T 都不重置天空动画。
-            shader.safeGetUniform("SkyTime").set((float) ((System.nanoTime() - SKY_START) * 1.0E-9));
+            shader.safeGetUniform("SkyTime").set(skyTimeSeconds());
             shader.safeGetUniform("RepeatPreview").set(0);
             shader.safeGetUniform("ReverseOrder").set(0);
             shader.safeGetUniform("InstanceCount").set(frame.rifts.size());

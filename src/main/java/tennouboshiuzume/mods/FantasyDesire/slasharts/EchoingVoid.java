@@ -25,9 +25,9 @@ import tennouboshiuzume.mods.FantasyDesire.utils.ParticleUtils;
 public class EchoingVoid {
     // 起手斩与后续四段范围斩的固定伤害，与 FDCombo 中的连段阶段一一对应。
     public static final float OPENING_SLASH_DAMAGE = 0.1F;
-    public static final float FIRST_SLASH_DAMAGE = 3.0F;
-    public static final float SECOND_SLASH_DAMAGE = 5.0F;
-    public static final float THIRD_SLASH_DAMAGE = 7.0F;
+    public static final float FIRST_SLASH_DAMAGE = 2.5F;
+    public static final float SECOND_SLASH_DAMAGE = 3.5F;
+    public static final float THIRD_SLASH_DAMAGE = 4.5F;
     public static final float FOURTH_SLASH_DAMAGE = 9.0F;
 
     public static boolean AntiNTR(LivingEntity entity) {
@@ -60,8 +60,12 @@ public class EchoingVoid {
     }
 
     public static void fallenStarEffect(LivingEntity entity) {
+        fallenStarEffect(entity, null);
+    }
+
+    public static void fallenStarEffect(LivingEntity entity, EntitySlashEffect detonationSlash) {
         RandomSource random = entity.level().getRandom();
-        Vec3 center = entity.position().add(0, 48 + random.nextGaussian(), 0);
+        Vec3 center = entity.position().add(0, 35 + random.nextGaussian(), 0);
         List<Vec3> starMaps = new ArrayList<>();
         List<StarEdge> edges = new ArrayList<>();
         for (int i = 0; i < 40; i++) {
@@ -174,19 +178,23 @@ public class EchoingVoid {
                 0);
     }
 
-    //
+    /** 普通 SA 与星阵追加刀共用玩家附近的生成位置，偏移沿用普通 SA 的约定。 */
+    public static Vec3 enderSlashPosition(LivingEntity playerIn, Vec3 centerOffset) {
+        Vec3 pos = playerIn.position().add(0.0, (double) playerIn.getEyeHeight() * 0.75, 0.0)
+                .add(playerIn.getLookAngle().scale(0.30000001192092896));
+        return pos.add(VectorHelper.getVectorForRotation(-90.0F, playerIn.getViewYRot(0.0F)).scale(centerOffset.y))
+                .add(VectorHelper.getVectorForRotation(0.0F, playerIn.getViewYRot(0.0F) + 90.0F)
+                        .scale(centerOffset.z))
+                .add(playerIn.getLookAngle().scale(centerOffset.z));
+    }
+
     public static EntitySlashEffect doEnderSlash(LivingEntity playerIn, float roll, float YRot, float XRot,
             int colorCode, float rotationOffset, Vec3 centerOffset, boolean mute, boolean critical, double damage,
             KnockBacks knockback, float scale, int lifetime) {
         if (playerIn.level().isClientSide()) {
             return null;
         } else {
-            Vec3 pos = playerIn.position().add(0.0, (double) playerIn.getEyeHeight() * 0.75, 0.0)
-                    .add(playerIn.getLookAngle().scale(0.30000001192092896));
-            pos = pos.add(VectorHelper.getVectorForRotation(-90.0F, playerIn.getViewYRot(0.0F)).scale(centerOffset.y))
-                    .add(VectorHelper.getVectorForRotation(0.0F, playerIn.getViewYRot(0.0F) + 90.0F)
-                            .scale(centerOffset.z))
-                    .add(playerIn.getLookAngle().scale(centerOffset.z));
+            Vec3 pos = enderSlashPosition(playerIn, centerOffset);
             EntityEnderSlashEffect jc = new EntityEnderSlashEffect(FDEntitys.EnderSlashEffect.get(), playerIn.level());
             jc.setPos(pos.x, pos.y, pos.z);
             jc.setOwner(playerIn);

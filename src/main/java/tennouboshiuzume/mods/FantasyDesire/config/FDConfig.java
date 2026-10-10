@@ -835,22 +835,30 @@ public final class FDConfig {
         public final ForgeConfigSpec.ConfigValue<Integer> voidStrikeStacks;
         public final ForgeConfigSpec.IntValue starCount;
         public final ForgeConfigSpec.IntValue starLifetime;
+        public final ForgeConfigSpec.IntValue starRainInterval;
         public final ForgeConfigSpec.DoubleValue starSelectRange;
         public final ForgeConfigSpec.DoubleValue supernovaRadius;
         public final ForgeConfigSpec.DoubleValue supernovaDamageRatio;
         public final ForgeConfigSpec.IntValue supernovaHitsPerTarget;
+        public final ForgeConfigSpec.DoubleValue finalNovaRadius;
+        public final ForgeConfigSpec.DoubleValue finalNovaBaseMultiplier;
 
         private EchoingVoidSa(ForgeConfigSpec.Builder builder) {
             push(builder, "slash_art", "echoing_void",
                     "宙极崩毁(EchoingVoid)");
             voidStrikeStacks = builder.defineInRange("void_strike_stacks", 10, 1, MAX_STACKS);
-            builder.comment("超 SA 星阵：数量、落定后寿命(tick)、选星距离(格)、爆炸半径(格)、刀伤害倍率与每目标贡献上限。");
+            builder.comment("超 SA 持续落星：同时存在的槽位数量、落定后寿命(tick)、选星距离(格)、爆炸半径(格)、刀伤害倍率与每目标同批贡献上限。");
             starCount = builder.defineInRange("star_count", 6, 1, 12);
             starLifetime = builder.defineInRange("star_lifetime", 200, 40, 600);
+            builder.comment("持续落星的补充间隔(tick)，仅在有空槽时生成，优先落在附近敌人身边。");
+            starRainInterval = builder.defineInRange("star_rain_interval", 10, 4, 100);
             starSelectRange = builder.defineInRange("star_select_range", 24.0, 8.0, 48.0);
             supernovaRadius = builder.defineInRange("supernova_radius", 6.0, 1.0, 16.0);
             supernovaDamageRatio = builder.defineInRange("supernova_damage_ratio", 2.0, 0.0, 20.0);
             supernovaHitsPerTarget = builder.defineInRange("supernova_hits_per_target", 3, 1, 12);
+            builder.comment("超新星施放即开始五秒汇聚：斩星每颗延长一秒并增加0.1倍；普通SA每颗延长半秒并增加0.2倍；直接斩核增加0.1倍。续时后剩余倒计时最多十秒，持续斩星不限总汇聚时间；最终倍率最多十倍，封顶后仍计入攻击伤害。基础爆炸半径固定三十二格，每颗新斩碎或普通SA引爆的星辰增加一格，最多六十四格；直接斩核只增加伤害和闪耀程度。");
+            finalNovaRadius = builder.defineInRange("final_nova_radius", 32.0, 32.0, 32.0);
+            finalNovaBaseMultiplier = builder.defineInRange("final_nova_base_multiplier", 2.0, 2.0, 2.0);
             builder.pop(3);
         }
 

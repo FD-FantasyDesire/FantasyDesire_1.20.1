@@ -5,10 +5,11 @@ import net.minecraft.world.phys.Vec3;
 
 import java.util.List;
 
-/** 星辰的确定性轨迹与选择规则；服务器和客户端使用同一坐标及 tick 时间。 */
 public record StarlessStar(Vec3 start, Vec3 end, long birthTick, long landTick, long expireTick, int seed) {
     public static final int MAX_STARS = 12;
     public static final String BLADE_ID_TAG = "FDStarlessBladeId";
+    /** 未激活星辰的小外圈半径，格；不随激活后的五倍外观或观察距离放大。 */
+    public static final double SELECT_RADIUS = 1.5f;
 
     public StarlessStar {
         if (!valid(start) || !valid(end) || birthTick < 0 || landTick <= birthTick || expireTick <= landTick
@@ -54,7 +55,7 @@ public record StarlessStar(Vec3 start, Vec3 end, long birthTick, long landTick, 
             if (distance > range || along < 0)
                 continue;
             double perpendicularSq = Math.max(0, delta.lengthSqr() - along * along);
-            double tolerance = 0.9 + distance * Math.tan(Math.toRadians(2));
+            double tolerance = SELECT_RADIUS;
             if (perpendicularSq > tolerance * tolerance)
                 continue;
             // 角度优先，微小距离项与固定编号保证遮挡重叠时的稳定选择。

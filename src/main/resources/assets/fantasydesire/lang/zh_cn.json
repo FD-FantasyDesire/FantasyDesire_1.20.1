@@ -1,4 +1,7 @@
 {
+  "item.fantasydesire.test_motion_oath": "TestBlade · 举剑立誓",
+  "slash_art.fantasydesire.motion_test_oath": "动作测试：举剑立誓",
+  "slash_art.fantasydesire.motion_test_oath.desc_0": "双手将一把剑从胸前举起，向天立誓",
   "item.fantasydesire.fantasyslashblade": "§4§l你为什么要这样做？",
   "item.fantasydesire.chikeflare": "§6希望的门票 <fx id=\"dynamic_gradient\" colors=\"#FFFF00,#00FFFF\" period=\"50\">「奇克芙蕾雅」</fx>",
   "item.fantasydesire.chikeflare.desc0": "§e嗨，是芙蕾雅酱！",
@@ -197,9 +200,9 @@
   "slash_art.fantasydesire.echoing_void.desc_1": "使剑巨大化，挥出斩断星辰与命运的一击",
   "slash_art.fantasydesire.echoing_void.desc_2": "+900%%范围",
   "slash_art.fantasydesire.echoing_void.desc_3": "使所有敌人的回响伤害计量值以AOE魔法伤害引爆",
-  "slash_art.fantasydesire.echoing_void.desc_4": "超SA「无星终夜」：召唤群星降落于附近，悬停等待斩击",
-  "slash_art.fantasydesire.echoing_void.desc_5": "手持原刀，指向星辰并斩击，触发超新星范围伤害",
-  "slash_art.fantasydesire.echoing_void.desc_6": "施放者可隔墙感知与斩爆自己的星辰；普通SA立即引爆剩余群星",
+  "slash_art.fantasydesire.echoing_void.desc_4": "超SA「无星终夜」：展开圆形星空，立即汇聚超新星，持续向敌人身边降下星辰",
+  "slash_art.fantasydesire.echoing_void.desc_5": "斩星存入伤害：每颗+0.1×倍率、+1秒；直接斩核也能存入伤害并增加0.1×",
+  "slash_art.fantasydesire.echoing_void.desc_6": "普通SA引爆待斩群星：每颗+0.2×倍率、+0.5秒；超新星基础倍率始终为2×",
   "slash_art.fantasydesire.freeze_zero": "§3§kΩ§b永冻§3§kΩ§f：§9零世代",
   "slash_art.fantasydesire.freeze_zero.desc_0": "展开§l寒霜风暴§f，对周围敌人持续降下冰霜幻影剑",
   "slash_art.fantasydesire.freeze_zero.desc_1": "风暴范围随效果等级成长（最大16格）",
@@ -259,5 +262,10 @@
   "item.fantasydesire.ardor_blossom_star": "「红艳煞」",
   "item.fantasydesire.eshahar": "艾夏哈尔",
   "item.fantasydesire.apophenia": "空想性错视",
-  "item.fantasydesire.geriken": "仪礼剑"
+  "item.fantasydesire.geriken": "仪礼剑",
+  "super_slash_art.fantasydesire.starless_night": "星海落幕",
+  "super_slash_art.fantasydesire.smart_pistol": "终焉裁决协议",
+  "super_slash_art.fantasydesire.twin_blade": "调和程式§f§l：§d§lREFRACTIVE",
+  "super_slash_art.fantasydesire.pure_snow": "光通量过载",
+  "super_slash_art.fantasydesire.chikeflare": ""
 }

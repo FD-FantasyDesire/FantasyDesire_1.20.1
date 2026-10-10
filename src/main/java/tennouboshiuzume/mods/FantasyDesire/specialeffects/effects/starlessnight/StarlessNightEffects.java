@@ -25,7 +25,6 @@ import tennouboshiuzume.mods.FantasyDesire.init.FDSpecialEffectsRegistry;
 import tennouboshiuzume.mods.FantasyDesire.items.fantasyslashblade.ItemFantasySlashBlade;
 import tennouboshiuzume.mods.FantasyDesire.utils.CapabilityUtils;
 import tennouboshiuzume.mods.FantasyDesire.utils.FDTargetSelector;
-import tennouboshiuzume.mods.FantasyDesire.utils.ItemUtils;
 import tennouboshiuzume.mods.FantasyDesire.utils.ParticleUtils;
 
 import java.util.ArrayList;
@@ -59,7 +58,7 @@ public class StarlessNightEffects {
                 .requireSE(FDSpecialEffectsRegistry.VoidStrike)
                 .match() != null) {
             stackVoidStrike(target);
-            HitEffect(target, 3f, 0x7A8CFF);
+            // HitEffect(target, 3f, 0x7A8CFF);
         }
     }
 
@@ -90,7 +89,7 @@ public class StarlessNightEffects {
         handleEchoingStrike(player, target, amount);
     }
 
-    // 处理连段切换事件，确保 EchoingVoid 连段被取消时自动切换回原始模型
+    // 动作事件尚可被取消，只校验当前需求；实际动作接受后由统一管理器释放普通 SA 的需求。
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onBladeMotion(BladeMotionEvent event) {
         LivingEntity entity = event.getEntity();
@@ -107,23 +106,8 @@ public class StarlessNightEffects {
         if (ctx == null) {
             return;
         }
-        ResourceLocation newCombo = event.getCombo();
-        if (!isEchoingVoidCombo(newCombo)) {
-            ItemUtils.ConvertModel(blade, "models/sn.obj");
-        }
-    }
-
-    // 检查是否是 EchoingVoid 连段
-    private static boolean isEchoingVoidCombo(ResourceLocation combo) {
-        if (combo == null) {
-            return false;
-        }
-        String comboPath = combo.getPath();
-        return comboPath.equals("echoing_void") ||
-                comboPath.equals("echoing_void_0") ||
-                comboPath.equals("echoing_void_1") ||
-                comboPath.equals("echoing_void_2") ||
-                comboPath.equals("echoing_void_end");
+        if (player instanceof net.minecraft.server.level.ServerPlayer serverPlayer)
+            StarlessModelController.reconcile(serverPlayer);
     }
 
     private static void stackVoidStrike(LivingEntity entity) {

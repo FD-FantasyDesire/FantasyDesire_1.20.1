@@ -1,0 +1,9 @@
+{
+  "shader":"../../src/main/resources/assets/fantasydesire/shaders/core/fd_starless_impact.json",
+  "target":"screen",
+  "state":{"depthTest":false,"depthWrite":false,"cull":false},
+  "camera":{"yaw":0,"pitch":0,"distance":8,"fov":60},
+  "textures":{"SceneSampler":"@scene_color","DepthSampler":"@scene_depth"},
+  "uniforms":{"FlashAge":99,"Wave0":[0,0,-10,6]},
+  "bindings":{"InvViewProj":"inverse_view_projection_rotation","WaveAge0":"seconds"}
+}

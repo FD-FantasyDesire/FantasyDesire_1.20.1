@@ -26,16 +26,16 @@ public final class FDGlidingRules {
             return false;
         }
 
-        // 只要求主手刀的身份和专属 SA，不使用附带等级、SE 或折断限制的 SEConditionMatcher。
+        // 只要求主手刀的身份和专属 SA
         ISlashBladeState state = CapabilityUtils.getBladeState(blade);
         return state != null
                 && CHIKEFLARE_KEY.equals(state.getTranslationKey())
                 && FDSlashArtRegistry.WING_TO_THE_FUTURE.getId().equals(state.getSlashArtsKey());
     }
 
-    /** 仅在主手能力接管飞行 tick 时调用；flightTicks 为原版累计滑翔 tick 数。 */
+    /** 仅在主手能力接管飞行 tick 时调用 */
     public static void tickAdditionalGliding(LivingEntity entity, int flightTicks) {
-        // 保留原版每 10 tick 发出的滑翔游戏事件，供幽匿感测体等机制使用。
+        // 保留原版每 10 tick 发出的滑翔游戏事件
         if (!entity.level().isClientSide && (flightTicks + 1) % 10 == 0) {
             entity.gameEvent(GameEvent.ELYTRA_GLIDE);
         }

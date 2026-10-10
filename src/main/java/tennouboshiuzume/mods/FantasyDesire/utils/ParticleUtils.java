@@ -25,7 +25,6 @@ public class ParticleUtils {
             throw new IllegalArgumentException("星芒位置必须在世界范围内，速度必须可表示为有限浮点数");
         }
         if (level instanceof ServerLevel serverLevel) {
-            // 原版 count=0 表示生成一颗粒子，delta * speed 是速度，不能改成 count=1 的随机散布。
             sendForceParticles(serverLevel, options, position.x, position.y, position.z, 0,
                     velocity.x, velocity.y, velocity.z, speed, 64.0);
         }
@@ -67,6 +66,7 @@ public class ParticleUtils {
         }
     }
 
+    /** 生成链式的闪电，已经是很old的实现了，未来换掉 */
     public static void LightBoltParticles(Level level, Vec3 start, Vec3 end, int color, float thickness, int lifetime,
             float alpha, boolean fade, double randomness, int maxSegments) {
         if (level instanceof ServerLevel serverLevel) {
@@ -150,7 +150,7 @@ public class ParticleUtils {
         }
     }
 
-    // 剑痕粒子
+    /** 剑痕粒子 */
     public static void spwanBladeRiftParticles(Level level, Vec3 start, Vec3 end, int lifetime, float length,
             float width,
             int innerColor, int outerColor) {

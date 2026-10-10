@@ -8,6 +8,7 @@ import net.minecraftforge.fml.DistExecutor;
 import net.minecraftforge.network.NetworkEvent;
 import tennouboshiuzume.mods.FantasyDesire.client.renderer.StarlessConstellationRenderer;
 import tennouboshiuzume.mods.FantasyDesire.slasharts.StarlessStar;
+import tennouboshiuzume.mods.FantasyDesire.slasharts.StarlessNova;
 import tennouboshiuzume.mods.FantasyDesire.specialeffects.effects.starlessnight.StarlessConstellation;
 
 import java.util.ArrayList;
@@ -20,13 +21,26 @@ public final class StarlessMessages {
     private StarlessMessages() { }
 
     public record Snapshot(ResourceLocation dimension, UUID owner, UUID castId, UUID bladeId,
-            int revision, int activeMask, float selectRange, List<StarlessStar> stars) {
+            int revision, int activeMask, float selectRange, List<StarlessStar> stars, List<Integer> activationOrder, StarlessNova nova) {
         public Snapshot {
             stars = List.copyOf(stars);
-            if (stars.isEmpty() || stars.size() > StarlessStar.MAX_STARS || revision < 0
+            activationOrder = List.copyOf(activationOrder);
+            if (stars.size() > StarlessStar.MAX_STARS || revision < 0
                     || (activeMask & ~((1 << stars.size()) - 1)) != 0
                     || !Float.isFinite(selectRange) || selectRange < 8 || selectRange > 48)
                 throw new IllegalArgumentException("无效的星阵同步数据");
+            int orderMask = 0;
+            for (int index : activationOrder) {
+                if (index < 0 || index >= stars.size() || (orderMask & (1 << index)) != 0)
+                    throw new IllegalArgumentException("无效的激活顺序");
+                orderMask |= 1 << index;
+            }
+        }
+
+        public int activatedMask() {
+            int mask = 0;
+            for (int index : activationOrder) mask |= 1 << index;
+            return mask;
         }
 
         public static void encode(Snapshot message, FriendlyByteBuf buffer) {
@@ -46,6 +60,19 @@ public final class StarlessMessages {
                 buffer.writeLong(star.expireTick());
                 buffer.writeVarInt(star.seed());
             }
+            buffer.writeVarInt(message.activationOrder.size());
+            for (int index : message.activationOrder) buffer.writeVarInt(index);
+            buffer.writeBoolean(message.nova != null);
+            if (message.nova != null) {
+                writeVec(buffer, message.nova.start());
+                writeVec(buffer, message.nova.end());
+                buffer.writeLong(message.nova.chargeTick());
+                buffer.writeLong(message.nova.chargeEndTick());
+                buffer.writeVarInt(message.nova.hits());
+                buffer.writeFloat(message.nova.storedDamage());
+                buffer.writeFloat(message.nova.baseDamage());
+                buffer.writeFloat(message.nova.blastRadius());
+            }
         }
 
         public static Snapshot decode(FriendlyByteBuf buffer) {
@@ -53,12 +80,19 @@ public final class StarlessMessages {
             UUID owner = buffer.readUUID(), cast = buffer.readUUID(), blade = buffer.readUUID();
             int revision = buffer.readVarInt(), mask = buffer.readVarInt();
             float range = buffer.readFloat();
-            int count = readCount(buffer);
+            int count = readCount(buffer, true);
             List<StarlessStar> stars = new ArrayList<>(count);
             for (int i = 0; i < count; i++)
                 stars.add(new StarlessStar(readVec(buffer), readVec(buffer), buffer.readLong(), buffer.readLong(),
                         buffer.readLong(), buffer.readVarInt()));
-            return new Snapshot(dimension, owner, cast, blade, revision, mask, range, stars);
+            int orderCount = buffer.readVarInt();
+            if (orderCount < 0 || orderCount > count) throw new IllegalArgumentException("激活顺序数量越界");
+            List<Integer> order = new ArrayList<>(orderCount);
+            for (int i = 0; i < orderCount; i++) order.add(buffer.readVarInt());
+            StarlessNova nova = buffer.readBoolean()
+                    ? new StarlessNova(readVec(buffer), readVec(buffer), buffer.readLong(), buffer.readLong(),
+                            buffer.readVarInt(), buffer.readFloat(), buffer.readFloat(), buffer.readFloat()) : null;
+            return new Snapshot(dimension, owner, cast, blade, revision, mask, range, stars, order, nova);
         }
 
         public static void handle(Snapshot message, Supplier<NetworkEvent.Context> supplier) {
@@ -75,7 +109,8 @@ public final class StarlessMessages {
             centers = List.copyOf(centers);
             seeds = List.copyOf(seeds);
             if (centers.isEmpty() || centers.size() > StarlessStar.MAX_STARS || centers.size() != seeds.size()
-                    || !Float.isFinite(radius) || radius < 1 || radius > 16 || centers.stream().anyMatch(p -> !StarlessStar.valid(p)))
+                    || !Float.isFinite(radius) || radius < 1 || radius > 64 || centers.stream().anyMatch(p -> !StarlessStar.valid(p))
+                    || tick < 0 || seeds.stream().anyMatch(seed -> seed < 0 || seed >= 10000))
                 throw new IllegalArgumentException("无效的超新星同步数据");
         }
 
@@ -96,7 +131,7 @@ public final class StarlessMessages {
             UUID cast = buffer.readUUID();
             long tick = buffer.readLong();
             float radius = buffer.readFloat();
-            int count = readCount(buffer);
+            int count = readCount(buffer, false);
             List<Vec3> centers = new ArrayList<>(count);
             List<Integer> seeds = new ArrayList<>(count);
             for (int i = 0; i < count; i++) {
@@ -127,9 +162,9 @@ public final class StarlessMessages {
         }
     }
 
-    private static int readCount(FriendlyByteBuf buffer) {
+    private static int readCount(FriendlyByteBuf buffer, boolean allowEmpty) {
         int count = buffer.readVarInt();
-        if (count < 1 || count > StarlessStar.MAX_STARS)
+        if (count < (allowEmpty ? 0 : 1) || count > StarlessStar.MAX_STARS)
             throw new IllegalArgumentException("星辰消息数量越界");
         return count;
     }

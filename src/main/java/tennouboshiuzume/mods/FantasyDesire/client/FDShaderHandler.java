@@ -42,6 +42,10 @@ public class FDShaderHandler {
     private static ShaderInstance voidFlameShader;
     private static ShaderInstance shinShader;
     private static ShaderInstance starlessEffectShader;
+    private static ShaderInstance starlessImpactShader;
+    private static ShaderInstance starlessSkyShader;
+    private static boolean starlessSkyShaderLoaded;
+    private static boolean starlessImpactShaderLoaded;
     private static boolean starlessEffectShaderLoaded;
 
     /** 着色器是否成功加载 */
@@ -64,7 +68,8 @@ public class FDShaderHandler {
 
     public static void register(IEventBus modEventBus) {
         modEventBus.addListener(FDShaderHandler::onRegisterShaders);
-        System.out.println("[FantasyDesire] Registered cross flash shader handler on MOD event bus.");
+        // System.out.println("[FantasyDesire] Registered cross flash shader handler on
+        // MOD event bus.");
     }
 
     public static ShaderInstance getCrossFlashShader() {
@@ -81,6 +86,22 @@ public class FDShaderHandler {
 
     public static ShaderInstance getBladeRiftShader() {
         return bladeRiftShader;
+    }
+
+    public static ShaderInstance getStarlessImpactShader() {
+        return starlessImpactShader;
+    }
+
+    public static ShaderInstance getStarlessSkyShader() {
+        return starlessSkyShader;
+    }
+
+    public static boolean isStarlessSkyShaderLoaded() {
+        return starlessSkyShaderLoaded && starlessSkyShader != null;
+    }
+
+    public static boolean isStarlessImpactShaderLoaded() {
+        return starlessImpactShaderLoaded && starlessImpactShader != null;
     }
 
     public static ShaderInstance getStarlessEffectShader() {
@@ -195,7 +216,31 @@ public class FDShaderHandler {
         } catch (IOException exception) {
             System.err.println("[FantasyDesire] 无星之夜星阵着色器加载失败：" + exception.getMessage());
         }
+        starlessImpactShader = null;
+        starlessImpactShaderLoaded = false;
+        try {
+            ShaderInstance shader = new ShaderInstance(event.getResourceProvider(),
+                    FantasyDesire.prefix("fd_starless_impact"), DefaultVertexFormat.POSITION);
+            FDShaderCompat.registerShader(event, shader, FDShaderCompat.Pass.POST_WORLD, loaded -> {
+                starlessImpactShader = loaded;
+                starlessImpactShaderLoaded = true;
+            });
+        } catch (IOException exception) {
+            System.err.println("[FantasyDesire] 无星之夜黑白冲击着色器加载失败：" + exception.getMessage());
+        }
         tennouboshiuzume.mods.FantasyDesire.client.renderer.CosmicCleaveRenderer.onShaderReload();
+        starlessSkyShader = null;
+        starlessSkyShaderLoaded = false;
+        try {
+            ShaderInstance shader = new ShaderInstance(event.getResourceProvider(),
+                    FantasyDesire.prefix("fd_starless_sky"), DefaultVertexFormat.POSITION);
+            FDShaderCompat.registerShader(event, shader, FDShaderCompat.Pass.POST_WORLD, loaded -> {
+                starlessSkyShader = loaded;
+                starlessSkyShaderLoaded = true;
+            });
+        } catch (IOException exception) {
+            System.err.println("[FantasyDesire] 无星之夜天空空间着色器加载失败：" + exception.getMessage());
+        }
         cosmicCleaveShader = null;
         cosmicCleaveShaderLoaded = false;
         cosmicCleaveFastShader = null;
@@ -204,7 +249,8 @@ public class FDShaderHandler {
         cosmicCleaveDataShaderLoaded = false;
         try {
             ShaderInstance shader = new ShaderInstance(event.getResourceProvider(),
-                    new ResourceLocation(FantasyDesire.MODID, "fd_cosmic_cleave_fast"), DefaultVertexFormat.POSITION_TEX);
+                    new ResourceLocation(FantasyDesire.MODID, "fd_cosmic_cleave_fast"),
+                    DefaultVertexFormat.POSITION_TEX);
             FDShaderCompat.registerShader(event, shader, FDShaderCompat.Pass.POST_WORLD, loaded -> {
                 cosmicCleaveFastShader = loaded;
                 cosmicCleaveFastShaderLoaded = true;
@@ -214,7 +260,8 @@ public class FDShaderHandler {
         }
         try {
             ShaderInstance shader = new ShaderInstance(event.getResourceProvider(),
-                    new ResourceLocation(FantasyDesire.MODID, "fd_cosmic_cleave_data"), DefaultVertexFormat.POSITION_TEX);
+                    new ResourceLocation(FantasyDesire.MODID, "fd_cosmic_cleave_data"),
+                    DefaultVertexFormat.POSITION_TEX);
             FDShaderCompat.registerShader(event, shader, FDShaderCompat.Pass.POST_WORLD, loaded -> {
                 cosmicCleaveDataShader = loaded;
                 cosmicCleaveDataShaderLoaded = true;
@@ -239,10 +286,11 @@ public class FDShaderHandler {
             FDShaderCompat.registerShader(event, shader, FDShaderCompat.Pass.POST_WORLD, loaded -> {
                 shinShader = loaded;
                 shinShaderLoaded = true;
-                System.out.println("[FantasyDesire] Shin aura shader loaded successfully.");
+                // System.out.println("[FantasyDesire] Shin aura shader loaded successfully.");
             });
         } catch (IOException e) {
-            System.err.println("[FantasyDesire] Failed to register Shin aura shader: " + e.getMessage());
+            // System.err.println("[FantasyDesire] Failed to register Shin aura shader: " +
+            // e.getMessage());
             shinShader = null;
             shinShaderLoaded = false;
         }
@@ -270,7 +318,8 @@ public class FDShaderHandler {
                 astraLightningShaderLoaded = true;
             });
         } catch (IOException e) {
-            System.err.println("[FantasyDesire] Failed to register AstraLightning shader: " + e.getMessage());
+            // System.err.println("[FantasyDesire] Failed to register AstraLightning shader:
+            // " + e.getMessage());
             astraLightningShader = null;
             astraLightningShaderLoaded = false;
         }
@@ -283,12 +332,14 @@ public class FDShaderHandler {
             FDShaderCompat.registerShader(event, shader, FDShaderCompat.Pass.DEFERRED_WORLD, shaderInstance -> {
                 crossFlashShader = shaderInstance;
                 crossFlashShaderLoaded = true;
-                System.out.println(
-                        "[FantasyDesire] Cross flash shader loaded successfully: fantasydesire:fd_cross_flash");
+                // System.out.println(
+                // "[FantasyDesire] Cross flash shader loaded successfully:
+                // fantasydesire:fd_cross_flash");
             });
         } catch (IOException e) {
-            System.err.println("[FantasyDesire] ===== CRITICAL: Failed to register cross flash shader! =====");
-            System.err.println("[FantasyDesire] Error: " + e.getMessage());
+            // System.err.println("[FantasyDesire] ===== CRITICAL: Failed to register cross
+            // flash shader! =====");
+            // System.err.println("[FantasyDesire] Error: " + e.getMessage());
             e.printStackTrace();
             crossFlashShader = null;
             crossFlashShaderLoaded = false;
@@ -302,12 +353,14 @@ public class FDShaderHandler {
             FDShaderCompat.registerShader(event, shader, FDShaderCompat.Pass.DEFERRED_WORLD, shaderInstance -> {
                 bfgCoronaShader = shaderInstance;
                 bfgCoronaShaderLoaded = true;
-                System.out.println(
-                        "[FantasyDesire] BFG corona plasma shader loaded successfully: fantasydesire:fd_bfg_corona");
+                // System.out.println(
+                // "[FantasyDesire] BFG corona plasma shader loaded successfully:
+                // fantasydesire:fd_bfg_corona");
             });
         } catch (IOException e) {
-            System.err.println("[FantasyDesire] ===== CRITICAL: Failed to register BFG corona plasma shader! =====");
-            System.err.println("[FantasyDesire] Error: " + e.getMessage());
+            // System.err.println("[FantasyDesire] ===== CRITICAL: Failed to register BFG
+            // corona plasma shader! =====");
+            // System.err.println("[FantasyDesire] Error: " + e.getMessage());
             e.printStackTrace();
             bfgCoronaShader = null;
             bfgCoronaShaderLoaded = false;
@@ -321,8 +374,9 @@ public class FDShaderHandler {
             FDShaderCompat.registerShader(event, shader, FDShaderCompat.Pass.DEFERRED_WORLD, shaderInstance -> {
                 bfgBridgeShader = shaderInstance;
                 bfgBridgeShaderLoaded = true;
-                System.out.println(
-                        "[FantasyDesire] BFG plasma bridge shader loaded successfully: fantasydesire:fd_bfg_bridge");
+                // System.out.println(
+                // "[FantasyDesire] BFG plasma bridge shader loaded successfully:
+                // fantasydesire:fd_bfg_bridge");
             });
         } catch (IOException e) {
             System.err.println("[FantasyDesire] ===== CRITICAL: Failed to register BFG plasma bridge shader! =====");

@@ -2,7 +2,7 @@ package tennouboshiuzume.mods.FantasyDesire.slasharts;
 
 import java.util.*;
 
-/** 每次星阵的命中贡献预算；预留先于 hurt，回调重入时仍共享上限。 */
+/** 每批星辰爆炸的命中贡献预算；预留先于 hurt，回调重入时仍共享上限。 */
 public final class StarlessDamageLedger {
     private final int cap;
     private final Map<UUID, Integer> used = new HashMap<>();

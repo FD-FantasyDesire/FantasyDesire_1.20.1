@@ -29,7 +29,7 @@ deplib
 docs
 artwork
 shaderDev
-tools
+motionDev
 
 logs/
 *.log

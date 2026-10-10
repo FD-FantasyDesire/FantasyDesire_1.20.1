@@ -75,6 +75,31 @@ final class Verification {
         require(r.blocks.depth!=r.scene.depth&&r.scene.depth!=r.output.depth,"深度目标必须独立");
         float[] terrain=new float[320*240],scene=new float[320*240];glBindTexture(GL_TEXTURE_2D,r.blocks.depth);glGetTexImage(GL_TEXTURE_2D,0,GL_DEPTH_COMPONENT,GL_FLOAT,terrain);glBindTexture(GL_TEXTURE_2D,r.scene.depth);glGetTexImage(GL_TEXTURE_2D,0,GL_DEPTH_COMPONENT,GL_FLOAT,scene);
         int nearer=0;for(int i=0;i<terrain.length;i++)if(scene[i]<terrain[i]-1e-6)nearer++;require(nearer>20,"实体未进入完整场景深度");passed.add("Separate terrain / scene depth with entity occlusion ("+nearer+" pixels)");
+        Files.writeString(scratch.resolve("coverage.vsh"),"#version 150\nin vec3 Position;void main(){gl_Position=vec4(Position.xy,0,1);}\n");
+        Files.writeString(scratch.resolve("coverage.fsh"),"""
+            #version 150
+            uniform sampler2D AuraSampler;
+            uniform vec2 RenderSize;
+            uniform int ResolvePass;
+            out vec4 fragColor;
+            void main(){fragColor=ResolvePass==0?vec4(1.25,0.125,0,0.5):texture(AuraSampler,gl_FragCoord.xy/RenderSize);}
+            """);
+        Files.writeString(scratch.resolve("coverage.json"),"""
+            {"vertex":"coverage","fragment":"coverage","attributes":["Position"],
+            "blend":{"func":"add","srcrgb":"one","dstrgb":"1-srcalpha","srcalpha":"zero","dstalpha":"one"},
+            "samplers":[{"name":"AuraSampler"}],"uniforms":[
+            {"name":"RenderSize","type":"float","count":2,"values":[1,1]},
+            {"name":"ResolvePass","type":"int","count":1,"values":[-1]}]}
+            """);
+        Files.writeString(scratch.resolve("coverage.preview.json"),"""
+            {"shader":"coverage.json","target":"screen","volumeScale":0.5,
+            "state":{"depthTest":false,"depthWrite":false,"cull":false},"textures":{"AuraSampler":"@volume_color"}}
+            """);
+        r.load(scratch.resolve("coverage.preview.json"));r.render(321,241);
+        float[] coverage=new float[r.volumeColor.width*r.volumeColor.height*4];
+        glBindTexture(GL_TEXTURE_2D,r.volumeColor.color);glGetTexImage(GL_TEXTURE_2D,0,GL_RGBA,GL_FLOAT,coverage);
+        require(Math.abs(coverage[0]-1.25f)<.001f&&Math.abs(coverage[3]-.5f)<.001f,"积分附件丢失预乘颜色或覆盖率");
+        passed.add("Half-resolution integration preserves coverage with final alpha-preserving blend");
         JsonObject report=new JsonObject();report.addProperty("gpu",glGetString(GL_RENDERER));report.addProperty("opengl",glGetString(GL_VERSION));report.addProperty("result","PASS");report.add("checks",Project.JSON.toJsonTree(passed));Files.writeString(out.resolve("report.json"),Project.JSON.toJson(report));System.out.println(Project.JSON.toJson(report));
     }
     static void checkImage(Path p)throws IOException{BufferedImage image=ImageIO.read(p.toFile());Set<Integer> colors=new HashSet<>();for(int y=0;y<image.getHeight();y+=7)for(int x=0;x<image.getWidth();x+=7)colors.add(image.getRGB(x,y));require(colors.size()>30,"画面疑似空白: "+p);}

@@ -10,6 +10,7 @@ import mods.flammpfeil.slashblade.client.renderer.model.obj.WavefrontObject;
 import mods.flammpfeil.slashblade.client.renderer.util.BladeRenderState;
 import mods.flammpfeil.slashblade.client.renderer.util.MSAutoCloser;
 import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.resources.ResourceLocation;
@@ -35,6 +36,13 @@ public class EnderSlashEffectRender<T extends EntityEnderSlashEffect> extends En
         super(context);
     }
 
+    @Override
+    public boolean shouldRender(T entity, Frustum frustum, double cameraX, double cameraY, double cameraZ) {
+        // 十倍斩光超出原实体小包围盒，避免边缘可见时被视锥提前剔除。
+        if (entity.isStarlessDirected()) return entity.distanceToSqr(cameraX, cameraY, cameraZ) < 128 * 128;
+        return super.shouldRender(entity, frustum, cameraX, cameraY, cameraZ);
+    }
+
     public void render(T entity, float entityYaw, float partialTicks, PoseStack matrixStackIn,
             @NotNull MultiBufferSource bufferIn, int packedLightIn) {
         MSAutoCloser msac = MSAutoCloser.pushMatrix(matrixStackIn);
@@ -42,7 +50,9 @@ public class EnderSlashEffectRender<T extends EntityEnderSlashEffect> extends En
         try {
             matrixStackIn
                     .mulPose(Axis.YP.rotationDegrees(-Mth.lerp(partialTicks, entity.yRotO, entity.getYRot()) - 90.0F));
-            matrixStackIn.mulPose(Axis.ZP.rotationDegrees(Mth.lerp(partialTicks, entity.xRotO, entity.getXRot())));
+            // 定向实体使用 Minecraft 的瞄准俯仰；模型的 Z 轴俯仰符号与其相反，水平朝向沿用原约定。
+            float pitch = Mth.lerp(partialTicks, entity.xRotO, entity.getXRot());
+            matrixStackIn.mulPose(Axis.ZP.rotationDegrees(entity.isStarlessDirected() ? -pitch : pitch));
             matrixStackIn.mulPose(Axis.XP.rotationDegrees(entity.getRotationRoll()));
             WavefrontObject model = BladeModelManager.getInstance().getModel(modelLocation);
             int lifetime = entity.getLifetime();

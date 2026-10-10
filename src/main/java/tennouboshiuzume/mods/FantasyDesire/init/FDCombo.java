@@ -26,6 +26,7 @@ import tennouboshiuzume.mods.FantasyDesire.items.fantasyslashblade.IFantasySlash
 import tennouboshiuzume.mods.FantasyDesire.slasharts.*;
 import tennouboshiuzume.mods.FantasyDesire.specialeffects.effects.starlessnight.StarlessNightEffects;
 import tennouboshiuzume.mods.FantasyDesire.specialeffects.effects.starlessnight.StarlessConstellation;
+import tennouboshiuzume.mods.FantasyDesire.specialeffects.effects.starlessnight.StarlessModelController;
 import tennouboshiuzume.mods.FantasyDesire.utils.AddonSlashUtils;
 import tennouboshiuzume.mods.FantasyDesire.utils.CapabilityUtils;
 import tennouboshiuzume.mods.FantasyDesire.utils.ItemUtils;
@@ -40,6 +41,9 @@ public class FDCombo extends ComboStateRegistry {
 
         public static final DeferredRegister<ComboState> FD_COMBO_STATES = DeferredRegister
                         .create(ComboState.REGISTRY_KEY, FantasyDesire.MODID);
+
+        public static final RegistryObject<ComboState> MOTION_TEST_OATH = FD_COMBO_STATES.register(
+                        "motion_test_oath", MotionOathAction::build);
 
         public static final RegistryObject<ComboState> WING_TO_THE_FUTURE = FD_COMBO_STATES
                         .register("wing_to_the_future", ComboState.Builder.newInstance().startAndEnd(0, 1).priority(50)
@@ -559,8 +563,7 @@ public class FDCombo extends ComboStateRegistry {
                                         .next(ComboState.TimeoutNext.buildFromFrame(12,
                                                         entity -> SlashBlade.prefix("none")))
                                         .nextOfTimeout(entity -> SlashBlade.prefix("none"))
-                                        .clickAction(StarlessConstellation::cast)
-                                        ::build);
+                                        .clickAction(StarlessConstellation::cast)::build);
 
         // 虚空回响
         public static final RegistryObject<ComboState> ECHOING_VOID = FD_COMBO_STATES.register("echoing_void",
@@ -581,8 +584,7 @@ public class FDCombo extends ComboStateRegistry {
                                         .nextOfTimeout(entity -> FantasyDesire.prefix("echoing_void_1"))
                                         .addTickAction(ComboState.TimeLineTickAction.getBuilder()
                                                         .put((int) TimeValueHelper.getTicksFromFrames(30), entityIn -> {
-                                                                ItemUtils.ConvertModel(entityIn.getMainHandItem(),
-                                                                                "models/sn_huge.obj");
+                                                                StarlessModelController.beginNormalSa(entityIn);
                                                                 entityIn.playSound(SoundEvents.TRIDENT_THUNDER, 1.0f,
                                                                                 1.5f);
                                                                 EchoingVoid.astralLightningEmitter(entityIn);
@@ -642,7 +644,7 @@ public class FDCombo extends ComboStateRegistry {
                                                                         KnockBacks.cancel, 10f,
                                                                         10))
                                                         .put(7, (entityIn) -> {
-                                                                EchoingVoid.doEnderSlash(
+                                                                var detonationSlash = EchoingVoid.doEnderSlash(
                                                                                 entityIn,
                                                                                 0,
                                                                                 entityIn.getYRot() + 450, 0, 0x8000FF,
@@ -652,7 +654,10 @@ public class FDCombo extends ComboStateRegistry {
                                                                                 EchoingVoid.FOURTH_SLASH_DAMAGE,
                                                                                 KnockBacks.cancel, 10f,
                                                                                 10);
-                                                                EchoingVoid.fallenStarEffect(entityIn);
+                                                                tennouboshiuzume.mods.FantasyDesire.specialeffects.effects.starlessnight.StarlessConstellation
+                                                                                .onNormalSaBurst(entityIn,
+                                                                                                detonationSlash);
+                                                                EchoingVoid.fallenStarEffect(entityIn, detonationSlash);
                                                         })
                                                         .build())::build);
 

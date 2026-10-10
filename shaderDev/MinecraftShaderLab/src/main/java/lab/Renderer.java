@@ -215,7 +215,7 @@ final class Renderer implements AutoCloseable {
             // scene 与 output 的附件独立；体积可以读取实体与方块深度。
             if(volumeScale<1){
                 int lowWidth=Math.max(1,(int)Math.ceil(w*volumeScale)),lowHeight=Math.max(1,(int)Math.ceil(h*volumeScale));
-                if(volumeColor==null||volumeColor.width!=lowWidth||volumeColor.height!=lowHeight){if(volumeColor!=null)volumeColor.close();volumeColor=new Target(lowWidth,lowHeight);}
+                if(volumeColor==null||volumeColor.width!=lowWidth||volumeColor.height!=lowHeight){if(volumeColor!=null)volumeColor.close();volumeColor=new Target(lowWidth,lowHeight,true);}
                 volumeColor.clearTransparent();
                 renderWidth=lowWidth;renderHeight=lowHeight;
                 draw(volume,program,view,projection,model,eye,"@checker",true);
@@ -242,7 +242,7 @@ final class Renderer implements AutoCloseable {
             // screen 同样可先积分低分辨率云层，再由原分辨率阶段重建并绘制细节。
             if(volumeScale<1){
                 int lowWidth=Math.max(1,(int)Math.ceil(w*volumeScale)),lowHeight=Math.max(1,(int)Math.ceil(h*volumeScale));
-                if(volumeColor==null||volumeColor.width!=lowWidth||volumeColor.height!=lowHeight){if(volumeColor!=null)volumeColor.close();volumeColor=new Target(lowWidth,lowHeight);}
+                if(volumeColor==null||volumeColor.width!=lowWidth||volumeColor.height!=lowHeight){if(volumeColor!=null)volumeColor.close();volumeColor=new Target(lowWidth,lowHeight,true);}
                 volumeColor.clearTransparent();renderWidth=lowWidth;renderHeight=lowHeight;
                 draw(plane,program,new Matrix4f(),new Matrix4f(),new Matrix4f(),eye,"@checker",true,view,projection);
                 output.bind();renderWidth=w;renderHeight=h;resolvePass=1;
@@ -267,6 +267,8 @@ final class Renderer implements AutoCloseable {
         boolean shared=geometry||shader==dataProgram;
         enable(GL_DEPTH_TEST,shared?false:custom?depthTest:!isSky);glDepthMask(shared?false:custom?depthWrite:!isSky);enable(GL_CULL_FACE,shared?false:custom?cull:!isSky);
         shader.use();shader.applyBlend();
+        // 缩小积分 pass 写入一份完整的预乘颜色与覆盖率，不能沿用最终合成的 alpha 保留混合。
+        if(custom&&!shared&&volumeScale<1&&resolvePass==0)glDisable(GL_BLEND);
         if(shared)for(var uniform:program.uniforms.values())if(shader.uniforms.containsKey(uniform.name()))shader.set(uniform.name(),uniform.defaults());
         shader.matrix("ModelViewMat",new Matrix4f(view).mul(model));shader.matrix("ProjMat",projection);shader.matrix("TextureMat",new Matrix4f());shader.matrix("EffectLocalMat",new Matrix4f());
         shader.matrix("InvProjMat",new Matrix4f(projection).invert());

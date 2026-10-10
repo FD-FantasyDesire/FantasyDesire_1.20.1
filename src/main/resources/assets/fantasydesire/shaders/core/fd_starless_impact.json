@@ -1,0 +1,232 @@
+{
+  "blend": {
+    "func": "add",
+    "srcrgb": "one",
+    "dstrgb": "zero",
+    "srcalpha": "one",
+    "dstalpha": "zero"
+  },
+  "vertex": "fantasydesire:fd_starless_impact",
+  "fragment": "fantasydesire:fd_starless_impact",
+  "attributes": [
+    "Position"
+  ],
+  "samplers": [
+    {
+      "name": "SceneSampler"
+    },
+    {
+      "name": "DepthSampler"
+    }
+  ],
+  "uniforms": [
+    {
+      "name": "ScreenSize",
+      "type": "float",
+      "count": 2,
+      "values": [
+        1,
+        1
+      ]
+    },
+    {
+      "name": "FlashAge",
+      "type": "float",
+      "count": 1,
+      "values": [
+        0
+      ]
+    },
+    {
+      "name": "InvViewProj",
+      "type": "matrix4x4",
+      "count": 16,
+      "values": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "name": "IViewRotMat",
+      "type": "matrix3x3",
+      "count": 9,
+      "values": [
+        1,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "name": "Wave0",
+      "type": "float",
+      "count": 4,
+      "values": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "WaveAge0",
+      "type": "float",
+      "count": 1,
+      "values": [
+        99
+      ]
+    },
+    {
+      "name": "Wave1",
+      "type": "float",
+      "count": 4,
+      "values": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "WaveAge1",
+      "type": "float",
+      "count": 1,
+      "values": [
+        99
+      ]
+    },
+    {
+      "name": "Wave2",
+      "type": "float",
+      "count": 4,
+      "values": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "WaveAge2",
+      "type": "float",
+      "count": 1,
+      "values": [
+        99
+      ]
+    },
+    {
+      "name": "Wave3",
+      "type": "float",
+      "count": 4,
+      "values": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "WaveAge3",
+      "type": "float",
+      "count": 1,
+      "values": [
+        99
+      ]
+    },
+    {
+      "name": "Wave4",
+      "type": "float",
+      "count": 4,
+      "values": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "WaveAge4",
+      "type": "float",
+      "count": 1,
+      "values": [
+        99
+      ]
+    },
+    {
+      "name": "Wave5",
+      "type": "float",
+      "count": 4,
+      "values": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "WaveAge5",
+      "type": "float",
+      "count": 1,
+      "values": [
+        99
+      ]
+    },
+    {
+      "name": "Wave6",
+      "type": "float",
+      "count": 4,
+      "values": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "WaveAge6",
+      "type": "float",
+      "count": 1,
+      "values": [
+        99
+      ]
+    },
+    {
+      "name": "Wave7",
+      "type": "float",
+      "count": 4,
+      "values": [
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "WaveAge7",
+      "type": "float",
+      "count": 1,
+      "values": [
+        99
+      ]
+    }
+  ]
+}

@@ -74,6 +74,9 @@ public class DamageConverterEvent {
                         FDDamageSource.fromString(fdDamageType), livingEntity);
                 FDAttackManager.areaAttackWithSource(event.getUser(), KnockBacks.cancel.action,
                         (float) event.getDamage(), true, true, false, null, fds);
+                // 原斩光清零只用于避免重复伤害；星阵需要保留本次真实攻击系数。
+                tennouboshiuzume.mods.FantasyDesire.specialeffects.effects.starlessnight.StarlessConstellation
+                        .captureConvertedSlash(livingEntity, event.getRoll(), event.isCritical(), event.getDamage());
                 event.setDamage(0d);
             }
         }
