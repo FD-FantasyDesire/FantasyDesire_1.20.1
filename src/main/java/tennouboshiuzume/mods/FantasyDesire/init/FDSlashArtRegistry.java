@@ -5,13 +5,10 @@ import net.minecraftforge.registries.DeferredRegister;
 import net.minecraftforge.registries.RegistryObject;
 import tennouboshiuzume.mods.FantasyDesire.FantasyDesire;
 import tennouboshiuzume.mods.FantasyDesire.slasharts.FDSlashArts;
-import tennouboshiuzume.mods.FantasyDesire.slasharts.MotionOathAction;
 
 public class FDSlashArtRegistry {
         public static final DeferredRegister<SlashArts> FD_SLASH_ARTS = DeferredRegister.create(SlashArts.REGISTRY_KEY,
                         FantasyDesire.MODID);
-        public static final RegistryObject<SlashArts> MOTION_TEST_OATH = FD_SLASH_ARTS.register("motion_test_oath",
-                        MotionOathAction::arts);
         public static final RegistryObject<SlashArts> WING_TO_THE_FUTURE = FD_SLASH_ARTS.register("wing_to_the_future",
                         () -> new FDSlashArts((e) -> FDCombo.WING_TO_THE_FUTURE.getId(), true));
         public static final RegistryObject<SlashArts> RAINBOW_STAR = FD_SLASH_ARTS.register("rainbow_star",

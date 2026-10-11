@@ -470,8 +470,6 @@ public class FantasySlashBladeBuiltInRegistry {
                                                                 .build(),
                                                 FantasyDefinition.Builder.newInstance().build(),
                                                 List.of()));
-                // 保留举剑立誓独立测试刀，不占用富文本测试刀的 SA。
-                bootstrap.register(TestMotionOath, oathTestDefinition(TestMotionOath.location()));
                 // 魔女仪礼剑 已暂时禁用,待新模型
                 // bootstrap.register(GireiKen,
                 // new FantasySlashBladeDefinition(FantasyDesire.prefix("gireiken"),
@@ -520,17 +518,6 @@ public class FantasySlashBladeBuiltInRegistry {
                 // List.of()));
 
                 System.out.println("==== 数据注册完成 ====");
-        }
-
-        private static FantasySlashBladeDefinition oathTestDefinition(ResourceLocation name) {
-                return new FantasySlashBladeDefinition(name,
-                                RenderDefinition.Builder.newInstance().effectColor(0xFFD66B)
-                                                .standbyRenderType(CarryType.RNINJA).build(),
-                                PropertiesDefinition.Builder.newInstance().baseAttackModifier(1.0F)
-                                                .defaultSwordType(List.of(SwordType.BEWITCHED)).maxDamage(256)
-                                                .slashArtsType(FDSlashArtRegistry.MOTION_TEST_OATH.getId()).build(),
-                                FantasyDefinition.Builder.newInstance().build(),
-                                List.of(new EnchantmentDefinition(getEnchantmentID(Enchantments.UNBREAKING), 1)));
         }
 
         private static ResourceKey<FantasySlashBladeDefinition> register(String id) {

@@ -42,9 +42,6 @@ public class FDCombo extends ComboStateRegistry {
         public static final DeferredRegister<ComboState> FD_COMBO_STATES = DeferredRegister
                         .create(ComboState.REGISTRY_KEY, FantasyDesire.MODID);
 
-        public static final RegistryObject<ComboState> MOTION_TEST_OATH = FD_COMBO_STATES.register(
-                        "motion_test_oath", MotionOathAction::build);
-
         public static final RegistryObject<ComboState> WING_TO_THE_FUTURE = FD_COMBO_STATES
                         .register("wing_to_the_future", ComboState.Builder.newInstance().startAndEnd(0, 1).priority(50)
                                         .motionLoc(DefaultResources.ExMotionLocation).next(entity -> {
