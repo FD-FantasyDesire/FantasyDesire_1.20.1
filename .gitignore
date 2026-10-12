@@ -26,12 +26,11 @@ run-data
 deplib
 /plans/
 .vscode
-docs
-artwork
-shaderDev
+artwork/
 motionDev
+docs
 
-logs/
+logs
 *.log
 *.log.*
 *.tmp
@@ -52,5 +51,3 @@ forge*changelog.txt
 shaderDev/Shaders/SuperNovaConvergence
 shaderDev/SomeShaderPacks 
 
-# no ready for public yet (我很确定没写完，可视化glsl真麻烦)
-richTextEditor

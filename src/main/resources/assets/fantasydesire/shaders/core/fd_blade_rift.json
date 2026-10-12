@@ -62,19 +62,11 @@
             ]
         },
         {
-            "name": "Progress",
+            "name": "Lifetime",
             "type": "float",
             "count": 1,
             "values": [
-                0.0
-            ]
-        },
-        {
-            "name": "FlowTime",
-            "type": "float",
-            "count": 1,
-            "values": [
-                0.0
+                20.0
             ]
         },
         {

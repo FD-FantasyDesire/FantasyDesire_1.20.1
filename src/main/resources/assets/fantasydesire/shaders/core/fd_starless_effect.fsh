@@ -34,6 +34,9 @@ const int PAIR_COUNT = 7;
 const int MAX_VOLUME_STEPS = 24;
 const vec3 IVORY = vec3(1.0, 0.92, 0.75);
 const vec3 CYAN = vec3(0.12, 0.72, 1.0);
+// 汇聚读数只围绕中心十字；EffectRadius 是超新星的整体视觉/伤害范围，不能用作环半径。
+const float NOVA_CORE_RING_RADIUS = 0.86;
+const float NOVA_READOUT_LAYOUT_RADIUS = 2.5;
 #moj_import <fantasydesire:fd_starless_convergence.glsl>
 float sceneLimit;
 float cloudAlpha = 0.0;
@@ -425,23 +428,29 @@ vec3 chargingNova(vec3 ray, float sceneT) {
     vec3 light = vec3(0);
     if (billboard(ray, t, p)) {
         p /= max(EffectRadius / 4.0, 0.01);
-        vec4 core = centralStar(p / ((4.0 / 3.6) * 4.0), min(EffectAge, 4.999), EffectSeed, 5.0);
+        vec2 coreP = p / ((4.0 / 3.6) * 4.0);
+        vec4 core = centralStar(coreP, min(EffectAge, 4.999), EffectSeed, 5.0);
         light += core.rgb * ChargePower;
         light += IVORY * gaussian(length(p), 0.1 + ChargePower * 0.045) * (ChargePower - 1.0) * 0.3;
         // 汇聚星核的十字也穿过方块；环、读数和星流保留原有观察者深度规则。
         if (ChargeRemaining > 0.0 && (t <= sceneT + 0.025 || OwnerMarker != 0)) {
             float r = length(p);
-            float ring = gaussian(r - 2.5, 0.022);
+            float ringScale = NOVA_CORE_RING_RADIUS / NOVA_READOUT_LAYOUT_RADIUS;
+            float ring = gaussian(r - NOVA_CORE_RING_RADIUS, 0.022 * ringScale);
             float angle = mod(atan(p.x, p.y) + TAU, TAU) / TAU;
             float progress = clamp(1.0 - ChargeRemaining / max(ChargeDuration, 0.001), 0.0, 1.0);
             float remaining = step(progress, angle);
-            float gap = max((1.0 - smoothstep(0.55,0.75,abs(p.x))) * smoothstep(2.25,2.38,abs(p.y)),
-                            (1.0 - smoothstep(0.25,0.5,abs(p.y))) * smoothstep(2.15,2.3,abs(p.x)));
+            float gap = max((1.0 - smoothstep(0.55 * ringScale, 0.75 * ringScale, abs(p.x)))
+                                    * smoothstep(2.25 * ringScale, 2.38 * ringScale, abs(p.y)),
+                            (1.0 - smoothstep(0.25 * ringScale, 0.5 * ringScale, abs(p.y)))
+                                    * smoothstep(2.15 * ringScale, 2.3 * ringScale, abs(p.x)));
             ring *= 1.0 - gap;
             light += mix(violet * 0.18, CYAN * 0.9, remaining) * ring * (Selected != 0 ? 1.3 : 1.0);
-            light += IVORY * ringReadout(p) * 1.8;
+            vec2 readoutP = p / ringScale;
+            light += IVORY * ringReadout(readoutP) * 1.8;
             float tickMarks = pow(max(0.0,cos(angle * TAU * 20.0)), 18.0);
-            light += CYAN * gaussian(r - 2.65,0.03) * tickMarks * 0.2 * min(ChargePower,3.0);
+            light += CYAN * gaussian(r - NOVA_CORE_RING_RADIUS * 1.06, 0.03 * ringScale)
+                    * tickMarks * 0.2 * min(ChargePower,3.0);
         }
     }
     float limit = OwnerMarker != 0 ? 100000.0 : sceneT;

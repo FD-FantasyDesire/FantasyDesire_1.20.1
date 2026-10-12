@@ -1,0 +1,11 @@
+{
+  "shader":"assets/rainbowcomet/shaders/core/main.json",
+  "target":"volume",
+  "mesh":{"width":3.6,"height":5.8,"depth":3.6},
+  "state":{"depthTest":false,"depthWrite":false,"cull":true},
+  "scene":{"terrain":true,"entity":true,"background":true},
+  "camera":{"yaw":32,"pitch":18,"distance":8.2,"fov":52},
+  "textures":{"DepthSampler":"@scene_depth"},
+  "uniforms":{"BeamIntensity":1.35,"PlumeSeed":0.31,"RaySteps":56},
+  "bindings":{"BeamTime":"seconds"}
+}

@@ -1,0 +1,19 @@
+{
+  "blend": {"func": "add", "srcrgb": "one", "dstrgb": "1-srcalpha", "srcalpha": "one", "dstalpha": "1-srcalpha"},
+  "vertex": "pearlcrystal:main",
+  "fragment": "pearlcrystal:main",
+  "attributes": ["Position"],
+  "samplers": [{"name": "DepthSampler"}, {"name": "AuraSampler"}],
+  "uniforms": [
+    {"name":"RenderSize","type":"float","count":2,"values":[1,1]},
+    {"name":"ResolvePass","type":"int","count":1,"values":[0]},
+    {"name":"ModelViewMat","type":"matrix4x4","count":16,"values":[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]},
+    {"name":"ProjMat","type":"matrix4x4","count":16,"values":[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]},
+    {"name":"InvProjMat","type":"matrix4x4","count":16,"values":[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]},
+    {"name":"EffectLocalMat","type":"matrix4x4","count":16,"values":[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]},
+    {"name":"EffectTime","type":"float","count":1,"values":[0]},
+    {"name":"CrystalIntensity","type":"float","count":1,"values":[1]},
+    {"name":"CrystalSeed","type":"float","count":1,"values":[0.37]},
+    {"name":"RaySteps","type":"int","count":1,"values":[56]}
+  ]
+}

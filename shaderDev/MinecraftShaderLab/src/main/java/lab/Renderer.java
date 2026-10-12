@@ -315,7 +315,7 @@ final class Renderer implements AutoCloseable {
     private static String bindingSource(JsonElement value){return value.isJsonObject()?value.getAsJsonObject().get("source").getAsString():value.getAsString();}
     private static void validateBinding(ShaderProgram s,String name,JsonElement value)throws IOException{
         var u=s.uniforms.get(name);if(u==null)throw new IOException("binding 未在 JSON 声明: "+name);
-        String source=bindingSource(value);int count=switch(source){case "seconds","ticks","game_time"->1;case "camera_position","camera_relative"->3;case "inverse_view_projection","inverse_view_projection_rotation"->16;default->throw new IOException("未知 binding source: "+source);};
+        String source=bindingSource(value);int count=switch(source){case "seconds","ticks","game_time"->1;case "camera_position","camera_relative"->3;case "view_projection","inverse_view_projection","inverse_view_projection_rotation"->16;default->throw new IOException("未知 binding source: "+source);};
         if(u.count()!=count||!u.type().equals(count==16?"matrix4x4":"float"))throw new IOException("binding 类型不匹配: "+name);
         if(value.isJsonObject())for(String key:List.of("scale","offset"))if(value.getAsJsonObject().has(key)&&!Float.isFinite(value.getAsJsonObject().get(key).getAsFloat()))throw new IOException("binding 参数非有限值");
         if(source.equals("camera_relative")){if(!value.isJsonObject()||!value.getAsJsonObject().has("value"))throw new IOException("camera_relative 需要 value 世界坐标");ShaderProgram.values(value.getAsJsonObject().get("value"),3);}
@@ -323,6 +323,7 @@ final class Renderer implements AutoCloseable {
     private void bind(ShaderProgram s,String name,JsonElement value,Matrix4f view,Matrix4f projection,Vector3f eye){
         String source=bindingSource(value);
         switch(source){
+            case "view_projection"->s.matrix(name,new Matrix4f(projection).mul(view));
             case "inverse_view_projection"->s.matrix(name,new Matrix4f(projection).mul(view).invert());
             case "inverse_view_projection_rotation"->s.matrix(name,new Matrix4f(projection).mul(new Matrix4f(view).m30(0).m31(0).m32(0)).invert());
             case "camera_position"->s.set(name,eye.x,eye.y,eye.z);

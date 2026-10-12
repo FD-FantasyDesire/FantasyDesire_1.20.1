@@ -1,0 +1,13 @@
+{
+  "shader": "assets/cometblade/shaders/core/main.json",
+  "resourceRoots": ["../../deplib/SlashBlade_Resharped-master/src/main/resources"],
+  "target": "quad",
+  "scale": 1,
+  "mesh": {"model": "slashblade:model/util/ss.obj", "group": "ss", "copies": 13},
+  "textures": {"Sampler0": "slashblade:model/util/ss.png"},
+  "bindings": {"TimeTicks": "ticks"},
+  "uniforms": {"Flying": 1},
+  "state": {"depthTest": true, "depthWrite": false, "cull": false},
+  "scene": {"terrain": false, "entity": false, "background": false},
+  "camera": {"yaw": 25, "pitch": 30, "distance": 8, "fov": 45}
+}

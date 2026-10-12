@@ -37,10 +37,10 @@ Gradle Wrapper 版本为 8.8。`gradle.properties` 设置了 `org.gradle.daemon=
 
 ## 参考资料
 
-普通 Markdown 文档统一放在 `docs/`，总索引见 [项目文档](docs/README.md)。`AGENTS.md` 与 `.opencode/skills/` 的技能文档保留原位，供工具自动发现。
+普通 Markdown 文档统一放在 `docs/`，总索引见 [项目文档](docs/README.md)。仓库中现有的 `AGENTS.md` 与 `.opencode/skills/` 技能文档保留原位，供工具自动发现；新增约束应同步更新对应文件。
 
 - `deplib/SlashBlade_Resharped-master/`：已由 Git 忽略的必要依赖源码（`mods.flammpfeil.slashblade`）。查阅此目录以确认 SlashBlade 接口行为；`mods.toml` 仅声明 `forge`、`minecraft`、`slashblade` 为必需依赖。
-- `docs/plans/`：已由 Git 忽略的设计文档，例如 `energy-field-render-plan.md`、`CODE_REVIEW.md`。实现相关功能前先阅读对应方案。
+- `docs/plans/`：设计文档与审查记录，例如 `SHADER_COMPATIBILITY.md`、`CODE_REVIEW.md`。实现相关功能前先阅读对应方案；新增设计文档应纳入 Git。
 
 ## 架构说明
 

@@ -16,6 +16,7 @@ import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
 import net.minecraftforge.client.event.RenderLevelStageEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import org.joml.Matrix4f;
@@ -34,7 +35,7 @@ import tennouboshiuzume.mods.FantasyDesire.specialeffects.effects.starlessnight.
 
 import java.util.*;
 
-/** AFTER_LEVEL 独立合成；普通星辰按深度遮挡，owner 的墙后交互提示单独显示。 */
+/** 星空在粒子前写入世界深度，星座特效在 AFTER_LEVEL 独立合成；owner 的墙后交互提示单独显示。 */
 @Mod.EventBusSubscriber(modid = FantasyDesire.MODID, value = Dist.CLIENT)
 public final class StarlessConstellationRenderer {
     private static final Map<UUID, StarlessMessages.Snapshot> SESSIONS = new HashMap<>();
@@ -162,9 +163,10 @@ public final class StarlessConstellationRenderer {
                 ? StarlessNova.TARGET : -1;
     }
 
-    @SubscribeEvent
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onRender(RenderLevelStageEvent event) {
-        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES
+        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_ENTITIES
+                && event.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES
                 && event.getStage() != RenderLevelStageEvent.Stage.AFTER_LEVEL || ShaderPackCompat.isRenderingShadowPass())
             return;
         Minecraft mc = Minecraft.getInstance();
@@ -175,28 +177,37 @@ public final class StarlessConstellationRenderer {
         }
         RenderTarget main = mc.getMainRenderTarget();
         boolean shaderPack = ShaderPackCompat.isShaderPackInUse();
+        if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_ENTITIES && !shaderPack) {
+            // 星空必须先于粒子绘制；否则粒子的颜色已经写入主颜色附件，后面的全屏天空无法再按深度恢复它。
+            Frame frame = captureFrame(event, mc, main, !shaderPack);
+            if (frame == null)
+                return;
+            try (ShaderRenderScope ignored = new ShaderRenderScope()) {
+                captureDepth(main);
+                main.bindWrite(true);
+                RenderSystem.colorMask(true, true, true, true);
+                RenderSystem.disableScissor();
+                RenderSystem.disableDepthTest();
+                RenderSystem.depthMask(false);
+                RenderSystem.disableCull();
+                RenderSystem.enableBlend();
+                RenderSystem.blendFuncSeparate(GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ONE,
+                        GlStateManager.SourceFactor.ZERO, GlStateManager.DestFactor.ONE);
+                drawSky(main, frame);
+            }
+            return;
+        }
         if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_PARTICLES) {
             pending = null;
-            var view = CosmicCleaveRenderer.captureView(event.getProjectionMatrix(), event.getPoseStack().last().pose());
-            if (view == null)
+            Frame frame = captureFrame(event, mc, main, !shaderPack);
+            if (frame == null)
                 return;
-            double tick = mc.level.getGameTime() + event.getPartialTick();
-            Vec3 camera = event.getCamera().getPosition();
-            Vec3 origin = camera.add(view.origin());
-            List<Effect> effects = collect(tick, camera, origin);
-            if (effects.isEmpty())
-                return;
-            // 从实际世界视图求屏幕右/上轴；Camera.rotation 的模型轴约定会让环数字水平镜像。
-            Matrix3f inverseView = new Matrix3f(event.getPoseStack().last().pose()).invert();
-            if (!inverseView.isFinite()) return;
-            Vec3 right = new Vec3(inverseView.transform(new Vector3f(1, 0, 0)).normalize());
-            Vec3 up = new Vec3(inverseView.transform(new Vector3f(0, 1, 0)).normalize());
             if (!shaderPack) {
                 try (ShaderRenderScope ignored = new ShaderRenderScope()) {
                     captureDepth(main);
                 }
             }
-            pending = new Frame(mc.level, main.width, main.height, view.inverse(), right, up, effects);
+            pending = frame;
             return;
         }
         Frame frame = pending;
@@ -225,7 +236,8 @@ public final class StarlessConstellationRenderer {
                     .setColumn(0, new Vector3f((float) frame.right.x, (float) frame.right.y, (float) frame.right.z))
                     .setColumn(1, new Vector3f((float) frame.up.x, (float) frame.up.y, (float) frame.up.z))
                     .setColumn(2, new Vector3f((float) forward.x, (float) forward.y, (float) forward.z)));
-            drawSky(main, frame);
+            if (!frame.skyDrawn())
+                drawSky(main, frame);
             Matrix4f projection = new Matrix4f(frame.inverse).invert();
             // 多星同时爆发时降低云团分辨率；斩痕、星芒与碎屑仍保持原分辨率。
             int cloudDivisor = frame.effects.stream().filter(effect -> effect.mode == 1).count() > 3 ? 4 : 3;
@@ -295,6 +307,26 @@ public final class StarlessConstellationRenderer {
         }
     }
 
+    private static Frame captureFrame(RenderLevelStageEvent event, Minecraft mc, RenderTarget main,
+            boolean skyDrawn) {
+        var view = CosmicCleaveRenderer.captureView(event.getProjectionMatrix(), event.getPoseStack().last().pose());
+        if (view == null)
+            return null;
+        double tick = mc.level.getGameTime() + event.getPartialTick();
+        Vec3 camera = event.getCamera().getPosition();
+        Vec3 origin = camera.add(view.origin());
+        List<Effect> effects = collect(tick, camera, origin);
+        if (effects.isEmpty())
+            return null;
+        // 从实际世界视图求屏幕右/上轴；Camera.rotation 的模型轴约定会让环数字水平镜像。
+        Matrix3f inverseView = new Matrix3f(event.getPoseStack().last().pose()).invert();
+        if (!inverseView.isFinite())
+            return null;
+        Vec3 right = new Vec3(inverseView.transform(new Vector3f(1, 0, 0)).normalize());
+        Vec3 up = new Vec3(inverseView.transform(new Vector3f(0, 1, 0)).normalize());
+        return new Frame(mc.level, main.width, main.height, view.inverse(), right, up, effects, skyDrawn);
+    }
+
     /** 裂口锚定施放时星核的世界位置，按世界平面深度遮挡，不随玩家移动。 */
     private static void drawSky(RenderTarget main, Frame frame) {
         if (!FDShaderHandler.isStarlessSkyShaderLoaded()) return;
@@ -307,6 +339,7 @@ public final class StarlessConstellationRenderer {
         RenderSystem.disableScissor();
         sky.setSampler("DepthSampler", depthCopy.getDepthTextureId());
         sky.safeGetUniform("InvViewProj").set(frame.inverse);
+        sky.safeGetUniform("ViewProj").set(new Matrix4f(frame.inverse).invert());
         sky.safeGetUniform("ScreenSize").set((float) main.width, (float) main.height);
         sky.safeGetUniform("OpeningCenter").set((float) opening.center.x, (float) opening.center.y, (float) opening.center.z);
         sky.safeGetUniform("OpeningRadius").set(StarlessNova.SKY_RADIUS);
@@ -314,7 +347,17 @@ public final class StarlessConstellationRenderer {
         sky.safeGetUniform("LifeOpacity").set(opacity);
         sky.safeGetUniform("Seed").set(17F); // 与 cosmic_cleave 同一世界星海。
         sky.safeGetUniform("SkyTime").set(CosmicCleaveRenderer.skyTimeSeconds());
-        draw(sky);
+        // 天空片元会写入裂口平面的真实深度；全屏四边形本身固定在近裁面，
+        // 因此必须在这个 draw 内开启深度测试和写入，随后交还给透明特效 pass。
+        RenderSystem.enableDepthTest();
+        RenderSystem.depthFunc(org.lwjgl.opengl.GL11.GL_LEQUAL);
+        RenderSystem.depthMask(true);
+        try {
+            draw(sky);
+        } finally {
+            RenderSystem.depthMask(false);
+            RenderSystem.disableDepthTest();
+        }
     }
 
     private static void drawImpact(RenderTarget main, Frame frame, double tick, Vec3 camera) {
@@ -560,5 +603,5 @@ public final class StarlessConstellationRenderer {
     private record Effect(Vec3 center, Vec3 tail, float age, float radius, float seed, float opacity,
             boolean selected, boolean owner, int mode, Vec3 right, Vec3 up, float power) { }
     private record Frame(ClientLevel level, int width, int height, Matrix4f inverse, Vec3 right, Vec3 up,
-            List<Effect> effects) { }
+            List<Effect> effects, boolean skyDrawn) { }
 }

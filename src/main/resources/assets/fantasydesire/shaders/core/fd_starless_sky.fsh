@@ -1,6 +1,7 @@
 #version 150
 uniform sampler2D DepthSampler;
 uniform mat4 InvViewProj;
+uniform mat4 ViewProj;
 uniform vec2 ScreenSize;
 uniform vec3 OpeningCenter; // 固定施放中心相对实际透视原点的世界坐标，格。
 uniform float OpeningRadius; // 水平裂口的世界半径，格。
@@ -59,11 +60,15 @@ float triangleCoverage(vec2 p, vec2 a, vec2 b, vec2 c, float aa) {
 void main() {
     vec2 uv = gl_FragCoord.xy / max(ScreenSize, vec2(1));
     vec4 farPoint = InvViewProj * vec4(uv * 2.0 - 1.0, 1, 1);
-    vec3 ray = unit(farPoint.xyz, vec3(0,0,-1));
+    if (abs(farPoint.w) < 0.000001) discard;
+    vec3 ray = unit(farPoint.xyz / farPoint.w, vec3(0,0,-1));
     float pixelAngle = max(length(fwidth(ray)), 0.0001);
     if (LifeOpacity <= 0.0001 || EffectAge <= 0.0 || abs(ray.y) <= 0.001) discard;
     float planeDistance = OpeningCenter.y / ray.y;
     if (planeDistance <= 0.0) discard;
+    vec3 planePoint = ray * planeDistance;
+    vec4 planeClip = ViewProj * vec4(planePoint, 1.0);
+    if (planeClip.w <= 0.000001) discard;
     // 按裂口所在世界平面比较实际场景深度，允许在远处地形前显示，近处方块仍遮挡。
     float sceneDepth = texture(DepthSampler, uv).r;
     if (sceneDepth < 0.999999) {
@@ -141,5 +146,8 @@ void main() {
     color += tint * (crack * 0.52 + brokenRim * 0.6);
     float alpha = max(opening,max(shard*0.92,max(crack*0.72,brokenRim*0.65)));
     if (alpha < 0.0001) discard;
+    // 全屏四边形固定在近裁面；把裂口所在世界平面的深度写回主深度，
+    // 使后续特效和实体可以按真实平面遮挡它，而不是把天空贴在最顶层。
+    gl_FragDepth = clamp(planeClip.z / planeClip.w * 0.5 + 0.5, 0.0, 1.0);
     fragColor = vec4(color * LifeOpacity,alpha * LifeOpacity);
 }

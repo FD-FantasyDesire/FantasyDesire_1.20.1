@@ -1,0 +1,17 @@
+{
+  "blend": {"func":"add","srcrgb":"one","dstrgb":"one","srcalpha":"zero","dstalpha":"one"},
+  "vertex":"rainbowcomet:main",
+  "fragment":"rainbowcomet:main",
+  "attributes":["Position"],
+  "samplers":[{"name":"DepthSampler"}],
+  "uniforms":[
+    {"name":"ModelViewMat","type":"matrix4x4","count":16,"values":[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]},
+    {"name":"ProjMat","type":"matrix4x4","count":16,"values":[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]},
+    {"name":"InvProjMat","type":"matrix4x4","count":16,"values":[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]},
+    {"name":"EffectLocalMat","type":"matrix4x4","count":16,"values":[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]},
+    {"name":"BeamTime","type":"float","count":1,"values":[0]},
+    {"name":"BeamIntensity","type":"float","count":1,"values":[1]},
+    {"name":"PlumeSeed","type":"float","count":1,"values":[0.31]},
+    {"name":"RaySteps","type":"int","count":1,"values":[56]}
+  ]
+}

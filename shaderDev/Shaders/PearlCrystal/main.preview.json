@@ -1,0 +1,12 @@
+{
+  "shader": "assets/pearlcrystal/shaders/core/main.json",
+  "target": "volume",
+  "volumeScale": 0.5,
+  "mesh": {"width": 2.7, "height": 4.4, "depth": 2.7},
+  "state": {"depthTest": false, "depthWrite": false, "cull": true},
+  "scene": {"terrain": true, "entity": true, "background": true},
+  "camera": {"yaw": 32, "pitch": 16, "distance": 7.5, "fov": 52},
+  "textures": {"DepthSampler": "@scene_depth", "AuraSampler": "@volume_color"},
+  "uniforms": {"CrystalIntensity": 1.15, "CrystalSeed": 0.37, "RaySteps": 56},
+  "bindings": {"EffectTime": "seconds"}
+}

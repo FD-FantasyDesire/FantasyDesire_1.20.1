@@ -2,8 +2,8 @@
   "shader": "../../src/main/resources/assets/fantasydesire/shaders/core/fd_starless_sky.json",
   "target": "screen",
   "state": {
-    "depthTest": false,
-    "depthWrite": false,
+    "depthTest": true,
+    "depthWrite": true,
     "cull": false
   },
   "scene": {
@@ -27,6 +27,7 @@
   },
   "bindings": {
     "InvViewProj": "inverse_view_projection_rotation",
+    "ViewProj": "view_projection",
     "OpeningCenter": {"source": "camera_relative", "value": [0, 35, 0]},
     "SkyTime": "seconds"
   }

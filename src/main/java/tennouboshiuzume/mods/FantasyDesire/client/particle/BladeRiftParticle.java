@@ -8,7 +8,6 @@ import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import net.minecraft.client.Camera;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.particle.Particle;
 import net.minecraft.client.particle.ParticleRenderType;
@@ -19,12 +18,16 @@ import net.minecraft.world.phys.Vec3;
 import tennouboshiuzume.mods.FantasyDesire.client.FDShaderHandler;
 import tennouboshiuzume.mods.FantasyDesire.particle.BladeRiftParticleOptions;
 
+import java.util.concurrent.ConcurrentHashMap;
+
 /** A single world-space, camera-facing BladeRift ribbon. */
 public class BladeRiftParticle extends Particle {
     private final Vec3 start, end;
     private final float riftLength, riftWidth;
     private final int coreColor, energyColor;
     private final ParticleRenderType renderType;
+    // AsyncParticles 使用 ParticleRenderType 作为分组键；相同 uniform 参数必须复用类型。
+    private static final ConcurrentHashMap<RenderKey, ParticleRenderType> RENDER_TYPES = new ConcurrentHashMap<>();
 
     public BladeRiftParticle(ClientLevel level, BladeRiftParticleOptions data) {
         super(level, (data.start.x + data.end.x) * .5, (data.start.y + data.end.y) * .5,
@@ -37,14 +40,24 @@ public class BladeRiftParticle extends Particle {
         this.coreColor = data.coreColor;
         this.energyColor = data.energyColor;
         this.hasPhysics = false;
-        this.renderType = createRenderType();
+        this.renderType = getRenderType(new RenderKey(this.lifetime, riftLength, riftWidth, coreColor, energyColor));
         // The mesh includes a generous SDF margin; keep that whole glow volume in the
         // particle bounds as well.
         double inflate = Math.max(.25, start.distanceTo(end) * riftWidth / riftLength * 28.0);
         setBoundingBox(new AABB(start, end).inflate(inflate));
     }
 
-    private ParticleRenderType createRenderType() {
+    private static ParticleRenderType getRenderType(RenderKey key) {
+        ParticleRenderType cached = RENDER_TYPES.get(key);
+        if (cached != null)
+            return cached;
+
+        ParticleRenderType created = createRenderType(key);
+        ParticleRenderType existing = RENDER_TYPES.putIfAbsent(key, created);
+        return existing != null ? existing : created;
+    }
+
+    private static ParticleRenderType createRenderType(RenderKey key) {
         return new ParticleRenderType() {
             @Override
             public void begin(BufferBuilder buffer, TextureManager textures) {
@@ -60,14 +73,11 @@ public class BladeRiftParticle extends Particle {
                             GlStateManager.DestFactor.ONE,
                             GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA);
                     RenderSystem.setShader(() -> shader);
-                    float partial = Minecraft.getInstance().getFrameTime();
-                    float progress = Math.min(1f, Math.max(0f, (age + partial) / lifetime));
-                    set(shader, "Progress", progress);
-                    set(shader, "FlowTime", (age + partial) * .05f);
-                    set(shader, "RiftLength", riftLength);
-                    set(shader, "RiftWidth", riftWidth);
-                    setColor(shader, "CoreColor", coreColor);
-                    setColor(shader, "EnergyColor", energyColor);
+                    set(shader, "Lifetime", key.lifetime());
+                    set(shader, "RiftLength", key.riftLength());
+                    set(shader, "RiftWidth", key.riftWidth());
+                    setColor(shader, "CoreColor", key.coreColor());
+                    setColor(shader, "EnergyColor", key.energyColor());
                 }
                 buffer.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR_TEX);
             }
@@ -83,7 +93,7 @@ public class BladeRiftParticle extends Particle {
 
             @Override
             public String toString() {
-                return "fantasydesire:blade_rift/" + System.identityHashCode(this);
+                return "fantasydesire:blade_rift/" + key;
             }
         };
     }
@@ -129,14 +139,16 @@ public class BladeRiftParticle extends Particle {
         Vec3 meshStart = start.subtract(tipMargin), meshEnd = end.add(tipMargin), cam = camera.getPosition();
         Vec3 a = meshStart.subtract(cam).add(side), b = meshStart.subtract(cam).subtract(side);
         Vec3 c = meshEnd.subtract(cam).subtract(side), d = meshEnd.subtract(cam).add(side);
-        vertex(out, a, -riftLength - axialMargin, uvY);
-        vertex(out, b, -riftLength - axialMargin, -uvY);
-        vertex(out, c, riftLength + axialMargin, -uvY);
-        vertex(out, d, riftLength + axialMargin, uvY);
+        // 生命周期放入顶点 alpha，避免同一渲染类型的粒子互相覆盖进度 uniform。
+        float progress = Math.min(1f, Math.max(0f, (age + partialTick) / lifetime));
+        vertex(out, a, -riftLength - axialMargin, uvY, progress);
+        vertex(out, b, -riftLength - axialMargin, -uvY, progress);
+        vertex(out, c, riftLength + axialMargin, -uvY, progress);
+        vertex(out, d, riftLength + axialMargin, uvY, progress);
     }
 
-    private static void vertex(VertexConsumer out, Vec3 p, float u, float v) {
-        out.vertex(p.x, p.y, p.z).color(1f, 1f, 1f, 1f).uv(u, v).endVertex();
+    private static void vertex(VertexConsumer out, Vec3 p, float u, float v, float progress) {
+        out.vertex(p.x, p.y, p.z).color(1f, 1f, 1f, progress).uv(u, v).endVertex();
     }
 
     @Override
@@ -158,5 +170,8 @@ public class BladeRiftParticle extends Particle {
     @Override
     public ParticleRenderType getRenderType() {
         return renderType;
+    }
+
+    private record RenderKey(int lifetime, float riftLength, float riftWidth, int coreColor, int energyColor) {
     }
 }
