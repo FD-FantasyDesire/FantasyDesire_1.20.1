@@ -14,11 +14,14 @@ public class FDSlashArtRegistry {
         public static final RegistryObject<SlashArts> RAINBOW_STAR = FD_SLASH_ARTS.register("rainbow_star",
                         () -> new FDSlashArts((e) -> FDCombo.RAINBOW_STAR.getId(), true));
         public static final RegistryObject<SlashArts> CRIMSON_STRIKE = FD_SLASH_ARTS.register("crimson_strike",
-                        () -> new FDSlashArts((e) -> FDCombo.CRIMSON_STRIKE.getId()));
+                        () -> new FDSlashArts((e) -> FDCombo.CRIMSON_STRIKE.getId())
+                                        .setComboStateSuper((e) -> FDCombo.ETERNAL_GARDEN.getId()));
         public static final RegistryObject<SlashArts> TWIN_SYSTEM_L = FD_SLASH_ARTS.register("twin_system_l",
-                        () -> new FDSlashArts((e) -> FDCombo.MOOD_SLASH.getId()));
+                        () -> new FDSlashArts((e) -> FDCombo.MOOD_SLASH.getId())
+                                        .setComboStateSuper((e) -> FDCombo.MIRROR_TWIN_SLASH.getId()));
         public static final RegistryObject<SlashArts> TWIN_SYSTEM_R = FD_SLASH_ARTS.register("twin_system_r",
-                        () -> new FDSlashArts((e) -> FDCombo.DOOM_SLASH.getId()));
+                        () -> new FDSlashArts((e) -> FDCombo.DOOM_SLASH.getId())
+                                        .setComboStateSuper((e) -> FDCombo.MIRROR_TWIN_SLASH.getId()));
         public static final RegistryObject<SlashArts> CHARGE_SHOT = FD_SLASH_ARTS.register("charge_shot",
                         () -> new FDSlashArts((e) -> FDCombo.CHARGE_SHOT.getId()));
         public static final RegistryObject<SlashArts> OVER_CHARGE = FD_SLASH_ARTS.register("over_charge",

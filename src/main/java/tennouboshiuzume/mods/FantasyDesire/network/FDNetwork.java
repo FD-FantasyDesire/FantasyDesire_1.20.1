@@ -18,8 +18,8 @@ import net.minecraftforge.network.NetworkDirection;
 import java.util.function.Supplier;
 
 public final class FDNetwork {
-    // 删除 EnderSlash 的 VisualOnly 同步字段后，拒绝旧版实体数据布局的客户端。
-    private static final String PROTOCOL_VERSION = "10";
+    // 新增双子镜像会话快照，拒绝不认识此消息的旧版客户端。
+    private static final String PROTOCOL_VERSION = "12";
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(FantasyDesire.MODID, "main"),
             () -> PROTOCOL_VERSION,
@@ -43,6 +43,12 @@ public final class FDNetwork {
         CHANNEL.registerMessage(3, StarlessMessages.AirSlash.class, StarlessMessages.AirSlash::encode,
                 StarlessMessages.AirSlash::decode, StarlessMessages.AirSlash::handle,
                 Optional.of(NetworkDirection.PLAY_TO_SERVER));
+        CHANNEL.registerMessage(4, TwinBladeMessages.Snapshot.class, TwinBladeMessages.Snapshot::encode,
+                TwinBladeMessages.Snapshot::decode, TwinBladeMessages.Snapshot::handle,
+                Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        CHANNEL.registerMessage(5, TwinBladeMessages.Pulse.class, TwinBladeMessages.Pulse::encode,
+                TwinBladeMessages.Pulse::decode, TwinBladeMessages.Pulse::handle,
+                Optional.of(NetworkDirection.PLAY_TO_CLIENT));
     }
 
     public static void sendToTrackingAndSelf(ServerPlayer player, PlayerVisualStateMessage message) {

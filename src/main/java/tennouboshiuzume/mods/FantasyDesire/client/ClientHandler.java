@@ -37,6 +37,7 @@ import org.apache.logging.log4j.util.LoaderUtil;
 import org.jetbrains.annotations.Nullable;
 import tennouboshiuzume.mods.FantasyDesire.client.particle.*;
 import tennouboshiuzume.mods.FantasyDesire.client.renderer.entity.*;
+import tennouboshiuzume.mods.FantasyDesire.client.renderer.TwinBladeMirrorRenderer;
 import tennouboshiuzume.mods.FantasyDesire.client.renderer.layer.CometBladeLayer;
 import tennouboshiuzume.mods.FantasyDesire.client.renderer.layer.FrostCrownLayer;
 import tennouboshiuzume.mods.FantasyDesire.client.renderer.layer.VoidFlameLayer;
@@ -108,6 +109,7 @@ public class ClientHandler {
 
     @SubscribeEvent
     public static void addLayers(EntityRenderersEvent.AddLayers event) {
+        TwinBladeMirrorRenderer.reloadRenderers(event.getContext());
         for (String skin : event.getSkins()) {
             LivingEntityRenderer<Player, EntityModel<Player>> renderer = event.getSkin(skin);
             if (renderer != null) {

@@ -47,6 +47,8 @@ public class FDShaderHandler {
     private static boolean starlessSkyShaderLoaded;
     private static boolean starlessImpactShaderLoaded;
     private static boolean starlessEffectShaderLoaded;
+    private static ShaderInstance twinDuelShader;
+    private static boolean twinDuelShaderLoaded;
 
     /** 着色器是否成功加载 */
     private static boolean crossFlashShaderLoaded = false;
@@ -90,6 +92,12 @@ public class FDShaderHandler {
 
     public static ShaderInstance getStarlessImpactShader() {
         return starlessImpactShader;
+    }
+
+    public static ShaderInstance getTwinDuelShader() { return twinDuelShader; }
+
+    public static boolean isTwinDuelShaderLoaded() {
+        return twinDuelShaderLoaded && twinDuelShader != null;
     }
 
     public static ShaderInstance getStarlessSkyShader() {
@@ -203,6 +211,18 @@ public class FDShaderHandler {
     @SubscribeEvent
     public static void onRegisterShaders(RegisterShadersEvent event) {
         FDShaderCompat.resetShaders();
+        twinDuelShader = null;
+        twinDuelShaderLoaded = false;
+        try {
+            ShaderInstance shader = new ShaderInstance(event.getResourceProvider(),
+                    FantasyDesire.prefix("fd_twin_duel"), DefaultVertexFormat.POSITION_COLOR_TEX);
+            FDShaderCompat.registerShader(event, shader, FDShaderCompat.Pass.DEFERRED_WORLD, loaded -> {
+                twinDuelShader = loaded;
+                twinDuelShaderLoaded = true;
+            });
+        } catch (IOException exception) {
+            System.err.println("[FantasyDesire] 双子决斗着色器加载失败：" + exception.getMessage());
+        }
         tennouboshiuzume.mods.FantasyDesire.client.renderer.StarlessConstellationRenderer.onShaderReload();
         starlessEffectShader = null;
         starlessEffectShaderLoaded = false;

@@ -1,0 +1,42 @@
+# 项目文档
+
+普通 Markdown 文档统一放在本目录，按原所属模块分类。`AGENTS.md` 与 `.opencode/skills/` 中的技能文档保留在约定位置，供工具自动发现。
+
+文档路径与源码路径分开：执行命令时仍使用文档标明的项目根目录、工具目录或作品目录。
+
+## 模组
+
+- [幻影剑](mod/phantom-sword.md)
+- [CometBlade 剑阵与模组图标](shaderDev/CometBlade/README.md)
+- [Shin 预览配置](../shaderDev/MinecraftShaderLab/examples/fantasy-shin.preview.json)
+
+## Shader 开发
+
+- [程序化着色器特效播放规范](shaderDev/PROCEDURAL_EFFECT_SPEC.md)
+- [大型技能特效原理与模块组合](shaderDev/EFFECT_PRINCIPLES/README.md)：世界光束、地表响应、多尺度太空、程序化结构、屏幕反馈与星阵连锁；仅保留原理和处理顺序。
+- [开发与验证规范](shaderDev/README.md)
+- [MinecraftShaderLab 使用说明](shaderDev/MinecraftShaderLab/README.md)
+- [隐藏调试 API](shaderDev/MinecraftShaderLab/DEBUG_API.md)
+- [ArcLance](shaderDev/ArcLance/README.md)
+- [EmberSigil](shaderDev/EmberSigil/README.md) 与 [参考资料](shaderDev/EmberSigil/REFERENCES.md)
+- [EventHorizon](shaderDev/EventHorizon/README.md)
+- [AstraLightning](shaderDev/Shaders/AstraLightning/README.md)
+- [BladeRift](shaderDev/Shaders/BladeRift/README.md)
+- [EchoTimer](shaderDev/Shaders/EchoTimer/README.md)
+- [StarSea](shaderDev/Shaders/StarSea/README.md)
+- [Starfield](shaderDev/Shaders/Starfield/README.md)
+- [SuperNova3D](shaderDev/Shaders/SuperNova3D/README.md)
+- [无星之夜坠星与超新星](shaderDev/StarlessConstellation/README.md)
+- [双子决斗专用着色器](shaderDev/TwinBladeDuel/README.md)
+- [SuperNovaConvergence](shaderDev/Shaders/SuperNovaConvergence/README.md) 与 [性能报告](shaderDev/Shaders/SuperNovaConvergence/PERFORMANCE.md)
+- [VoidFlame](shaderDev/Shaders/VoidFlame/README.md)
+
+## 本地资料
+
+根目录 `/plans/` 保存未整理的本地设计草稿，`particles/` 保存本地粒子说明，这些目录继续由 Git 忽略。正式设计文档和审查记录放在已纳入 Git 的 `docs/plans/`；shader 兼容规格位于 `docs/plans/SHADER_COMPATIBILITY.md`。
+
+- [无星之夜超 SA：坠星与超新星](plans/starless-night-super-sa.md)
+- [双子核心超 SA：镜像决斗与蓄能爆发](plans/twinblade-super-sa.md)
+- [超 SA 开发流程：会话、攻击与程序化视觉](plans/super-sa-development.md)
+
+运行日志、临时文件由根目录 `.gitignore` 统一排除；已有性能采样 JSON 和历史效果参考图属于文档依据，继续保留。

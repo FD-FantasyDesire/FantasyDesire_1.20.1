@@ -132,6 +132,7 @@ public class TwinSlash {
         ISlashBladeState state = CapabilityUtils.getBladeState(blade);
         AddonSlashUtils.doAddonSlash(player, roll, player.getYRot() + Yrot, Xrot, state.getColorCode(), offset,
                 Vec3.ZERO, false, false, MOOD_SPIN_DAMAGE_RATIO, KnockBacks.cancel);
+
     }
 
     public static void MoodFinalRuneSword(LivingEntity player, LivingEntity target, ItemStack blade) {
@@ -189,7 +190,7 @@ public class TwinSlash {
         Vec3 start = entity.position().add(base).add(0, entity.getBbHeight() / 2, 0);
         Vec3 end = entity.position().add(base.scale(-1)).add(0, entity.getBbHeight() / 2, 0);
         Boolean tColor = Math.random() < 0.5;
-        ParticleUtils.spwanBladeRiftParticles(entity.level(), start, end, 20, 0.9f, 0.03f,
+        ParticleUtils.spwanBladeRiftParticles(entity.level(), start, end, 10, 0.9f, 0.03f,
                 tColor ? 0x00C8FF : 0xFF0089,
                 tColor ? 0xFF0089 : 0x00C8FF);
     }

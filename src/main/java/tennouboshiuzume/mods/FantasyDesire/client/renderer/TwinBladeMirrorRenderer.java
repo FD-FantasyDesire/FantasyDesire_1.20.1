@@ -1,0 +1,276 @@
+package tennouboshiuzume.mods.FantasyDesire.client.renderer;
+
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.math.Axis;
+import mods.flammpfeil.slashblade.client.renderer.layers.LayerMainBlade;
+import mods.flammpfeil.slashblade.client.renderer.model.BladeModelManager;
+import mods.flammpfeil.slashblade.client.renderer.util.BladeRenderState;
+import mods.flammpfeil.slashblade.item.ItemSlashBlade;
+import mods.flammpfeil.slashblade.init.DefaultResources;
+import net.minecraft.client.model.PlayerModel;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.player.AbstractClientPlayer;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.entity.EntityRendererProvider;
+import net.minecraft.client.renderer.entity.player.PlayerRenderer;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
+import net.minecraftforge.client.event.RenderLevelStageEvent;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+import tennouboshiuzume.mods.FantasyDesire.FantasyDesire;
+import tennouboshiuzume.mods.FantasyDesire.client.compat.ShaderPackCompat;
+import tennouboshiuzume.mods.FantasyDesire.client.compat.ShaderRenderScope;
+import tennouboshiuzume.mods.FantasyDesire.network.TwinBladeMessages;
+import tennouboshiuzume.mods.FantasyDesire.specialeffects.effects.twinblade.TwinBladeMirror;
+
+import java.util.HashMap;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.joml.Quaternionf;
+
+/** 沿用星阵的客户端会话缓存，按实时插值绘制视觉镜像、交锋能量与周期爆发。 */
+@Mod.EventBusSubscriber(modid = FantasyDesire.MODID, value = Dist.CLIENT)
+public final class TwinBladeMirrorRenderer {
+    private static final Map<UUID, TwinBladeMessages.Snapshot> SESSIONS = new HashMap<>();
+    private static final List<TwinBladeMessages.Pulse> PULSES = new ArrayList<>();
+    private static final MultiBufferSource.BufferSource BUFFERS =
+            MultiBufferSource.immediate(new BufferBuilder(262144));
+    private static ClientLevel currentLevel;
+    private static GhostRenderer normal, slim;
+
+    private TwinBladeMirrorRenderer() { }
+
+    /** AddLayers 在资源重载后重新提供模型与材质上下文；不缓存旧玩家模型。 */
+    public static void reloadRenderers(EntityRendererProvider.Context context) {
+        normal = new GhostRenderer(context, false);
+        slim = new GhostRenderer(context, true);
+    }
+
+    public static void accept(TwinBladeMessages.Snapshot message) {
+        ClientLevel level = Minecraft.getInstance().level;
+        changeLevel(level);
+        if (level == null || !level.dimension().location().equals(message.dimension())
+                || level.getGameTime() >= message.expireTick() + 24) return;
+        TwinBladeMessages.Snapshot previous = SESSIONS.get(message.owner());
+        if (previous != null && !message.newerThan(previous)) return;
+        // 保留停止快照到原到期时刻，防止旧版活动快照再次显示已停止的虚影。
+        SESSIONS.put(message.owner(), message);
+    }
+
+    public static void accept(TwinBladeMessages.Pulse message) {
+        ClientLevel level = Minecraft.getInstance().level;
+        changeLevel(level);
+        if (level == null || !level.dimension().location().equals(message.dimension())
+                || level.getGameTime() >= message.tick() + pulseLifetime(message)
+                || message.tick() > level.getGameTime() + 40) return;
+        TwinBladeMessages.Snapshot session = SESSIONS.get(message.owner());
+        if (session != null && (message.tick() < session.startTick()
+                || !session.castId().equals(message.castId()) && message.tick() <= session.startTick()
+                || !session.active() && message.mode() == TwinBladeMessages.Pulse.CLASH)) return;
+        if (PULSES.stream().anyMatch(pulse -> pulse.castId().equals(message.castId())
+                && pulse.revision() == message.revision())) return;
+        if (PULSES.size() >= 128) PULSES.remove(0);
+        PULSES.add(message);
+    }
+
+    private static int pulseLifetime(TwinBladeMessages.Pulse pulse) {
+        return pulse.mode() == TwinBladeMessages.Pulse.CLASH ? 8 : 24;
+    }
+
+    @SubscribeEvent
+    public static void onClientTick(TickEvent.ClientTickEvent event) {
+        if (event.phase != TickEvent.Phase.END) return;
+        ClientLevel level = Minecraft.getInstance().level;
+        changeLevel(level);
+        if (level != null) {
+            SESSIONS.values().removeIf(session -> level.getGameTime() >= session.expireTick() + 24);
+            PULSES.removeIf(pulse -> level.getGameTime() >= pulse.tick() + pulseLifetime(pulse));
+        }
+    }
+
+    @SubscribeEvent
+    public static void onLogout(ClientPlayerNetworkEvent.LoggingOut event) { changeLevel(null); }
+
+    private static void changeLevel(ClientLevel level) {
+        if (currentLevel != level) {
+            SESSIONS.clear();
+            PULSES.clear();
+            currentLevel = level;
+        }
+    }
+
+    @SubscribeEvent
+    public static void onRender(RenderLevelStageEvent event) {
+        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_ENTITIES
+                || ShaderPackCompat.isRenderingShadowPass()) return;
+        Minecraft mc = Minecraft.getInstance();
+        changeLevel(mc.level);
+        if (mc.level == null || normal == null || slim == null || SESSIONS.isEmpty() && PULSES.isEmpty()) return;
+        float partial = event.getPartialTick();
+        double tick = mc.level.getGameTime() + partial;
+        Vec3 camera = event.getCamera().getPosition();
+        PoseStack pose = event.getPoseStack();
+        try (ShaderRenderScope ignored = new ShaderRenderScope()) {
+            try {
+                int rendered = 0;
+                for (TwinBladeMessages.Snapshot session : SESSIONS.values()) {
+                    if (!session.active() || tick >= session.expireTick()) continue;
+                    if (!(mc.level.getPlayerByUUID(session.owner()) instanceof AbstractClientPlayer owner)
+                            || !owner.isAlive() || owner.isSpectator()) continue;
+                    Vec3 ownerPosition = owner.getPosition(partial);
+                    Vec3 center = session.targetId() < 0
+                            ? TwinBladeMirror.idleCenter(owner, ownerPosition, partial) : session.center();
+                    Entity target = mc.level.getEntity(session.targetId());
+                    if (target instanceof LivingEntity && target.isAlive() && target.getUUID().equals(session.target()))
+                        center = target.getBoundingBox().getCenter()
+                                .add(target.getPosition(partial).subtract(target.position()));
+                    Vec3 feet = TwinBladeMirror.feet(owner, ownerPosition, center);
+                    if (!TwinBladeMirror.valid(feet) || camera.distanceToSqr(feet) > 192.0D * 192.0D) continue;
+                    if (++rendered > 16) break;
+                    float flash = 0;
+                    for (TwinBladeMessages.Pulse pulse : PULSES)
+                        if (pulse.castId().equals(session.castId()) && pulse.mode() == TwinBladeMessages.Pulse.CLASH)
+                            flash = Math.max(flash, Mth.clamp((float) (1 - (tick - pulse.tick()) / 6), 0, 1));
+                    float opacity = (0.55F + 0.2F * flash) * Mth.clamp((float) ((tick - session.startTick()) / 3.0D), 0, 1)
+                            * Mth.clamp((float) ((session.expireTick() - tick) / 10.0D), 0, 1);
+                    GhostRenderer renderer = "slim".equals(owner.getModelName()) ? slim : normal;
+                    MultiBufferSource ghost = type -> new GhostVertex(BUFFERS.getBuffer(type), opacity);
+                    pose.pushPose();
+                    try {
+                        pose.translate(feet.x - camera.x, feet.y - camera.y, feet.z - camera.z);
+                        pose.mulPose(Axis.YP.rotationDegrees(180.0F));
+                        renderer.render(owner, Mth.rotLerp(partial, owner.yRotO, owner.getYRot()), partial, pose,
+                                ghost, 0xF000F0);
+                    } finally {
+                        pose.popPose();
+                    }
+                    Vec3 ownerCenter = ownerPosition.add(owner.getBoundingBox().getCenter().subtract(owner.position()));
+                    TwinBladeDuelVisuals.charge(pose, BUFFERS, center.subtract(camera), ownerCenter.subtract(camera),
+                            tick, session.charge(), event.getCamera().rotation(), opacity / 0.55F);
+                }
+                int visiblePulses = 0, visibleBursts = 0;
+                for (int i = PULSES.size() - 1; i >= 0 && visiblePulses < 48; i--) {
+                    TwinBladeMessages.Pulse pulse = PULSES.get(i);
+                    double age = tick - pulse.tick();
+                    if (age < 0 || age >= pulseLifetime(pulse) || pulse.center().distanceToSqr(camera) > 192 * 192) continue;
+                    TwinBladeMessages.Snapshot session = SESSIONS.get(pulse.owner());
+                    if (session != null && !session.castId().equals(pulse.castId())) continue;
+                    // 大面积爆发限制为最新八个，其余预算保留给小范围交锋。
+                    if (pulse.mode() != TwinBladeMessages.Pulse.CLASH && ++visibleBursts > 8) continue;
+                    TwinBladeDuelVisuals.pulse(pose, BUFFERS, pulse, camera, age, event.getCamera().rotation());
+                    visiblePulses++;
+                }
+            } finally {
+                // 使用独立缓冲，不刷新原版或其他效果尚未提交的实体批次；异常时也不遗留下一帧刀具批次。
+                BUFFERS.endBatch();
+            }
+        }
+    }
+
+    /** 专用玩家渲染器保留皮肤和拔刀动作，不附加真实玩家的姓名、装备或领域渲染层。 */
+    private static final class GhostRenderer extends PlayerRenderer {
+        GhostRenderer(EntityRendererProvider.Context context, boolean slim) {
+            super(context, slim);
+            layers.clear();
+            addLayer(new GhostBladeLayer(this));
+        }
+
+        @Override
+        protected RenderType getRenderType(AbstractClientPlayer player, boolean visible, boolean translucent,
+                boolean glowing) {
+            return RenderType.entityTranslucent(player.getSkinTextureLocation());
+        }
+
+        @Override
+        protected boolean shouldShowName(AbstractClientPlayer player) { return false; }
+
+        @Override
+        public Vec3 getRenderOffset(AbstractClientPlayer player, float partialTick) { return Vec3.ZERO; }
+    }
+
+    /** 副手佩刀始终按第三人称绘制，不沿用本体对本地玩家第一人称佩刀的隐藏条件。 */
+    private static final class GhostBladeLayer
+            extends LayerMainBlade<AbstractClientPlayer, PlayerModel<AbstractClientPlayer>> {
+        GhostBladeLayer(GhostRenderer renderer) { super(renderer); }
+
+        @Override
+        public void renderOffhandItem(PoseStack pose, MultiBufferSource buffer, int light, AbstractClientPlayer owner) {
+            ItemStack blade = owner.getOffhandItem();
+            blade.getCapability(ItemSlashBlade.BLADESTATE).ifPresent(state -> {
+                pose.pushPose();
+                try {
+                    pose.translate(0, 1.5F, 0);
+                    switch (state.getCarryType()) {
+                        case PSO2 -> {
+                            pose.translate(1, -1.125F, 0.2F);
+                            pose.mulPose(new Quaternionf().rotateZYX(-0.122173F, 0, 0));
+                        }
+                        case KATANA -> {
+                            pose.translate(0.25F, -0.875F, -0.55F);
+                            pose.mulPose(new Quaternionf().rotateZYX((float) Math.PI, (float) Math.PI / 2, 0.261799F));
+                        }
+                        case DEFAULT -> {
+                            pose.translate(0.25F, -0.875F, -0.55F);
+                            pose.mulPose(new Quaternionf().rotateZYX(0, (float) Math.PI / 2, 0.261799F));
+                        }
+                        case NINJA -> {
+                            pose.translate(-0.5F, -2, 0.2F);
+                            pose.mulPose(new Quaternionf().rotateZYX(-2.094395F, 0, (float) Math.PI));
+                        }
+                        case RNINJA -> {
+                            pose.translate(0.5F, -2, 0.2F);
+                            pose.mulPose(new Quaternionf().rotateZYX(-1.047198F, 0, 0));
+                        }
+                        default -> { return; }
+                    }
+                    pose.scale(0.0078125F, 0.0078125F, 0.0078125F);
+                    var model = BladeModelManager.getInstance().getModel(state.getModel()
+                            .orElse(DefaultResources.resourceDefaultModel));
+                    var texture = state.getTexture().orElse(DefaultResources.resourceDefaultTexture);
+                    String part = state.isBroken() ? "blade_damaged" : "blade";
+                    for (String name : new String[] { part, "sheath" }) {
+                        BladeRenderState.renderOverrided(blade, model, name, texture, pose, buffer, light);
+                        BladeRenderState.renderOverridedLuminous(blade, model, name + "_luminous", texture, pose,
+                                buffer, light);
+                    }
+                } finally {
+                    pose.popPose();
+                }
+            });
+        }
+    }
+
+    /** 直接调制顶点透明度，避免 RenderSystem 全局颜色影响其他玩家、刀具与后续手部。 */
+    private record GhostVertex(VertexConsumer delegate, float opacity) implements VertexConsumer {
+        @Override public VertexConsumer vertex(double x, double y, double z) {
+            delegate.vertex(x, y, z); return this;
+        }
+        @Override public VertexConsumer color(int r, int g, int b, int a) {
+            delegate.color((int) (r * 0.72F), (int) (g * 0.86F), b, (int) (a * opacity)); return this;
+        }
+        @Override public VertexConsumer uv(float u, float v) { delegate.uv(u, v); return this; }
+        @Override public VertexConsumer overlayCoords(int u, int v) { delegate.overlayCoords(u, v); return this; }
+        @Override public VertexConsumer uv2(int u, int v) { delegate.uv2(u, v); return this; }
+        @Override public VertexConsumer normal(float x, float y, float z) {
+            delegate.normal(x, y, z); return this;
+        }
+        @Override public void endVertex() { delegate.endVertex(); }
+        @Override public void defaultColor(int r, int g, int b, int a) {
+            delegate.defaultColor((int) (r * 0.72F), (int) (g * 0.86F), b, (int) (a * opacity));
+        }
+        @Override public void unsetDefaultColor() { delegate.unsetDefaultColor(); }
+    }
+}

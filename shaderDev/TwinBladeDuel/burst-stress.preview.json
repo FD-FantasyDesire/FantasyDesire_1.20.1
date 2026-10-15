@@ -1,0 +1,11 @@
+{
+  "shader":"../../src/main/resources/assets/fantasydesire/shaders/core/fd_twin_duel.json",
+  "target":"quad",
+  "scale":1,
+  "mesh":{"width":17.92,"height":17.92,"uv":[-1,-1,1,1],"billboard":true,"copies":8},
+  "state":{"depthTest":true,"depthWrite":false,"cull":false},
+  "camera":{"yaw":25,"pitch":15,"distance":22,"fov":60},
+  "scene":{"terrain":true,"entity":false,"background":true},
+  "bindings":{"TimeSeconds":"seconds","AgeTicks":"ticks"},
+  "uniforms":{"Mode":3,"Radius":8,"Extent":[8.96,8.96]}
+}

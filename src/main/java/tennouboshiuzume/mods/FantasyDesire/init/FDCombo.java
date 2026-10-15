@@ -27,6 +27,7 @@ import tennouboshiuzume.mods.FantasyDesire.slasharts.*;
 import tennouboshiuzume.mods.FantasyDesire.specialeffects.effects.starlessnight.StarlessNightEffects;
 import tennouboshiuzume.mods.FantasyDesire.specialeffects.effects.starlessnight.StarlessConstellation;
 import tennouboshiuzume.mods.FantasyDesire.specialeffects.effects.starlessnight.StarlessModelController;
+import tennouboshiuzume.mods.FantasyDesire.specialeffects.effects.twinblade.TwinBladeSuper;
 import tennouboshiuzume.mods.FantasyDesire.utils.AddonSlashUtils;
 import tennouboshiuzume.mods.FantasyDesire.utils.CapabilityUtils;
 import tennouboshiuzume.mods.FantasyDesire.utils.ItemUtils;
@@ -114,6 +115,15 @@ public class FDCombo extends ComboStateRegistry {
                                         .addTickAction(ComboState.TimeLineTickAction.getBuilder()
                                                         .put(0, AttackManager::playQuickSheathSoundAction).build())
                                         .releaseAction(ComboState::releaseActionQuickCharge)::build);
+
+        // 独立会话在首帧建立；动作不生成攻击，随后恢复普通连段。
+        public static final RegistryObject<ComboState> ETERNAL_GARDEN = FD_COMBO_STATES.register("eternal_garden",
+                        ComboState.Builder.newInstance().startAndEnd(2200, 2218).priority(120)
+                                        .next(entity -> SlashBlade.prefix("none"))
+                                        .nextOfTimeout(entity -> SlashBlade.prefix("none"))
+                                        .addTickAction(ComboState.TimeLineTickAction.getBuilder()
+                                                        .put(0, tennouboshiuzume.mods.FantasyDesire.specialeffects.effects.crimsonscythe.CrimsonGarden::begin)
+                                                        .build())::build);
 
         public static final RegistryObject<ComboState> CRIMSON_STRIKE = FD_COMBO_STATES.register("crimson_strike",
                         ComboState.Builder.newInstance().startAndEnd(0, 1).priority(50)
@@ -238,6 +248,17 @@ public class FDCombo extends ComboStateRegistry {
                                         .nextOfTimeout(entity -> SlashBlade.prefix("none"))
                                         .clickAction(entity -> TwinSlash.ConvertForm(entity,
                                                         entity.getMainHandItem()))::build);
+
+        // 双子镜像超 SA：首帧开启网络会话，动态目标和镜像斩击由 TwinBladeSuper 维护。
+        public static final RegistryObject<ComboState> MIRROR_TWIN_SLASH = FD_COMBO_STATES.register(
+                        "mirror_twin_slash",
+                        ComboState.Builder.newInstance().startAndEnd(0, 30).priority(120)
+                                        .motionLoc(DefaultResources.ExMotionLocation)
+                                        .next(entity -> SlashBlade.prefix("none"))
+                                        .nextOfTimeout(entity -> SlashBlade.prefix("none"))
+                                        .addTickAction(ComboState.TimeLineTickAction.getBuilder()
+                                                        .put(0, TwinBladeSuper::begin)
+                                                        .build())::build);
 
         // 启动程式：MOOD
         // 参考自黑兽·卯 奥义 云解显现

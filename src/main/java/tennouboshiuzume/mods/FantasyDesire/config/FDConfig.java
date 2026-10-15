@@ -33,9 +33,11 @@ public final class FDConfig {
     // ---- slash_art.fantasydesire.* ----
     public static final WingToTheFuture WING_TO_THE_FUTURE;
     public static final CrimsonStrikeSa CRIMSON_STRIKE_SA;
+    public static final CrimsonGarden CRIMSON_GARDEN;
     public static final RainbowStar RAINBOW_STAR;
     public static final TwinSystemL TWIN_SYSTEM_L;
     public static final TwinSystemR TWIN_SYSTEM_R;
+    public static final TwinSystemSuper TWIN_SYSTEM_SUPER;
     public static final EchoingVoidSa ECHOING_VOID_SA;
     public static final FreezeZero FREEZE_ZERO;
     public static final OverCharge OVER_CHARGE;
@@ -73,9 +75,11 @@ public final class FDConfig {
         MANG = new Mang(builder);
         WING_TO_THE_FUTURE = new WingToTheFuture(builder);
         CRIMSON_STRIKE_SA = new CrimsonStrikeSa(builder);
+        CRIMSON_GARDEN = new CrimsonGarden(builder);
         RAINBOW_STAR = new RainbowStar(builder);
         TWIN_SYSTEM_L = new TwinSystemL(builder);
         TWIN_SYSTEM_R = new TwinSystemR(builder);
+        TWIN_SYSTEM_SUPER = new TwinSystemSuper(builder);
         ECHOING_VOID_SA = new EchoingVoidSa(builder);
         FREEZE_ZERO = new FreezeZero(builder);
         OVER_CHARGE = new OverCharge(builder);
@@ -94,6 +98,44 @@ public final class FDConfig {
     }
 
     private FDConfig() {
+    }
+
+    /** 永恒庭院：时长单位 tick，范围单位格，伤害为近战攻击系数；每次施放冻结配置。 */
+    public static final class CrimsonGarden {
+        public final ForgeConfigSpec.IntValue opening, duration, maximum, targetInterval, hitInterval,
+                hitExtension, rewardInterval, rewardExtension, pulseInterval, harvestInterval, harvestDelay, hookReward;
+        public final ForgeConfigSpec.DoubleValue radius, height, pulseDamage, bloomDamage,
+                harvestBase, harvestPetal, finaleBase, finalePetal;
+        private CrimsonGarden(ForgeConfigSpec.Builder b) {
+            push(b, "slash_art", "eternal_garden", "永恒庭院：主动战斗续时、吸收、血花与普通 SA 收割。持续上限至少取基础持续时间。");
+            opening = b.defineInRange("opening", 12, 1, 100);
+            duration = b.defineInRange("duration", 240, 20, 2400);
+            maximum = b.defineInRange("maximum_duration", 600, 20, 2400);
+            radius = b.defineInRange("radius", 12.0, 2.0, 24.0);
+            height = b.defineInRange("half_height", 4.0, 1.0, 8.0);
+            targetInterval = b.defineInRange("petal_interval", 5, 1, 100);
+            hitInterval = b.defineInRange("hit_extension_interval", 10, 1, 100);
+            hitExtension = b.defineInRange("hit_extension", 5, 0, 100);
+            rewardInterval = b.defineInRange("reward_interval", 20, 1, 200);
+            rewardExtension = b.defineInRange("reward_extension", 10, 0, 100);
+            hookReward = b.defineInRange("hook_reward", 1, 0, 12);
+            pulseInterval = b.defineInRange("pulse_interval", 40, 5, 200);
+            harvestInterval = b.defineInRange("harvest_interval", 40, 5, 200);
+            harvestDelay = b.defineInRange("harvest_delay", 3, 1, 20);
+            pulseDamage = b.defineInRange("pulse_damage", 0.5, 0.0, 20.0);
+            bloomDamage = b.defineInRange("bloom_damage", 2.0, 0.0, 20.0);
+            harvestBase = b.defineInRange("harvest_base", 2.0, 0.0, 20.0);
+            harvestPetal = b.defineInRange("harvest_per_petal", 1.0, 0.0, 10.0);
+            finaleBase = b.defineInRange("finale_base", 4.0, 0.0, 40.0);
+            finalePetal = b.defineInRange("finale_per_petal", 2.0, 0.0, 20.0);
+            b.pop(3);
+        }
+        public tennouboshiuzume.mods.FantasyDesire.specialeffects.effects.crimsonscythe.CrimsonGardenState.Rules rules() {
+            return new tennouboshiuzume.mods.FantasyDesire.specialeffects.effects.crimsonscythe.CrimsonGardenState.Rules(
+                    opening.get(), duration.get(), Math.max(duration.get(), maximum.get()), targetInterval.get(),
+                    hitInterval.get(), hitExtension.get(), rewardInterval.get(), rewardExtension.get(),
+                    pulseInterval.get(), harvestInterval.get(), harvestDelay.get(), hookReward.get());
+        }
     }
 
     /** 心：每 5 tick 按评级概率叠层，上限十八档，每档减伤 5%。 */
@@ -828,6 +870,38 @@ public final class FDConfig {
             return doomSelfDamage.get().floatValue();
         }
 
+    }
+
+    /** 双子镜像超 SA：始终显现虚影，动态选敌共击，并通过连续交锋释放范围爆发。 */
+    public static class TwinSystemSuper {
+        public final ForgeConfigSpec.IntValue duration;
+        public final ForgeConfigSpec.DoubleValue damageRatio;
+        public final ForgeConfigSpec.IntValue clashesPerBurst, burstInterval;
+        public final ForgeConfigSpec.DoubleValue burstRadius, burstDamageRatio;
+
+        private TwinSystemSuper(ForgeConfigSpec.Builder builder) {
+            push(builder, "slash_art", "twin_system_super",
+                    "双子镜像超 SA：无目标时与虚影对峙，有目标时等距镜像；连续交锋蓄能并周期释放范围冲击。");
+            duration = builder.comment("持续时间，单位：游戏 tick；500 tick = 25 秒。")
+                    .defineInRange("duration", 500, 20, 1200);
+            damageRatio = builder.comment("镜像复制斩击的伤害倍率，不参与范围爆发储量。")
+                    .defineInRange("damage_ratio", 1.5D, 0.0D, 4.0D);
+            clashesPerBurst = builder.defineInRange("clashes_per_burst", 4, 1, 12);
+            burstInterval = builder.comment("两次范围爆发的最短间隔，单位：游戏 tick。")
+                    .defineInRange("burst_interval", 20, 6, 100);
+            burstRadius = builder.defineInRange("burst_radius", 8.0D, 2.0D, 24.0D);
+            burstDamageRatio = builder.comment("范围爆发使用本轮交锋累积的玩家攻击系数，再乘此系数；默认双倍储量。")
+                    .defineInRange("burst_damage_ratio", 2.0D, 0.0D, 4.0D);
+            builder.pop(3);
+        }
+
+        public int duration() {
+            return duration.get();
+        }
+
+        public float damageRatio() {
+            return damageRatio.get().floatValue();
+        }
     }
 
     /** 宙极崩毁(EchoingVoid)：叠层 + 多段范围回响斩 */

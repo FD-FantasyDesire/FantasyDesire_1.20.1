@@ -1,10 +1,10 @@
 package tennouboshiuzume.mods.FantasyDesire.utils;
 
 import com.google.common.collect.Lists;
-import mods.flammpfeil.slashblade.SlashBladeConfig;
 import mods.flammpfeil.slashblade.ability.ArrowReflector;
 import mods.flammpfeil.slashblade.ability.TNTExtinguisher;
 import mods.flammpfeil.slashblade.item.ItemSlashBlade;
+import mods.flammpfeil.slashblade.util.AttackHelper;
 import mods.flammpfeil.slashblade.util.AttackManager;
 import mods.flammpfeil.slashblade.util.TargetSelector;
 import net.minecraft.sounds.SoundEvents;
@@ -12,8 +12,6 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.ai.attributes.Attributes;
-import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
@@ -99,29 +97,18 @@ public class FDAttackManager extends AttackManager {
 
     public static void doMeleeAttackWithSource(LivingEntity attacker, Entity target, boolean forceHit, boolean resetHit,
             float comboRatio, @Nullable DamageSource type) {
-        if (attacker instanceof Player) {
-            doManagedAttack((t) -> {
-                attacker.getMainHandItem().getCapability(ItemSlashBlade.BLADESTATE).ifPresent((state) -> {
-                    try {
-                        state.setOnClick(true);
-                        if (type != null) {
-                            FDPlayerAttackHelper.attack((Player) attacker, t, comboRatio, type);
-                        } else {
-                            FDPlayerAttackHelper.attack((Player) attacker, t, comboRatio);
-                        }
-                    } finally {
-                        state.setOnClick(false);
-                    }
-
-                });
-            }, target, forceHit, resetHit);
-        } else {
-            float baseAmount = (float) (attacker.getAttribute(Attributes.ATTACK_DAMAGE).getValue()
-                    * (double) getSlashBladeDamageScale(attacker)
-                    * (Double) SlashBladeConfig.SLASHBLADE_DAMAGE_MULTIPLIER.get());
-            DamageSource source = type != null ? type : attacker.damageSources().mobAttack(attacker);
-            doAttackWith(source, baseAmount, target, forceHit, resetHit);
-        }
+        doManagedAttack((t) -> attacker.getMainHandItem().getCapability(ItemSlashBlade.BLADESTATE).ifPresent(state -> {
+            try {
+                state.setOnClick(true);
+                if (type == null) {
+                    AttackHelper.attack(attacker, t, comboRatio);
+                } else {
+                    FDPlayerAttackHelper.attack(attacker, t, comboRatio, type);
+                }
+            } finally {
+                state.setOnClick(false);
+            }
+        }), target, forceHit, resetHit);
 
         ArrowReflector.doReflect(target, attacker);
         TNTExtinguisher.doExtinguishing(target, attacker);

@@ -117,6 +117,7 @@ public class EntityFDSlashEffect extends EntitySlashEffect {
 
     @Override
     public void tick() {
+        super.baseTick();
         if (tickCount == 2) {
             handleSoundEffects();
         }
@@ -196,6 +197,10 @@ public class EntityFDSlashEffect extends EntitySlashEffect {
     }
 
     protected void handleAttack() {
+        if (tennouboshiuzume.mods.FantasyDesire.specialeffects.effects.twinblade.TwinBladeSuper
+                .handleMirroredAttack(this)) {
+            return;
+        }
         if (this.tickCount % 2 == 0) {
             boolean forceHit = true;
             List<Entity> hits;
