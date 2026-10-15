@@ -6,6 +6,9 @@
     "refmap": "fantasydesire.refmap.json",
     "mixins": [
         "PlayerGlidingMixin",
+        "CrimsonLivingDamageMixin",
+        "LivingDeathAccessor",
+        "CrimsonPlayerDamageMixin",
         "LivingEntityGlidingMixin",
         "StarlessComboMixin",
         "StarlessBladeStateMixin"

@@ -32,8 +32,11 @@ final class Mesh implements AutoCloseable {
         box(x/16,y/16,z/16,w/16,h/16,d/16,0xffffffff,pose,px);
     }
     static Mesh terrain(){
+        return terrain(4);
+    }
+    static Mesh terrain(int radius){
         Mesh m=new Mesh();Matrix4f identity=new Matrix4f();
-        for(int x=-4;x<=4;x++)for(int z=-4;z<=4;z++)m.box(x,-1,z,1,1,1,(x+z)%2==0?0xffdadde4:0xffa7b4c5,identity);
+        for(int x=-radius;x<=radius;x++)for(int z=-radius;z<=radius;z++)m.box(x,-1,z,1,1,1,(x+z)%2==0?0xffdadde4:0xffa7b4c5,identity);
         m.box(-3,0,-2,1,1,1,0xffffffff,identity);m.box(-3,0,-3,1,2,1,0xffffffff,identity);m.box(-2,0,-3,1,3,1,0xff90c2de,identity);
         m.box(2,0,-2,1,2.5f,1,0xffb1bdd0,identity);m.box(1,0,1,1,0.6f,1,0xffcfb497,identity);
         return m;
@@ -68,9 +71,15 @@ final class Mesh implements AutoCloseable {
         draw(program,vertices.size());
     }
     void draw(ShaderProgram program,int count){
+        prepare(program);drawPrepared(count);
+    }
+    void drawPrepared(int count){
         if(count<0||count>vertices.size())throw new IllegalArgumentException("网格绘制顶点数越界");
         if(count==0)return;
-        if(staticBatch&&uploadedProgram==program){glBindVertexArray(vao);glDrawArrays(GL_TRIANGLES,0,count);glBindVertexArray(0);return;}
+        glBindVertexArray(vao);glDrawArrays(GL_TRIANGLES,0,count);glBindVertexArray(0);
+    }
+    void prepare(ShaderProgram program){
+        if(staticBatch&&uploadedProgram==program)return;
         ByteBuffer data=MemoryUtil.memAlloc(vertices.size()*program.stride);
         try{
             for(Vertex v:vertices){int start=data.position();for(ShaderProgram.Attribute a:program.attributes){data.position(start+a.offset());switch(a.name()){
@@ -84,7 +93,7 @@ final class Mesh implements AutoCloseable {
             glBindVertexArray(vao);glBindBuffer(GL_ARRAY_BUFFER,vbo);glBufferData(GL_ARRAY_BUFFER,data,GL_DYNAMIC_DRAW);
             for(int i=0;i<8;i++)glDisableVertexAttribArray(i);
             for(int i=0;i<program.attributes.size();i++){var a=program.attributes.get(i);glEnableVertexAttribArray(i);if(a.integer())glVertexAttribIPointer(i,a.size(),a.type(),program.stride,a.offset());else glVertexAttribPointer(i,a.size(),a.type(),a.normalized(),program.stride,a.offset());}
-            glDrawArrays(GL_TRIANGLES,0,count);glBindVertexArray(0);if(staticBatch)uploadedProgram=program;
+            glBindVertexArray(0);uploadedProgram=program;
         }finally{MemoryUtil.memFree(data);}
     }
     @Override public void close(){glDeleteBuffers(vbo);glDeleteVertexArrays(vao);}

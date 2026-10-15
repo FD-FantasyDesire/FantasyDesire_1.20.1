@@ -100,7 +100,58 @@ final class Verification {
         glBindTexture(GL_TEXTURE_2D,r.volumeColor.color);glGetTexImage(GL_TEXTURE_2D,0,GL_RGBA,GL_FLOAT,coverage);
         require(Math.abs(coverage[0]-1.25f)<.001f&&Math.abs(coverage[3]-.5f)<.001f,"积分附件丢失预乘颜色或覆盖率");
         passed.add("Half-resolution integration preserves coverage with final alpha-preserving blend");
-        JsonObject report=new JsonObject();report.addProperty("gpu",glGetString(GL_RENDERER));report.addProperty("opengl",glGetString(GL_VERSION));report.addProperty("result","PASS");report.add("checks",Project.JSON.toJsonTree(passed));Files.writeString(out.resolve("report.json"),Project.JSON.toJson(report));System.out.println(Project.JSON.toJson(report));
+        // OBJ 顶点色与可调地面大小供多材质领域共用；错误重载不能破坏现有网格。
+        Files.writeString(scratch.resolve("colored.obj"),"v -1 0 0 1 0 0\nv 1 0 0 0 1 0 0.5\nv 0 1 0 0 0 1\nf 1 2 3\n");
+        JsonObject colored=new JsonObject();colored.addProperty("model","colored.obj");
+        try(Project p=new Project(scratch.resolve("test.json"),r.minecraftJar);Mesh mesh=ObjMesh.load(p,colored,1)){
+            require(mesh.vertices.get(0).color()==0xffff0000,"OBJ 红色归一化");
+            require(mesh.vertices.get(1).color()==0x8000ff00,"OBJ 可选 alpha");
+            require(mesh.vertices.get(2).color()==0xff0000ff,"OBJ 蓝色与索引");
+        }
+        try(var gzip=new java.util.zip.GZIPOutputStream(Files.newOutputStream(scratch.resolve("colored.obj.gz")))){gzip.write(Files.readAllBytes(scratch.resolve("colored.obj")));}
+        JsonObject zipped=colored.deepCopy();zipped.addProperty("model","colored.obj.gz");
+        try(Project p=new Project(scratch.resolve("test.json"),r.minecraftJar);Mesh mesh=ObjMesh.load(p,zipped,1)){
+            require(mesh.vertices.size()==3&&mesh.vertices.get(1).color()==0x8000ff00,"压缩 OBJ 内容不一致");
+        }
+        Files.writeString(scratch.resolve("colored.obj"),"v -1 0 0 2 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n");
+        try(Project p=new Project(scratch.resolve("test.json"),r.minecraftJar)){
+            try(Mesh invalid=ObjMesh.load(p,colored,1)){throw new AssertionError("OBJ 越界颜色被接受");}catch(IOException expected){}
+        }
+        try(Mesh larger=Mesh.terrain(12);Mesh normal=Mesh.terrain()){
+            require(larger.vertices.size()>normal.vertices.size(),"大范围地面未生成");
+        }
+        passed.add("OBJ normalized vertex RGB/alpha and bounded field terrain");
+        // 同一网格独立提交不同变换及 uniform，后一实例不能继承前者的色值。
+        Files.writeString(scratch.resolve("placed.vsh"),"#version 150\nin vec3 Position;uniform mat4 ModelViewMat;uniform mat4 ProjMat;void main(){gl_Position=ProjMat*ModelViewMat*vec4(Position,1);}\n");
+        Files.writeString(scratch.resolve("placed.fsh"),"#version 150\nuniform float Tint;out vec4 fragColor;void main(){fragColor=vec4(Tint,1-Tint,0,1);}\n");
+        Files.writeString(scratch.resolve("placed.json"),"""
+            {"vertex":"placed","fragment":"placed","attributes":["Position"],"samplers":[],"uniforms":[
+              {"name":"ModelViewMat","type":"matrix4x4","count":16,"values":[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]},
+              {"name":"ProjMat","type":"matrix4x4","count":16,"values":[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]},
+              {"name":"Tint","type":"float","count":1,"values":[0]}]}
+            """);
+        String placed="""
+            {"shader":"placed.json","target":"quad","scale":1,"camera":{"yaw":0,"pitch":0,"distance":5},
+             "mesh":{"width":1,"height":1,"instances":[{"translation":[-1,0,0],"uniforms":{"Tint":1}},{"translation":[1,0,0]}]},
+             "state":{"depthTest":true,"depthWrite":true,"cull":true},"scene":{"terrain":false,"entity":false,"background":false}}
+            """;
+        Files.writeString(scratch.resolve("placed.preview.json"),placed);r.load(scratch.resolve("placed.preview.json"));r.render(400,300);
+        r.output.capture(out.resolve("placed.png"));BufferedImage placement=ImageIO.read(out.resolve("placed.png").toFile());
+        require((placement.getRGB(148,125)&0xffffff)==0xff0000&&(placement.getRGB(252,125)&0xffffff)==0x00ff00,"独立实例矩阵或 uniform 串值");
+        previous=r.program.id;
+        Files.writeString(scratch.resolve("placed.preview.json"),placed.replace("\"translation\":[-1,0,0]","\"translation\":[129,0,0]"));
+        try{r.load(scratch.resolve("placed.preview.json"));throw new AssertionError("越界实例被接受");}catch(IOException expected){require(r.program.id==previous,"实例验证失败损坏旧程序");}
+        passed.add("Independent mesh placements: matrices, uniform reset and invalid-input recovery");
+        // 标量数组使用与 Minecraft 相同的 glUniform1fv，检查末元素避免只上传首值。
+        Files.writeString(scratch.resolve("array.vsh"),"#version 150\nin vec3 Position;void main(){gl_Position=vec4(Position,1);}");
+        Files.writeString(scratch.resolve("array.fsh"),"#version 150\nuniform float Params[25];out vec4 fragColor;void main(){fragColor=vec4(Params[0],Params[12],Params[24],1);}");
+        Files.writeString(scratch.resolve("array.json"),"{\"vertex\":\"array\",\"fragment\":\"array\",\"attributes\":[\"Position\"],\"uniforms\":[{\"name\":\"Params\",\"type\":\"float\",\"count\":25,\"values\":[0]}],\"samplers\":[]}");
+        Files.writeString(scratch.resolve("array.preview.json"),"{\"shader\":\"array.json\",\"target\":\"screen\",\"state\":{\"depthTest\":false,\"depthWrite\":false,\"cull\":false}}");
+        r.load(scratch.resolve("array.preview.json"));
+        float[] array=new float[25];array[0]=.1F;array[12]=.5F;array[24]=.9F;
+        r.override("Params",Project.JSON.toJson(array));r.render(320,240);
+        require(Math.abs(glGetUniformf(r.program.id,glGetUniformLocation(r.program.id,"Params[24]"))-.9F)<.0001,"标量数组末值上传失败");
+        passed.add("Minecraft scalar uniform arrays: 25 elements, last-element GPU readback");        JsonObject report=new JsonObject();report.addProperty("gpu",glGetString(GL_RENDERER));report.addProperty("opengl",glGetString(GL_VERSION));report.addProperty("result","PASS");report.add("checks",Project.JSON.toJsonTree(passed));Files.writeString(out.resolve("report.json"),Project.JSON.toJson(report));System.out.println(Project.JSON.toJson(report));
     }
     static void checkImage(Path p)throws IOException{BufferedImage image=ImageIO.read(p.toFile());Set<Integer> colors=new HashSet<>();for(int y=0;y<image.getHeight();y+=7)for(int x=0;x<image.getWidth();x+=7)colors.add(image.getRGB(x,y));require(colors.size()>30,"画面疑似空白: "+p);}
     static void require(boolean condition,String message){if(!condition)throw new AssertionError(message);}

@@ -97,13 +97,18 @@ public class FDAttackManager extends AttackManager {
 
     public static void doMeleeAttackWithSource(LivingEntity attacker, Entity target, boolean forceHit, boolean resetHit,
             float comboRatio, @Nullable DamageSource type) {
+        doMeleeAttackWithSource(attacker, target, forceHit, resetHit, comboRatio, type, 0, amount -> { });
+    }
+
+    public static void doMeleeAttackWithSource(LivingEntity attacker, Entity target, boolean forceHit, boolean resetHit,
+            float comboRatio, @Nullable DamageSource type, float flatBonus, java.util.function.DoubleConsumer actualDamage) {
         doManagedAttack((t) -> attacker.getMainHandItem().getCapability(ItemSlashBlade.BLADESTATE).ifPresent(state -> {
             try {
                 state.setOnClick(true);
                 if (type == null) {
                     AttackHelper.attack(attacker, t, comboRatio);
                 } else {
-                    FDPlayerAttackHelper.attack(attacker, t, comboRatio, type);
+                    FDPlayerAttackHelper.attack(attacker, t, comboRatio, type, flatBonus, actualDamage);
                 }
             } finally {
                 state.setOnClick(false);

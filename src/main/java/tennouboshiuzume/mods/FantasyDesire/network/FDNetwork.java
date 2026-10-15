@@ -18,8 +18,8 @@ import net.minecraftforge.network.NetworkDirection;
 import java.util.function.Supplier;
 
 public final class FDNetwork {
-    // 新增双子镜像会话快照，拒绝不认识此消息的旧版客户端。
-    private static final String PROTOCOL_VERSION = "12";
+    // 新增永恒庭院快照与脉冲，拒绝不认识此消息的旧版客户端。
+    private static final String PROTOCOL_VERSION = "16";
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(FantasyDesire.MODID, "main"),
             () -> PROTOCOL_VERSION,
@@ -30,6 +30,12 @@ public final class FDNetwork {
     }
 
     public static void register() {
+        CHANNEL.registerMessage(6, CrimsonGardenMessages.Snapshot.class, CrimsonGardenMessages.Snapshot::encode,
+                CrimsonGardenMessages.Snapshot::decode, CrimsonGardenMessages.Snapshot::handle,
+                Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        CHANNEL.registerMessage(7, CrimsonGardenMessages.Pulse.class, CrimsonGardenMessages.Pulse::encode,
+                CrimsonGardenMessages.Pulse::decode, CrimsonGardenMessages.Pulse::handle,
+                Optional.of(NetworkDirection.PLAY_TO_CLIENT));
         CHANNEL.registerMessage(0, PlayerVisualStateMessage.class,
                 PlayerVisualStateMessage::encode,
                 PlayerVisualStateMessage::decode,

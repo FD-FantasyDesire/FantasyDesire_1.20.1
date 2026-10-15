@@ -242,10 +242,14 @@ final class DebugServer implements AutoCloseable {
             if (renderer.overrides.has(u.name())) uniform.add("override", renderer.overrides.get(u.name()));
             if (u.location() >= 0) {
                 if (u.type().equals("int")) {
-                    int[] uploaded = new int[u.count()]; glGetUniformiv(renderer.program.id, u.location(), uploaded);
+                    int[] uploaded = new int[u.count()];
+                    if(u.count()>4)for(int i=0;i<uploaded.length;i++)uploaded[i]=glGetUniformi(renderer.program.id,glGetUniformLocation(renderer.program.id,u.name()+"["+i+"]"));
+                    else glGetUniformiv(renderer.program.id, u.location(), uploaded);
                     uniform.add("uploaded", Project.JSON.toJsonTree(uploaded));
                 } else {
-                    float[] uploaded = new float[u.count()]; glGetUniformfv(renderer.program.id, u.location(), uploaded);
+                    float[] uploaded = new float[u.count()];
+                    if(u.type().equals("float")&&u.count()>4)for(int i=0;i<uploaded.length;i++)uploaded[i]=glGetUniformf(renderer.program.id,glGetUniformLocation(renderer.program.id,u.name()+"["+i+"]"));
+                    else glGetUniformfv(renderer.program.id, u.location(), uploaded);
                     uniform.add("uploaded", Project.JSON.toJsonTree(uploaded));
                 }
             }

@@ -28,6 +28,7 @@
 - [SuperNova3D](shaderDev/Shaders/SuperNova3D/README.md)
 - [无星之夜坠星与超新星](shaderDev/StarlessConstellation/README.md)
 - [双子决斗专用着色器](shaderDev/TwinBladeDuel/README.md)
+- [永恒庭院：吞噬生长网络、牵引与终幕](shaderDev/CrimsonGarden/README.md)
 - [SuperNovaConvergence](shaderDev/Shaders/SuperNovaConvergence/README.md) 与 [性能报告](shaderDev/Shaders/SuperNovaConvergence/PERFORMANCE.md)
 - [VoidFlame](shaderDev/Shaders/VoidFlame/README.md)
 
@@ -37,6 +38,7 @@
 
 - [无星之夜超 SA：坠星与超新星](plans/starless-night-super-sa.md)
 - [双子核心超 SA：镜像决斗与蓄能爆发](plans/twinblade-super-sa.md)
+- [CrimsonScythe 超 SA：永恒庭院](plans/crimson-scythe-super-sa.md)
 - [超 SA 开发流程：会话、攻击与程序化视觉](plans/super-sa-development.md)
 
 运行日志、临时文件由根目录 `.gitignore` 统一排除；已有性能采样 JSON 和历史效果参考图属于文档依据，继续保留。

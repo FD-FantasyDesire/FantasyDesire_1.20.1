@@ -101,6 +101,14 @@ public class CrimsonStrike {
         player.playSound(SoundEvents.TRIDENT_THROW, 1.0f, 1.0f);
     }
 
+    /** 普通 SA 第二爪刃，保持原有攻击；实际扣血由通用庭院账本记录。 */
+    public static void doSecondClaw(LivingEntity playerIn, float roll, float yaw, float pitch,
+            int color, float rotationOffset, Vec3 centerOffset, boolean mute, boolean critical,
+            double damage, KnockBacks knockback, int lifetime) {
+        doTripleAddonFDSlash(playerIn, roll, yaw, pitch, color, rotationOffset, centerOffset,
+                mute, critical, damage, knockback, lifetime);
+    }
+
     public static void doTripleAddonFDSlash(LivingEntity playerIn, float roll, float YRot, float XRot,
             int colorCode, float rotationOffset, Vec3 centerOffset, boolean mute, boolean critical, double damage,
             KnockBacks knockback, int lifetime) {

@@ -172,7 +172,7 @@ public class FDCombo extends ComboStateRegistry {
                                         .next(ComboState.TimeoutNext.buildFromFrame(20,
                                                         entity -> FantasyDesire.prefix("crimson_strike_end")))
                                         .nextOfTimeout(entity -> FantasyDesire.prefix("crimson_strike_end"))
-                                        .clickAction((entityIn) -> CrimsonStrike.doTripleAddonFDSlash(
+                                        .clickAction((entityIn) -> CrimsonStrike.doSecondClaw(
                                                         entityIn,
                                                         180F - 22.5F,
                                                         entityIn.getYRot(), 0, 0xFF0000, 0,

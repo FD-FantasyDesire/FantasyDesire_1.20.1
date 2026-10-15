@@ -56,7 +56,8 @@ final class ShaderProgram implements AutoCloseable {
             if(glGetProgrami(program,GL_LINK_STATUS)==GL_FALSE)throw new IOException("链接失败:\n"+glGetProgramInfoLog(program));
             if(json.has("uniforms")) for(JsonElement e:json.getAsJsonArray("uniforms")) {
                 JsonObject u=e.getAsJsonObject();String name=u.get("name").getAsString(),type=u.get("type").getAsString();int count=u.get("count").getAsInt();
-                int expected=switch(type){case "int","float"->count>=1&&count<=4?count:-1;case "matrix2x2"->4;case "matrix3x3"->9;case "matrix4x4"->16;default->-1;};
+                // Minecraft 的 count>4 使用标量数组（glUniform1*v），不是 vec4 数组。
+                int expected=switch(type){case "int","float"->count>=1&&count<=256?count:-1;case "matrix2x2"->4;case "matrix3x3"->9;case "matrix4x4"->16;default->-1;};
                 if(expected!=count||expected<1||uniforms.containsKey(name))throw new IOException("uniform 类型、count 或名称无效: "+name);
                 float[] values=values(u.get("values"),count);
                 int location=glGetUniformLocation(program,name);
@@ -85,10 +86,12 @@ final class ShaderProgram implements AutoCloseable {
             for(int i=0;i<glGetProgrami(program,GL_ACTIVE_UNIFORMS);i++) {
                 String n=glGetActiveUniform(program,i,size,type);int t=type.get(0);
                 if(samplers.containsKey(n)){if(t!=GL_SAMPLER_2D)throw new IOException("当前 sampler 支持 sampler2D: "+n);continue;}
-                Uniform u=uniforms.get(n);
+                String base=n.endsWith("[0]")?n.substring(0,n.length()-3):n;
+                Uniform u=uniforms.get(base);
                 if(u==null)throw new IOException("GLSL 中活动 uniform 未在 JSON 声明: "+n);
-                int expected=switch(u.type){case "int"->new int[]{GL_INT,GL_INT_VEC2,GL_INT_VEC3,GL_INT_VEC4}[u.count-1];case "float"->new int[]{GL_FLOAT,GL_FLOAT_VEC2,GL_FLOAT_VEC3,GL_FLOAT_VEC4}[u.count-1];case "matrix2x2"->GL_FLOAT_MAT2;case "matrix3x3"->GL_FLOAT_MAT3;default->GL_FLOAT_MAT4;};
-                if(t!=expected||size.get(0)!=1)throw new IOException("GLSL 与 JSON uniform 类型不一致: "+n);
+                boolean array=(u.type.equals("int")||u.type.equals("float"))&&u.count>4;
+                int expected=switch(u.type){case "int"->array?GL_INT:new int[]{GL_INT,GL_INT_VEC2,GL_INT_VEC3,GL_INT_VEC4}[u.count-1];case "float"->array?GL_FLOAT:new int[]{GL_FLOAT,GL_FLOAT_VEC2,GL_FLOAT_VEC3,GL_FLOAT_VEC4}[u.count-1];case "matrix2x2"->GL_FLOAT_MAT2;case "matrix3x3"->GL_FLOAT_MAT3;default->GL_FLOAT_MAT4;};
+                if(t!=expected||size.get(0)!=(array?u.count:1))throw new IOException("GLSL 与 JSON uniform 类型不一致: "+n);
             }
             for(int i=0;i<glGetProgrami(program,GL_ACTIVE_ATTRIBUTES);i++) {
                 String n=glGetActiveAttrib(program,i,size,type);
@@ -108,8 +111,8 @@ final class ShaderProgram implements AutoCloseable {
     void set(String name,float...values){
         Uniform u=uniforms.get(name);if(u==null||u.location<0)return;
         if(values.length!=u.count)throw new IllegalArgumentException(name+" 需要 "+u.count+" 个值");
-        if(u.type.equals("int")){int[] ints=new int[values.length];for(int i=0;i<ints.length;i++)ints[i]=(int)values[i];switch(ints.length){case 1->glUniform1iv(u.location,ints);case 2->glUniform2iv(u.location,ints);case 3->glUniform3iv(u.location,ints);case 4->glUniform4iv(u.location,ints);}}
-        else switch(u.type){case "matrix2x2"->glUniformMatrix2fv(u.location,false,values);case "matrix3x3"->glUniformMatrix3fv(u.location,false,values);case "matrix4x4"->glUniformMatrix4fv(u.location,false,values);default->{switch(values.length){case 1->glUniform1fv(u.location,values);case 2->glUniform2fv(u.location,values);case 3->glUniform3fv(u.location,values);case 4->glUniform4fv(u.location,values);}}}
+        if(u.type.equals("int")){int[] ints=new int[values.length];for(int i=0;i<ints.length;i++)ints[i]=(int)values[i];switch(ints.length){case 2->glUniform2iv(u.location,ints);case 3->glUniform3iv(u.location,ints);case 4->glUniform4iv(u.location,ints);default->glUniform1iv(u.location,ints);}}
+        else switch(u.type){case "matrix2x2"->glUniformMatrix2fv(u.location,false,values);case "matrix3x3"->glUniformMatrix3fv(u.location,false,values);case "matrix4x4"->glUniformMatrix4fv(u.location,false,values);default->{switch(values.length){case 2->glUniform2fv(u.location,values);case 3->glUniform3fv(u.location,values);case 4->glUniform4fv(u.location,values);default->glUniform1fv(u.location,values);}}}
     }
     void matrix(String name,Matrix4f m){set(name,m.get(new float[16]));}
     void overrides(JsonObject values)throws IOException{for(var e:values.entrySet()){Uniform u=uniforms.get(e.getKey());if(u==null)throw new IOException("JSON 未声明 uniform: "+e.getKey());set(e.getKey(),values(e.getValue(),u.count));}}

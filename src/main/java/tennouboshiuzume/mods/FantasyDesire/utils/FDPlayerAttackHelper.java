@@ -13,6 +13,13 @@ public class FDPlayerAttackHelper extends AttackHelper {
     }
 
     public static void attack(LivingEntity attacker, Entity target, float comboRatio, DamageSource damageSource) {
+        attack(attacker, target, comboRatio, damageSource, 0, amount -> { });
+    }
+
+    /** 固定追加值在近战公式后加入；扣血回调紧邻 hurt，避免后续附魔连锁被计入本次。 */
+    public static void attack(LivingEntity attacker, Entity target, float comboRatio, DamageSource damageSource,
+            float flatBonus, java.util.function.DoubleConsumer actualDamage) {
+        if (!Float.isFinite(flatBonus) || flatBonus < 0) return;
         if (attacker instanceof Player player) {
             if (!ForgeHooks.onPlayerAttackTarget(player, target)) {
                 return;
@@ -21,12 +28,15 @@ public class FDPlayerAttackHelper extends AttackHelper {
 
         if (target.isAttackable() && !target.skipAttackInteraction(attacker)) {
             boolean isCritical = isCriticalHit(attacker, target);
-            double baseDamage = calculateTotalDamage(attacker, target, comboRatio, isCritical);
+            double baseDamage = calculateTotalDamage(attacker, target, comboRatio, isCritical) + flatBonus;
             if (!(baseDamage <= 0.0)) {
                 float knockback = calculateKnockback(attacker);
                 FireAspectResult fireAspectResult = handleFireAspect(attacker, target);
                 Vec3 originalMotion = target.getDeltaMovement();
+                float beforeHealth = target instanceof LivingEntity living ? living.getHealth() : 0;
                 boolean damageSuccess = target.hurt(damageSource, (float) baseDamage);
+                if (damageSuccess && target instanceof LivingEntity living)
+                    actualDamage.accept(Math.min(beforeHealth, Math.max(0, beforeHealth - living.getHealth())));
                 if (damageSuccess) {
                     applyKnockback(attacker, target, knockback);
                     restoreTargetMotionIfNeeded(target, originalMotion);

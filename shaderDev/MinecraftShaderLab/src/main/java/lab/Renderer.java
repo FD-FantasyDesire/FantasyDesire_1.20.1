@@ -25,8 +25,11 @@ final class Renderer implements AutoCloseable {
     Textures textures;
     final ShaderProgram baseline,background;
     final Textures baseTextures=new Textures();
-    final Mesh terrain=Mesh.terrain(),plane=Mesh.plane(),sky=Mesh.sky(),volume=Mesh.volume();
+    final Mesh plane=Mesh.plane(),sky=Mesh.sky(),volume=Mesh.volume();
+    Mesh terrain=Mesh.terrain();
     Mesh effectPlane=Mesh.plane();
+    record Placement(Vector3f translation,JsonObject uniforms) { }
+    List<Placement> placements=List.of(new Placement(new Vector3f(),new JsonObject()));
     Target blocks,scene,output,volumeColor,geometryColor;
     float volumeScale=1;
     int resolvePass=0,renderWidth,renderHeight;
@@ -55,7 +58,7 @@ final class Renderer implements AutoCloseable {
         requested=path.toAbsolutePath().normalize();Project next=null;ShaderProgram compiled=null;Textures loaded=null;
         Project nextGeometry=null;ShaderProgram compiledGeometry=null;Mesh nextGeometryMesh=null;
         Project nextData=null;ShaderProgram compiledData=null;
-        Mesh nextEffectMesh=null;
+        Mesh nextEffectMesh=null,nextTerrainMesh=null;
         try{
             next=new Project(requested,minecraftJar);compiled=new ShaderProgram(next);loaded=new Textures();
             for(var sampler:compiled.samplers.entrySet())if(sampler.getValue()>=0){String source=textureSource(next,sampler.getKey());if(source.equals("@surface")||source.equals("@volume_color")||source.equals("@geometry_color")||source.equals("@data_color"))continue;if(source.startsWith("@scene")||source.equals("@block_depth")){if(!Set.of("screen","volume").contains(next.target))throw new IOException("场景采样只在 screen / volume pass 中有效: "+sampler.getKey());}else loaded.get(next,source);}
@@ -72,8 +75,28 @@ final class Renderer implements AutoCloseable {
             boolean nextCull=Project.bool(state,"cull",Set.of("blocks","entity","volume").contains(next.target));
             boolean nextOverlay=Project.bool(next.preview,"overlay",false),nextTerrain=Project.bool(sceneConfig,"terrain",true),nextActor=Project.bool(sceneConfig,"entity",true);
             boolean nextBackground=Project.bool(sceneConfig,"background",true);
+            float terrainRadius=number(sceneConfig,"terrainRadius",4,1,32);
+            if(terrainRadius!=(int)terrainRadius)throw new IOException("terrainRadius 必须为 1–32 的整数");
+            nextTerrainMesh=Mesh.terrain((int)terrainRadius);
             float nextYaw=number(camera,"yaw",35,-3600,3600),nextPitch=number(camera,"pitch",25,-85,85),nextDistance=number(camera,"distance",9,1.5f,60),nextFov=number(camera,"fov",60,15,120);
             JsonObject mesh=Project.object(next.preview,"mesh");float[] uv=mesh.has("uv")?ShaderProgram.values(mesh.get("uv"),4):new float[]{0,0,1,1};
+            List<Placement> nextPlacements=new ArrayList<>();
+            if(mesh.has("instances")){
+                if(!next.target.equals("quad")||!mesh.get("instances").isJsonArray())throw new IOException("mesh.instances 仅适用于 quad 数组");
+                var instances=mesh.getAsJsonArray("instances");
+                if(instances.isEmpty()||instances.size()>8)throw new IOException("mesh.instances 数量必须为 1–8");
+                for(var element:instances){
+                    JsonObject item=element.getAsJsonObject();float[] t=ShaderProgram.values(item.get("translation"),3);
+                    for(float axis:t)if(!Float.isFinite(axis)||Math.abs(axis)>128)throw new IOException("实例位移必须在 ±128 内");
+                    JsonObject values=Project.object(item,"uniforms");
+                    for(var value:values.entrySet()){
+                        var uniform=compiled.uniforms.get(value.getKey());
+                        if(uniform==null)throw new IOException("实例 uniform 未声明: "+value.getKey());
+                        ShaderProgram.values(value.getValue(),uniform.count());
+                    }
+                    nextPlacements.add(new Placement(new Vector3f(t),values.deepCopy()));
+                }
+            }else nextPlacements.add(new Placement(new Vector3f(),new JsonObject()));
             float meshWidth=number(mesh,"width",2,.001f,100),meshHeight=number(mesh,"height",2,.001f,100);
             number(mesh,"depth",2,.001f,100);
             float copiesValue=number(mesh,"copies",1,1,4096);
@@ -158,6 +181,8 @@ final class Renderer implements AutoCloseable {
             showBackground=nextBackground;
             if(different){yaw=nextYaw;pitch=nextPitch;distance=nextDistance;fov=nextFov;}
             effectPlane.close();effectPlane=nextEffectMesh;
+            placements=List.copyOf(nextPlacements);
+            terrain.close();terrain=nextTerrainMesh;
             generation++;status="已加载 · "+project.descriptor.getFileName()+" · "+program.stride+" 字节/顶点";
             watched=new LinkedHashMap<>(next.watched);glUseProgram(0);
         }catch(Exception e){
@@ -170,6 +195,7 @@ final class Renderer implements AutoCloseable {
             if(compiledGeometry!=null)compiledGeometry.close();if(nextGeometry!=null)nextGeometry.close();if(nextGeometryMesh!=null)nextGeometryMesh.close();
             if(compiled!=null)compiled.close();if(loaded!=null)loaded.close();if(next!=null)next.close();
             if(nextEffectMesh!=null)nextEffectMesh.close();
+            if(nextTerrainMesh!=null)nextTerrainMesh.close();
             status="加载失败，保留上一版画面:\n"+e.getMessage();System.err.println(status);
             if(e instanceof IOException io)throw io;throw new IOException(status,e);
         }
@@ -205,7 +231,8 @@ final class Renderer implements AutoCloseable {
                 else model.mul(new Matrix4f(view).m30(0).m31(0).m32(0).invert());
             }
             float s=project!=null&&project.preview.has("scale")?project.preview.get("scale").getAsFloat():1.5f;model.scale(s);
-            draw(effectPlane,program,view,projection,model,eye,"@checker",true);
+            for(Placement placement:placements)
+                draw(effectPlane,program,view,projection,new Matrix4f().translation(placement.translation).mul(model),eye,"@checker",true,view,projection,placement.uniforms);
             if(beforeEntities)drawEntity(view,projection,eye);
         }
         if(target.equals("volume")&&project!=null){
@@ -261,6 +288,9 @@ final class Renderer implements AutoCloseable {
     }
     private void draw(Mesh mesh,ShaderProgram shader,Matrix4f view,Matrix4f projection,Matrix4f model,Vector3f eye,String surface,boolean custom)throws IOException{draw(mesh,shader,view,projection,model,eye,surface,custom,view,projection);}
     private void draw(Mesh mesh,ShaderProgram shader,Matrix4f view,Matrix4f projection,Matrix4f model,Vector3f eye,String surface,boolean custom,Matrix4f sceneView,Matrix4f sceneProjection)throws IOException{
+        draw(mesh,shader,view,projection,model,eye,surface,custom,sceneView,sceneProjection,null);
+    }
+    private void draw(Mesh mesh,ShaderProgram shader,Matrix4f view,Matrix4f projection,Matrix4f model,Vector3f eye,String surface,boolean custom,Matrix4f sceneView,Matrix4f sceneProjection,JsonObject instanceOverrides)throws IOException{
         if(shader==null)return;
         boolean isSky=mesh==sky;
         boolean geometry=shader==geometryProgram;
@@ -280,6 +310,7 @@ final class Renderer implements AutoCloseable {
             applySharedOverrides(shader,Project.object(project.preview,"uniforms"),shared);
             for(var e:Project.object(project.preview,"bindings").entrySet())if(!shared||shader.uniforms.containsKey(e.getKey()))bind(shader,e.getKey(),e.getValue(),sceneView,sceneProjection,eye);
             applySharedOverrides(shader,overrides,shared);
+            if(instanceOverrides!=null)shader.overrides(instanceOverrides);
         }
         if(custom){shader.set("RenderSize",renderWidth,renderHeight);shader.set("ResolvePass",resolvePass);}
         Textures pool=custom?textures:baseTextures;Project source=shared?project:shader.project;
@@ -298,8 +329,10 @@ final class Renderer implements AutoCloseable {
             vertexCount=(int)Math.min(vertexCount,(long)Math.max(0,instances[0])*geometryQuadsPerInstance*6);
         }
         if(custom&&measureGpu&&gpuTimersAvailable){
+            // 顶点打包和上传在查询外完成，避免 GPU 查询把等待 Java 准备数据的时间算作着色成本。
+            mesh.prepare(shader);
             int query=glGenQueries();
-            try{glBeginQuery(GL_TIME_ELAPSED,query);try{mesh.draw(shader,vertexCount);}finally{glEndQuery(GL_TIME_ELAPSED);}
+            try{glBeginQuery(GL_TIME_ELAPSED,query);try{mesh.drawPrepared(vertexCount);}finally{glEndQuery(GL_TIME_ELAPSED);}
                 double elapsed=glGetQueryObjectui64(query,GL_QUERY_RESULT)/1_000_000.0;
                 customGpuMs+=elapsed;if(geometry)geometryGpuMs+=elapsed;
             }finally{glDeleteQueries(query);}

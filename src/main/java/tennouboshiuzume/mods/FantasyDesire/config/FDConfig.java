@@ -100,44 +100,43 @@ public final class FDConfig {
     private FDConfig() {
     }
 
-    /** 永恒庭院：时长单位 tick，范围单位格，伤害为近战攻击系数；每次施放冻结配置。 */
+    /** 永恒庭院：每次施放冻结配置，时长单位 tick、距离单位格、伤害单位近战系数。 */
     public static final class CrimsonGarden {
-        public final ForgeConfigSpec.IntValue opening, duration, maximum, targetInterval, hitInterval,
-                hitExtension, rewardInterval, rewardExtension, pulseInterval, harvestInterval, harvestDelay, hookReward;
-        public final ForgeConfigSpec.DoubleValue radius, height, pulseDamage, bloomDamage,
-                harvestBase, harvestPetal, finaleBase, finalePetal;
+        public final ForgeConfigSpec.IntValue opening, duration, maximum, deathExtension, pulseInterval, maxBranches, maxLinks;
+        public final ForgeConfigSpec.DoubleValue radius, branchRadius, bandWidth, height, networkReach,
+                pulseDamage, finaleBase, pullReach, pullSpeed, storageRatio, storageCap;
         private CrimsonGarden(ForgeConfigSpec.Builder b) {
-            push(b, "slash_art", "eternal_garden", "永恒庭院：主动战斗续时、吸收、血花与普通 SA 收割。持续上限至少取基础持续时间。");
+            push(b, "slash_art", "eternal_garden", "永恒庭院：链接死亡吞噬成长，实际战斗扣血汇池，终幕统一释放。");
             opening = b.defineInRange("opening", 12, 1, 100);
             duration = b.defineInRange("duration", 240, 20, 2400);
             maximum = b.defineInRange("maximum_duration", 600, 20, 2400);
+            deathExtension = b.defineInRange("death_extension", 20, 0, 200);
+            maxBranches = b.defineInRange("max_branches", 24, 0, 24);
+            maxLinks = b.defineInRange("max_links", 4, 1, 4);
             radius = b.defineInRange("radius", 12.0, 2.0, 24.0);
+            branchRadius = b.defineInRange("branch_radius", 2.0, 1.0, 4.0);
+            bandWidth = b.defineInRange("root_band_width", 4.0, 1.0, 8.0);
+            networkReach = b.defineInRange("network_reach", 32.0, 24.0, 32.0);
             height = b.defineInRange("half_height", 4.0, 1.0, 8.0);
-            targetInterval = b.defineInRange("petal_interval", 5, 1, 100);
-            hitInterval = b.defineInRange("hit_extension_interval", 10, 1, 100);
-            hitExtension = b.defineInRange("hit_extension", 5, 0, 100);
-            rewardInterval = b.defineInRange("reward_interval", 20, 1, 200);
-            rewardExtension = b.defineInRange("reward_extension", 10, 0, 100);
-            hookReward = b.defineInRange("hook_reward", 1, 0, 12);
             pulseInterval = b.defineInRange("pulse_interval", 40, 5, 200);
-            harvestInterval = b.defineInRange("harvest_interval", 40, 5, 200);
-            harvestDelay = b.defineInRange("harvest_delay", 3, 1, 20);
             pulseDamage = b.defineInRange("pulse_damage", 0.5, 0.0, 20.0);
-            bloomDamage = b.defineInRange("bloom_damage", 2.0, 0.0, 20.0);
-            harvestBase = b.defineInRange("harvest_base", 2.0, 0.0, 20.0);
-            harvestPetal = b.defineInRange("harvest_per_petal", 1.0, 0.0, 10.0);
             finaleBase = b.defineInRange("finale_base", 4.0, 0.0, 40.0);
-            finalePetal = b.defineInRange("finale_per_petal", 2.0, 0.0, 20.0);
+            storageRatio = b.comment("网络内合法目标实际战斗扣血的储存比例，排除终幕和护盾。").defineInRange("storage_ratio", 0.25, 0.0, 1.0);
+            storageCap = b.comment("伤害池上限（生命点数）；终幕按目标均分，追加于近战公式之后。").defineInRange("storage_cap", 200.0, 0.0, 10000.0);
+            pullReach = b.comment("花节点向覆盖圆域外额外捕获的距离。").defineInRange("pull_reach", 4.0, 0.0, 8.0);
+            pullSpeed = b.comment("基础水平牵引速度（格/tick），每阶段增加10%，受击退抗性影响。").defineInRange("pull_speed", 0.45, 0.05, 0.8);
             b.pop(3);
         }
         public tennouboshiuzume.mods.FantasyDesire.specialeffects.effects.crimsonscythe.CrimsonGardenState.Rules rules() {
             return new tennouboshiuzume.mods.FantasyDesire.specialeffects.effects.crimsonscythe.CrimsonGardenState.Rules(
-                    opening.get(), duration.get(), Math.max(duration.get(), maximum.get()), targetInterval.get(),
-                    hitInterval.get(), hitExtension.get(), rewardInterval.get(), rewardExtension.get(),
-                    pulseInterval.get(), harvestInterval.get(), harvestDelay.get(), hookReward.get());
+                    opening.get(), duration.get(), Math.max(duration.get(), maximum.get()), deathExtension.get(),
+                    pulseInterval.get(), maxBranches.get(), maxLinks.get());
+        }
+        public tennouboshiuzume.mods.FantasyDesire.specialeffects.effects.crimsonscythe.CrimsonGardenState.Shape shape() {
+            return new tennouboshiuzume.mods.FantasyDesire.specialeffects.effects.crimsonscythe.CrimsonGardenState.Shape(
+                    radius.get(), branchRadius.get(), bandWidth.get(), height.get(), networkReach.get());
         }
     }
-
     /** 心：每 5 tick 按评级概率叠层，上限十八档，每档减伤 5%。 */
     public static class Shin {
         public final ForgeConfigSpec.ConfigValue<Double> reductionPerPoint;

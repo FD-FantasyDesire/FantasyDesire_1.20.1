@@ -35,6 +35,7 @@ public class CrimsonScytheEffects {
 
     @SubscribeEvent
     public static void onSlash(SlashBladeEvent.DoSlashEvent event) {
+        if (CrimsonGarden.isDerivedAttack()) return;
         ItemStack blade = event.getBlade();
         LivingEntity entity = event.getUser();
         if (!(blade.getItem() instanceof ItemFantasySlashBlade))
@@ -131,6 +132,7 @@ public class CrimsonScytheEffects {
 
     @SubscribeEvent
     public static void onHit(SlashBladeEvent.HitEvent event) {
+        if (CrimsonGarden.isDerivedAttack()) return;
         CapabilityUtils.BladeContext ctx = CapabilityUtils.SEConditionMatcher.of(event.getBlade(), event.getUser())
                 .requireTranslation(TRANSLATION_KEY)
                 .requireSE(FDSpecialEffectsRegistry.BloodDrain)

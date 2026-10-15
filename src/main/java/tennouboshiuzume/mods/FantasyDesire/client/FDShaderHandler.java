@@ -48,6 +48,9 @@ public class FDShaderHandler {
     private static boolean starlessImpactShaderLoaded;
     private static boolean starlessEffectShaderLoaded;
     private static ShaderInstance twinDuelShader;
+    private static ShaderInstance crimsonGardenShader;
+    public static ShaderInstance getCrimsonGardenShader() { return crimsonGardenShader; }
+    public static boolean isCrimsonGardenShaderLoaded() { return crimsonGardenShader != null; }
     private static boolean twinDuelShaderLoaded;
 
     /** 着色器是否成功加载 */
@@ -211,6 +214,14 @@ public class FDShaderHandler {
     @SubscribeEvent
     public static void onRegisterShaders(RegisterShadersEvent event) {
         FDShaderCompat.resetShaders();
+        crimsonGardenShader = null;
+        try {
+            ShaderInstance garden = new ShaderInstance(event.getResourceProvider(),
+                    new ResourceLocation(FantasyDesire.MODID, "fd_crimson_garden"), DefaultVertexFormat.POSITION_TEX_COLOR_NORMAL);
+            FDShaderCompat.registerShader(event, garden, FDShaderCompat.Pass.DEFERRED_WORLD, loaded -> crimsonGardenShader = loaded);
+        } catch (java.io.IOException error) {
+            System.err.println("[FantasyDesire] 永恒庭院着色器加载失败: " + error);
+        }
         twinDuelShader = null;
         twinDuelShaderLoaded = false;
         try {
