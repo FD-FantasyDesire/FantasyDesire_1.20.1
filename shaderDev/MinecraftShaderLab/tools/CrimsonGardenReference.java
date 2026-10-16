@@ -51,7 +51,9 @@ public final class CrimsonGardenReference {
     static void export(Path dest,String name,int count,int stage,int finale,boolean detail,Ground ground)throws Exception {
         var nodes=nodes(count,stage);
         var b=new Builder();
-        for(var n:nodes)CrimsonGardenGeometry.nodeFlower(b,n,100,-1,false,detail);
+        for(var n:nodes) {CrimsonGardenGeometry.nodeFlower(b,n,100,-1,false,detail);
+            if(n.parent()>=0)CrimsonGardenGeometry.networkRoot(b,n,nodes.get(n.parent()),detail);
+        }
         if(finale<0) {
             for(int i=0;i<Math.min(4,count);i++) {
                 b.node(i);P root=CrimsonGardenGeometry.point(nodes.get(i).position());
@@ -86,15 +88,20 @@ public final class CrimsonGardenReference {
             uniforms.add(uniform,new com.google.gson.Gson().toJsonTree(values));
         }
         json.add("uniforms",uniforms);
-        Files.writeString(dest.resolve(name+".preview.json"),new com.google.gson.GsonBuilder().setPrettyPrinting().create().toJson(json));
+        writeJson(dest.resolve(name+".preview.json"),json);
+    }
+    static void writeJson(Path file,com.google.gson.JsonObject json)throws Exception {
+        Path pending=Path.of(file+".tmp");
+        Files.writeString(pending,new com.google.gson.GsonBuilder().setPrettyPrinting().create().toJson(json));
+        Files.move(pending,file,StandardCopyOption.REPLACE_EXISTING);
     }
     public static void main(String[] args)throws Exception {
         Path dest=Path.of(args[0]);Files.createDirectories(dest);
         export(dest,"main",1,0,-1,true,GROUND);
-        for(int i=0;i<=3;i++)export(dest,"stage-"+i,4,i,-1,true,GROUND);
+        for(int i=0;i<=4;i++)export(dest,"stage-"+i,4,i,-1,true,GROUND);
         for(int age:new int[]{0,10,19,20,25,40})export(dest,"finale-"+age,8,3,age,true,GROUND);
-        export(dest,"maximum",25,3,-1,true,GROUND);
-        export(dest,"maximum-lod",25,3,-1,false,GROUND);
+        export(dest,"maximum",25,4,-1,true,GROUND);
+        export(dest,"maximum-lod",25,4,-1,false,GROUND);
         export(dest,"gap",4,2,-1,true,(x,z)->x>2&&x<4?null:GROUND.sample(x,z));
         var four=com.google.gson.JsonParser.parseString(Files.readString(dest.resolve("maximum-lod.preview.json"))).getAsJsonObject();
         var instances=new com.google.gson.JsonArray();
@@ -104,6 +111,6 @@ public final class CrimsonGardenReference {
         }
         four.getAsJsonObject("mesh").add("instances",instances);
         four.getAsJsonObject("camera").addProperty("distance",58);
-        Files.writeString(dest.resolve("four.preview.json"),new com.google.gson.GsonBuilder().setPrettyPrinting().create().toJson(four));
+        writeJson(dest.resolve("four.preview.json"),four);
     }
 }

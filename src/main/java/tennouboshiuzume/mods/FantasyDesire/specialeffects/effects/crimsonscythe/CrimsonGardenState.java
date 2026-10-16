@@ -6,25 +6,32 @@ import java.util.function.Predicate;
 /** 庭院的纯服务端状态；位置相对固定中心，时间统一为游戏 tick。 */
 public final class CrimsonGardenState {
     public static final int MAX_NODES = 25, MAX_LINKS = 4, FINALE_TICKS = 40, BURST_TICK = 20;
+    public static final int ROOT_SEGMENTS = 12;
+    public static final int MAX_STAGE = 4;
+    public static final double MAX_RADIUS = 16, MAX_CAPTURE_RADIUS = 24;
+    // 分支预留到四阶的完整花冠空间，避免幼芽合法、长大后却钻进邻近方块。
+    public static final double BRANCH_CLEARANCE_RADIUS=3, BRANCH_CLEARANCE_HEIGHT=3.4;
     public record Rules(int opening, int duration, int maximum, int deathExtension, int pulseInterval,
                         int maxBranches, int maxLinks) {
         public Rules {
             if (opening < 1 || opening > 100 || duration < 1 || maximum < duration || maximum > 2400
-                    || deathExtension < 0 || deathExtension > 200 || pulseInterval < 5 || pulseInterval > 200
+                    || deathExtension < 0 || deathExtension > 200 || pulseInterval < 4 || pulseInterval > 200
                     || maxBranches < 0 || maxBranches >= MAX_NODES || maxLinks < 1 || maxLinks > MAX_LINKS)
                 throw new IllegalArgumentException("无效庭院规则");
         }
-        public static Rules defaults() { return new Rules(12, 240, 600, 20, 40, 24, 4); }
+        public static Rules defaults() { return new Rules(12, 240, 600, 20, 4, 24, 4); }
     }
-    public record Shape(double radius, double branchRadius, double bandWidth, double height, double reach) {
+    /** 所有花共用基础半径、每阶增量及捕获比例；height 仅限制分支落点高度。 */
+    public record Shape(double radius, double growth, double captureScale, double height, double reach) {
         public Shape {
-            if (!Double.isFinite(radius) || radius < 2 || radius > 24 || !Double.isFinite(branchRadius)
-                    || branchRadius < 1 || branchRadius > 4 || !Double.isFinite(bandWidth) || bandWidth < 1
-                    || bandWidth > 8 || !Double.isFinite(height) || height < 1 || height > 8
-                    || !Double.isFinite(reach) || reach < radius || reach > 32)
+            if (!Double.isFinite(radius) || radius < 2 || radius > MAX_RADIUS
+                    || !Double.isFinite(growth) || growth < 0 || growth > 3
+                    || !Double.isFinite(captureScale) || captureScale < 1 || captureScale > 1.5
+                    || !Double.isFinite(height) || height < 1 || height > 8
+                    || !Double.isFinite(reach) || reach < 24 || reach > 32)
                 throw new IllegalArgumentException("无效网络范围");
         }
-        public static Shape defaults() { return new Shape(12, 2, 4, 4, 32); }
+        public static Shape defaults() { return new Shape(4, 3, 1.5, 4, 32); }
     }
     public record Point(double x, double y, double z) {
         public Point {
@@ -35,7 +42,7 @@ public final class CrimsonGardenState {
     public record Node(int id, int parent, Point position, int stage, long birth) {
         public Node {
             if (id < 0 || id >= MAX_NODES || parent < -1 || parent >= id || (id == 0) != (parent == -1)
-                    || position == null || stage < 0 || stage > 3 || birth < 0)
+                    || position == null || stage < 0 || stage > MAX_STAGE || birth < 0)
                 throw new IllegalArgumentException("无效花节点");
         }
     }
@@ -97,7 +104,7 @@ public final class CrimsonGardenState {
         // 整批先成长，调用方随后才追加幼芽，所以同批新花始终为零阶。
         if (!result.isEmpty()) {
             int count = result.size();
-            nodes.replaceAll(n -> new Node(n.id, n.parent, n.position, Math.min(3, n.stage + count), n.birth));
+            nodes.replaceAll(n -> new Node(n.id, n.parent, n.position, Math.min(MAX_STAGE, n.stage + count), n.birth));
             end = Math.min(hardEnd, end + (long)rules.deathExtension * count);
         }
         return result;
@@ -113,24 +120,56 @@ public final class CrimsonGardenState {
         nextPulse = now + rules.pulseInterval; return true;
     }
     public boolean contains(Point p) { return contains(nodes, shape, p); }
+    /** 球形伤害域；根须只传递能量，不额外形成伤害带。 */
+    public static double radius(Node node, Shape shape) {
+        return Math.min(MAX_RADIUS, shape.radius + shape.growth * node.stage);
+    }
+    public static double captureRadius(Node node, Shape shape) {
+        return Math.min(MAX_CAPTURE_RADIUS, radius(node, shape) * shape.captureScale);
+    }
+    /** 确定性弧形根须，固定细分供服务端、网格与 GLSL 使用。 */
+    public static Point rootPoint(Point a, Point b, int child, double t) {
+        double dx=b.x-a.x, dz=b.z-a.z, length=Math.sqrt(dx*dx+dz*dz);
+        double bend=Math.min(3, length*.18)*(child%2==0?-1:1)*4*t*(1-t);
+        return new Point(a.x+dx*t-dz/Math.max(length,1e-9)*bend,
+                a.y+(b.y-a.y)*t+Math.min(4,.65+length*.15)*4*t*(1-t),a.z+dz*t+dx/Math.max(length,1e-9)*bend);
+    }
+    public static Point closestRoot(List<Node> nodes, Node child, Point p) {
+        Point a=child.position, b=nodes.get(child.parent).position, best=a, previous=a;
+        double distance=Double.POSITIVE_INFINITY;
+        for(int i=1;i<=ROOT_SEGMENTS;i++) {
+            Point next=rootPoint(a,b,child.id,i/(double)ROOT_SEGMENTS);
+            double t=segmentParameter(previous,next,p);
+            Point q=new Point(previous.x+(next.x-previous.x)*t,previous.y+(next.y-previous.y)*t,
+                    previous.z+(next.z-previous.z)*t);
+            double d=Math.pow(p.x-q.x,2)+Math.pow(p.y-q.y,2)+Math.pow(p.z-q.z,2);
+            if(d<distance) {distance=d;best=q;}
+            previous=next;
+        }
+        return best;
+    }
+    /** 落点连接最近球形花域的所属花，重叠时优先较近的花心。 */
+    public static int nearestOwner(List<Node> nodes, Shape shape, Point p) {
+        int owner=0;double best=Double.POSITIVE_INFINITY, tie=Double.POSITIVE_INFINITY;
+        for(Node n:nodes) {
+            double center=Math.sqrt(distanceSquared(p,n.position));
+            double d=Math.max(0,center-radius(n,shape));
+            if(d<best-1e-8 || Math.abs(d-best)<1e-8 && center<tie-1e-8) {best=d;tie=center;owner=n.id;}
+        }
+        return owner;
+    }
+    public static double distanceSquared(Point a,Point b) {
+        double x=a.x-b.x,y=a.y-b.y,z=a.z-b.z;return x*x+y*y+z*z;
+    }
     public static double segmentParameter(Point a, Point b, Point p) {
-        double x = b.x - a.x, z = b.z - a.z, length = x*x + z*z;
-        return length < 1e-10 ? 0 : Math.max(0, Math.min(1, ((p.x-a.x)*x + (p.z-a.z)*z) / length));
+        double x=b.x-a.x,y=b.y-a.y,z=b.z-a.z,length=x*x+y*y+z*z;
+        return length<1e-10?0:Math.max(0,Math.min(1,((p.x-a.x)*x+(p.y-a.y)*y+(p.z-a.z)*z)/length));
     }
     public static boolean contains(List<Node> nodes, Shape shape, Point p) {
-        for (Node n : nodes) {
-            Point a = n.position; double r = n.id == 0 ? shape.radius : shape.branchRadius;
-            if (disk(p.x-a.x, p.y-a.y, p.z-a.z, r, shape.height)) return true;
-            if (n.parent >= 0) {
-                Point b = nodes.get(n.parent).position; double t = segmentParameter(a, b, p);
-                if (disk(p.x-a.x-(b.x-a.x)*t, p.y-a.y-(b.y-a.y)*t,
-                        p.z-a.z-(b.z-a.z)*t, shape.bandWidth*.5, shape.height)) return true;
-            }
-        }
+        for(Node n:nodes) if(distanceSquared(p,n.position)<=Math.pow(radius(n,shape),2))return true;
         return false;
     }
-    public static boolean disk(double x, double y, double z, double radius, double height) {
-        return Double.isFinite(x) && Double.isFinite(y) && Double.isFinite(z)
-                && Math.abs(y) <= height && x*x + z*z <= radius*radius;
+    public static boolean sphere(double x,double y,double z,double radius) {
+        return Double.isFinite(x)&&Double.isFinite(y)&&Double.isFinite(z)&&x*x+y*y+z*z<=radius*radius;
     }
 }

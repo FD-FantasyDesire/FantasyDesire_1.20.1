@@ -2,6 +2,7 @@ package tennouboshiuzume.mods.FantasyDesire.specialeffects.effects.crimsonscythe
 
 import java.util.*;
 import mods.flammpfeil.slashblade.util.TargetSelector;
+import mods.flammpfeil.slashblade.util.AttackHelper;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
@@ -16,6 +17,7 @@ import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.*;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
+import net.minecraftforge.event.entity.living.LivingHurtEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.server.ServerStoppedEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
@@ -31,7 +33,6 @@ import tennouboshiuzume.mods.FantasyDesire.network.FDNetwork;
 import tennouboshiuzume.mods.FantasyDesire.slasharts.CrimsonStrike;
 import tennouboshiuzume.mods.FantasyDesire.specialeffects.effects.starlessnight.StarlessConstellation;
 import tennouboshiuzume.mods.FantasyDesire.utils.CapabilityUtils;
-import tennouboshiuzume.mods.FantasyDesire.utils.FDAttackManager;
 import tennouboshiuzume.mods.FantasyDesire.specialeffects.effects.crimsonscythe.CrimsonGardenState.*;
 
 /** 固定中心的吞噬网络；死亡事件只入队，所有拓扑变化由下一服务端 tick 处理。 */
@@ -78,6 +79,21 @@ public final class CrimsonGarden {
             }
         });
     }
+    /** 玩家及庭院对有效链接增伤一次；多网络不会叠乘，其他生物和环境伤害不变。 */
+    @SubscribeEvent(priority=EventPriority.HIGHEST)
+    public static void linkedDamage(LivingHurtEvent e) {
+        if(e.getEntity().level().isClientSide() || !(e.getSource().getEntity() instanceof ServerPlayer)
+                || !Float.isFinite(e.getAmount()) || e.getAmount()<=0) return;
+        LivingEntity target=e.getEntity();
+        for(Session s:SESSIONS.values()) {
+            if(s.level!=target.level() || !s.state.active(s.level.getGameTime())
+                    || s.state.links().stream().noneMatch(l->l.target().equals(target.getUUID())))continue;
+            ServerPlayer owner=s.level.getServer().getPlayerList().getPlayer(s.owner);
+            if(owner!=null && usable(s,owner) && legal(s,owner,target)) {
+                e.setAmount(Math.min(1.0E6F,e.getAmount()*2));return;
+            }
+        }
+    }
     @SubscribeEvent(priority=EventPriority.LOWEST)
     public static void death(LivingDeathEvent e) {
         LivingEntity target=e.getEntity();
@@ -111,9 +127,10 @@ public final class CrimsonGarden {
                 s.dead.keySet().removeIf(id->!s.state.pending(id));
                 if (!deaths.isEmpty()) {
                     for (Death d:deaths) {
-                        Point root=branch(s,owner,d);
-                        if (root!=null) s.state.append(d.parent(),root,now);
-                        pulse(s,Pulse.GROW,world(s,d.position()),world(s,s.state.nodes().get(d.parent()).position()),1);
+                        Branch root=branch(s,owner,d);
+                        int parent=root==null?CrimsonGardenState.nearestOwner(s.state.nodes(),s.state.shape,d.position()):root.parent();
+                        if (root!=null) s.state.append(parent,root.position(),now);
+                        pulse(s,Pulse.GROW,world(s,d.position()),world(s,s.state.nodes().get(parent).position()),1);
                     }
                     s.dirty=true;
                     s.level.playSound(null,BlockPos.containing(s.center),SoundEvents.AMETHYST_BLOCK_CHIME,
@@ -143,8 +160,11 @@ public final class CrimsonGarden {
         Vec3 velocity=target.getDeltaMovement();
         DERIVED_DEPTH.set(derived+1); if (finale) FINALE_DEPTH.set(release+1);
         try {
-            FDAttackManager.doMeleeAttackWithSource(owner,target,true,false,ratio,
-                    FDDamageSource.getEntityDamageSource(s.level,FDDamageSource.ABSORB,owner),share,amount->{});
+            // 仅复用数值公式；不发送近战/命中刀事件，不触发耐久、附魔追击与斩击。
+            double damage=AttackHelper.calculateTotalDamage(owner,target,ratio,false)+share;
+            if(Double.isFinite(damage)&&damage>0)
+                target.hurt(FDDamageSource.source(s.level,FDDamageSource.CRIMSON_GARDEN,owner,owner),
+                        (float)Math.min(1.0E6,damage));
         } finally {
             target.setDeltaMovement(velocity);
             if (derived==0) DERIVED_DEPTH.remove(); else DERIVED_DEPTH.set(derived);
@@ -152,27 +172,48 @@ public final class CrimsonGarden {
         }
     }
     private static void updateLinks(Session s,ServerPlayer owner,long now) {
-        for (Link link:s.state.links()) {
-            if (s.state.pending(link.target())) continue;
-            LivingEntity target=living(s,link.target()); Node node=s.state.nodes().get(link.node());
-            if (target==null || !capturable(s,owner,node,target,true)) { s.state.unlink(link.target()); s.dirty=true; }
+        // 逐刻判断域内是否有猎物；一旦入域，全网停止外部牵引。
+        List<LivingEntity> inside=targets(s,owner);
+        s.hasPrey=!inside.isEmpty();
+        if(now-s.lastScan<4 && !s.dirty) {
+            for(Link link:s.state.links()) if(!s.state.pending(link.target())) {
+                LivingEntity target=living(s,link.target());
+                if(target==null || !capturable(s,owner,s.state.nodes().get(link.node()),target,true)) {
+                    s.state.unlink(link.target());s.dirty=true;
+                }
+            }
+            if(!s.dirty)return;
         }
-        if (s.state.links().size()>=s.state.rules.maxLinks()) return;
-        if (now-s.lastScan<5 && !s.dirty) return;
         s.lastScan=now;
-        Set<UUID> used=new HashSet<>(); Set<Integer> occupied=new HashSet<>();
-        for (Link link:s.state.links()) { used.add(link.target()); occupied.add(link.node()); }
-        double r=s.state.shape.reach()+s.state.shape.branchRadius()+s.pullReach+4;
-        List<LivingEntity> candidates=s.level.getEntitiesOfClass(LivingEntity.class,
-                new AABB(s.center.add(-r,-s.state.shape.height()*2,-r),s.center.add(r,s.state.shape.height()*2+4,r)));
+        double r=s.state.shape.reach()+CrimsonGardenState.MAX_CAPTURE_RADIUS+4;
+        List<LivingEntity> candidates=s.hasPrey?inside:s.level.getEntitiesOfClass(LivingEntity.class,
+                new AABB(s.center.add(-r,-r,-r),s.center.add(r,r,r)));
         record Pair(Node node,LivingEntity target,double distance) { }
         List<Pair> pairs=new ArrayList<>();
-        for (Node node:s.state.nodes()) if (!occupied.contains(node.id()))
-            for (LivingEntity target:candidates) if (!used.contains(target.getUUID()) && capturable(s,owner,node,target,false))
+        Map<UUID,Link> previous=new LinkedHashMap<>();
+        Set<Integer> occupied=new HashSet<>();Set<UUID> used=new HashSet<>();
+        for(Link link:s.state.links()) {
+            previous.put(link.target(),link);
+            // 死亡队列先于重选处理，晚取消的死亡不会因重选被误吞噬。
+            if(s.state.pending(link.target())) {occupied.add(link.node());used.add(link.target());}
+        }
+        for(Node node:s.state.nodes())if(!occupied.contains(node.id()))
+            for(LivingEntity target:candidates)if(!used.contains(target.getUUID())
+                    && capturable(s,owner,node,target,previous.containsKey(target.getUUID())))
                 pairs.add(new Pair(node,target,target.position().distanceToSqr(world(s,node.position()))));
-        pairs.sort(Comparator.comparingDouble(Pair::distance).thenComparingInt(p->p.node.id())
-                .thenComparingInt(p->p.target.getId()));
-        for (Pair pair:pairs) if (s.state.link(pair.node.id(),pair.target.getUUID(),now)) s.dirty=true;
+        Comparator<Pair> order=Comparator.comparingDouble(Pair::distance);
+        if(s.hasPrey)order=Comparator.<Pair>comparingDouble(p->p.target.getHealth()).thenComparing(order);
+        pairs.sort(order.thenComparingInt(p->p.node.id()).thenComparingInt(p->p.target.getId()));
+        Map<UUID,Pair> selected=new LinkedHashMap<>();
+        for(Pair pair:pairs)if(used.size()<s.state.rules.maxLinks() && !used.contains(pair.target.getUUID())
+                && !occupied.contains(pair.node.id())) {
+            used.add(pair.target.getUUID());occupied.add(pair.node.id());selected.put(pair.target.getUUID(),pair);
+        }
+        for(Link link:previous.values())if(!s.state.pending(link.target())) {
+            Pair pair=selected.get(link.target());
+            if(pair==null||pair.node.id()!=link.node()) {s.state.unlink(link.target());s.dirty=true;}
+        }
+        for(Pair pair:selected.values())if(s.state.link(pair.node.id(),pair.target.getUUID(),now))s.dirty=true;
     }
     private static LivingEntity living(Session s,UUID id) {
         var entity=s.level.getEntity(id); return entity instanceof LivingEntity living?living:null;
@@ -183,32 +224,24 @@ public final class CrimsonGarden {
     }
     private static boolean capturable(Session s,ServerPlayer owner,Node node,LivingEntity target,boolean retained) {
         Vec3 root=world(s,node.position()),d=target.position().subtract(root);
-        double radius=(node.id()==0?s.state.shape.radius():s.state.shape.branchRadius())+s.pullReach+(retained?4:0);
-        return CrimsonGardenState.disk(d.x,d.y,d.z,radius,s.state.shape.height()) && legal(s,owner,target)
+        double radius=CrimsonGardenState.captureRadius(node,s.state.shape)+(retained?4:0);
+        return CrimsonGardenState.sphere(d.x,d.y,d.z,radius) && legal(s,owner,target)
                 && sight(s,owner,root,target);
     }
     private static boolean eligible(Session s,ServerPlayer owner,LivingEntity target) {
         if (target.level()!=s.level || !s.state.contains(local(s,target.position())) || !legal(s,owner,target)) return false;
         Point p=local(s,target.position());
         for (Node node:s.state.nodes()) {
-            Point a=node.position(); double r=node.id()==0?s.state.shape.radius():s.state.shape.branchRadius();
-            if (CrimsonGardenState.disk(p.x()-a.x(),p.y()-a.y(),p.z()-a.z(),r,s.state.shape.height())
+            Point a=node.position(); double r=CrimsonGardenState.radius(node,s.state.shape);
+            if (CrimsonGardenState.sphere(p.x()-a.x(),p.y()-a.y(),p.z()-a.z(),r)
                     && sight(s,owner,world(s,a),target)) return true;
-            if (node.parent()>=0) {
-                Point b=s.state.nodes().get(node.parent()).position(); double t=CrimsonGardenState.segmentParameter(a,b,p);
-                Point q=new Point(a.x()+(b.x()-a.x())*t,a.y()+(b.y()-a.y())*t,a.z()+(b.z()-a.z())*t);
-                if (CrimsonGardenState.disk(p.x()-q.x(),p.y()-q.y(),p.z()-q.z(),s.state.shape.bandWidth()*.5,s.state.shape.height())
-                        && (clear(s,owner,world(s,a).add(0,1,0),world(s,q).add(0,1,0))
-                        || clear(s,owner,world(s,b).add(0,1,0),world(s,q).add(0,1,0)))
-                        && sight(s,owner,world(s,q),target)) return true;
-            }
         }
         return false;
     }
     private static List<LivingEntity> targets(Session s,ServerPlayer owner) {
-        double r=s.state.shape.reach()+Math.max(s.state.shape.bandWidth()*.5,s.state.shape.branchRadius());
+        double r=s.state.shape.reach()+CrimsonGardenState.MAX_RADIUS;
         return s.level.getEntitiesOfClass(LivingEntity.class,
-                new AABB(s.center.add(-r,-s.state.shape.height()*2,-r),s.center.add(r,s.state.shape.height()*2+4,r)))
+                new AABB(s.center.add(-r,-r,-r),s.center.add(r,r,r)))
                 .stream().filter(t->eligible(s,owner,t)).sorted(Comparator.comparingInt(LivingEntity::getId)).toList();
     }
     private static boolean sight(Session s,ServerPlayer owner,Vec3 root,LivingEntity target) {
@@ -226,8 +259,11 @@ public final class CrimsonGarden {
                 .getType()==HitResult.Type.MISS;
     }
     private static void pull(Session s,ServerPlayer owner) {
+        if(s.hasPrey)return;
         for (Link link:s.state.links()) {
             LivingEntity target=living(s,link.target()); if (target==null || !target.isAlive()) continue;
+            // 入域后保留吞噬链接和律动伤害，不再改写目标速度。
+            if (s.state.contains(local(s,target.position()))) continue;
             Node node=s.state.nodes().get(link.node()); Vec3 root=world(s,node.position());
             if (!sight(s,owner,root,target)) continue;
             Vec3 toward=root.subtract(target.position()).multiply(1,0,1); double distance=toward.length();
@@ -243,9 +279,11 @@ public final class CrimsonGarden {
             target.setDeltaMovement(allowed.x,old.y,allowed.z); target.hurtMarked=true;
         }
     }
-    private static Point branch(Session s,ServerPlayer owner,Death death) {
+    private record Branch(int parent,Point position) { }
+    private static Branch branch(Session s,ServerPlayer owner,Death death) {
         if (s.state.nodes().size()>s.state.rules.maxBranches()) return null;
-        Point parent=s.state.nodes().get(death.parent()).position();
+        int nearest=CrimsonGardenState.nearestOwner(s.state.nodes(),s.state.shape,death.position());
+        Point parent=s.state.nodes().get(nearest).position();
         Vec3 direction=new Vec3(death.position().x()-parent.x(),0,death.position().z()-parent.z());
         if (direction.lengthSqr()<1e-6) direction=new Vec3(Math.cos(death.parent()*2.399),0,Math.sin(death.parent()*2.399));
         direction=direction.normalize();
@@ -264,15 +302,32 @@ public final class CrimsonGarden {
                     new Vec3(desired.x,s.center.y-s.state.shape.height(),desired.z),ClipContext.Block.COLLIDER,ClipContext.Fluid.NONE,owner));
             if (hit.getType()!=HitResult.Type.BLOCK || hit.getDirection()!=Direction.UP) continue;
             Vec3 root=hit.getLocation();
-            if (!s.level.noCollision(new AABB(root.x-.3,root.y+.02,root.z-.3,root.x+.3,root.y+1.3,root.z+.3))
-                    || !clear(s,owner,world(s,parent).add(0,.5,0),root.add(0,.5,0))) continue;
             Point p=local(s,root);
+            int ownerNode=CrimsonGardenState.nearestOwner(s.state.nodes(),s.state.shape,p);
+            Point from=s.state.nodes().get(ownerNode).position();
+            if (!branchClearance(s,root)) continue;
+            boolean route=true;Point previous=p;
+            for(int i=1;i<=CrimsonGardenState.ROOT_SEGMENTS;i++) {
+                Point q=CrimsonGardenState.rootPoint(p,from,s.state.nodes().size(),i/(double)CrimsonGardenState.ROOT_SEGMENTS);
+                if(!clear(s,owner,world(s,previous).add(0,.5,0),world(s,q).add(0,.5,0))) {route=false;break;}
+                previous=q;
+            }
+            if(!route)continue;
             if (s.state.nodes().stream().anyMatch(n->{
                 double x=n.position().x()-p.x(),z=n.position().z()-p.z(); return x*x+z*z<1;
             })) continue;
-            return p;
+            return new Branch(ownerNode,p);
         }
         return null;
+    }
+    private static boolean branchClearance(Session s,Vec3 root) {
+        double r=CrimsonGardenState.BRANCH_CLEARANCE_RADIUS,h=CrimsonGardenState.BRANCH_CLEARANCE_HEIGHT;
+        AABB space=new AABB(root.x-r,root.y+.02,root.z-r,root.x+r,root.y+h,root.z+r);
+        // 先验证预留空间涉及的区块，再询问碰撞形状，不间接加载邻区块。
+        for(int x=net.minecraft.util.Mth.floor(space.minX)>>4;x<=net.minecraft.util.Mth.floor(space.maxX)>>4;x++)
+            for(int z=net.minecraft.util.Mth.floor(space.minZ)>>4;z<=net.minecraft.util.Mth.floor(space.maxZ)>>4;z++)
+                if(!s.level.hasChunk(x,z))return false;
+        return s.level.noCollision(space);
     }
     private static Point local(Session s,Vec3 p) { Vec3 d=p.subtract(s.center); return new Point(d.x,d.y,d.z); }
     private static Vec3 world(Session s,Point p) { return s.center.add(p.x(),p.y(),p.z()); }
@@ -324,16 +379,16 @@ public final class CrimsonGarden {
     private static final class Session {
         final ServerLevel level; final UUID owner,castId=UUID.randomUUID(); final long generation=++CrimsonGarden.generation;
         final ItemStack blade; final int slot; final Vec3 center; final CrimsonGardenState state; final CrimsonGardenPool pool;
-        final float pulseDamage,finaleBase; final double pullReach,pullSpeed;
+        final float pulseDamage,finaleBase; final double pullSpeed;
         final Map<UUID,LivingEntity> dead=new HashMap<>(); final Set<UUID> viewers=new HashSet<>();
-        long lastScan=-10,lastSync=-1; int revision,phase; boolean dirty=true; float frozenCharge;
+        long lastScan=-10,lastSync=-1; int revision,phase; boolean dirty=true,hasPrey; float frozenCharge;
         Session(ServerPlayer p) {
             level=p.serverLevel(); owner=p.getUUID(); blade=p.getMainHandItem(); slot=p.getInventory().selected;
             center=p.position(); var c=FDConfig.CRIMSON_GARDEN;
             state=new CrimsonGardenState(level.getGameTime(),c.rules(),c.shape());
             pool=new CrimsonGardenPool(c.storageRatio.get(),c.storageCap.get());
             pulseDamage=c.pulseDamage.get().floatValue(); finaleBase=c.finaleBase.get().floatValue();
-            pullReach=c.pullReach.get(); pullSpeed=c.pullSpeed.get();
+            pullSpeed=c.pullSpeed.get();
         }
     }
 }

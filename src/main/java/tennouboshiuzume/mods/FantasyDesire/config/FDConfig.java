@@ -103,8 +103,8 @@ public final class FDConfig {
     /** 永恒庭院：每次施放冻结配置，时长单位 tick、距离单位格、伤害单位近战系数。 */
     public static final class CrimsonGarden {
         public final ForgeConfigSpec.IntValue opening, duration, maximum, deathExtension, pulseInterval, maxBranches, maxLinks;
-        public final ForgeConfigSpec.DoubleValue radius, branchRadius, bandWidth, height, networkReach,
-                pulseDamage, finaleBase, pullReach, pullSpeed, storageRatio, storageCap;
+        public final ForgeConfigSpec.DoubleValue radius, growth, captureScale, height, networkReach,
+                pulseDamage, finaleBase, pullSpeed, storageRatio, storageCap;
         private CrimsonGarden(ForgeConfigSpec.Builder b) {
             push(b, "slash_art", "eternal_garden", "永恒庭院：链接死亡吞噬成长，实际战斗扣血汇池，终幕统一释放。");
             opening = b.defineInRange("opening", 12, 1, 100);
@@ -113,17 +113,16 @@ public final class FDConfig {
             deathExtension = b.defineInRange("death_extension", 20, 0, 200);
             maxBranches = b.defineInRange("max_branches", 24, 0, 24);
             maxLinks = b.defineInRange("max_links", 4, 1, 4);
-            radius = b.defineInRange("radius", 12.0, 2.0, 24.0);
-            branchRadius = b.defineInRange("branch_radius", 2.0, 1.0, 4.0);
-            bandWidth = b.defineInRange("root_band_width", 4.0, 1.0, 8.0);
+            radius = b.comment("所有花的零阶球形伤害半径，每阶增加 radius_per_stage，最大16格。").defineInRange("node_radius", 4.0, 2.0, 16.0);
+            growth = b.comment("每阶半径增量，成长阶段为0到4。").defineInRange("radius_per_stage", 3.0, 0.0, 3.0);
+            captureScale = b.comment("球形捕获半径相对伤害半径的比例，最大24格；两者之间渐变着色。").defineInRange("capture_scale", 1.5, 1.0, 1.5);
             networkReach = b.defineInRange("network_reach", 32.0, 24.0, 32.0);
-            height = b.defineInRange("half_height", 4.0, 1.0, 8.0);
-            pulseInterval = b.defineInRange("pulse_interval", 40, 5, 200);
-            pulseDamage = b.defineInRange("pulse_damage", 0.5, 0.0, 20.0);
+            height = b.comment("仅限制新花相对中心的落点高度，不裁切球形伤害与捕获范围。").defineInRange("half_height", 4.0, 1.0, 8.0);
+            pulseInterval = b.comment("律动间隔tick；默认4即每秒五次，独立领域伤害不触发剑的近战攻击。").defineInRange("rhythm_interval", 4, 4, 200);
+            pulseDamage = b.defineInRange("rhythm_damage", 0.05, 0.0, 20.0);
             finaleBase = b.defineInRange("finale_base", 4.0, 0.0, 40.0);
             storageRatio = b.comment("网络内合法目标实际战斗扣血的储存比例，排除终幕和护盾。").defineInRange("storage_ratio", 0.25, 0.0, 1.0);
             storageCap = b.comment("伤害池上限（生命点数）；终幕按目标均分，追加于近战公式之后。").defineInRange("storage_cap", 200.0, 0.0, 10000.0);
-            pullReach = b.comment("花节点向覆盖圆域外额外捕获的距离。").defineInRange("pull_reach", 4.0, 0.0, 8.0);
             pullSpeed = b.comment("基础水平牵引速度（格/tick），每阶段增加10%，受击退抗性影响。").defineInRange("pull_speed", 0.45, 0.05, 0.8);
             b.pop(3);
         }
@@ -134,7 +133,7 @@ public final class FDConfig {
         }
         public tennouboshiuzume.mods.FantasyDesire.specialeffects.effects.crimsonscythe.CrimsonGardenState.Shape shape() {
             return new tennouboshiuzume.mods.FantasyDesire.specialeffects.effects.crimsonscythe.CrimsonGardenState.Shape(
-                    radius.get(), branchRadius.get(), bandWidth.get(), height.get(), networkReach.get());
+                    radius.get(), growth.get(), captureScale.get(), height.get(), networkReach.get());
         }
     }
     /** 心：每 5 tick 按评级概率叠层，上限十八档，每档减伤 5%。 */

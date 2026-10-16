@@ -1,6 +1,6 @@
-// 1.20.1	2026-10-06T04:27:27.2250763	Tags for minecraft:damage_type mod id fantasydesire
+// 1.20.1	2026-10-16T11:39:28.542787	Tags for minecraft:damage_type mod id fantasydesire
 348b63bbd9dc80986bf265d66e77eb4f15b3194f data/minecraft/tags/damage_type/bypasses_armor.json
-84024fd6b7d2ff15dfcd40453a26fd95e25b310e data/minecraft/tags/damage_type/bypasses_cooldown.json
+ae9a172c5d02a6122b8a5db8730a432e3ac04f14 data/minecraft/tags/damage_type/bypasses_cooldown.json
 0fc0cba8630c7a6903f8b22a067bcd14b3a06a10 data/minecraft/tags/damage_type/bypasses_enchantments.json
 add121f8f32588e172cef4f5493d645a114c4ed8 data/minecraft/tags/damage_type/bypasses_invulnerability.json
 6019287bc2631dc2d8d2c5863610b6edc650003e data/minecraft/tags/damage_type/bypasses_resistance.json

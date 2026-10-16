@@ -72,7 +72,9 @@ FDShaderCompat.registerShader(event, shader, FDShaderCompat.Pass.DEFERRED_WORLD,
 | `fd_cross_flash` | `DEFERRED_WORLD` | 冻结世界批次，延后重放 |
 | `fd_bfg_corona`、`fd_bfg_bridge` | `DEFERRED_WORLD` | 冻结独立实例的 uniform 和批次 |
 | `fd_blade_rift` | `DEFERRED_WORLD` | 每个粒子独立批次延后重放 |
-| `fd_crimson_garden` | `DEFERRED_WORLD` | 每庭按地面、中心、链接/终幕与分支独立提交；预乘 Alpha 暗部覆盖加红色发光，深度测试与剔除、关闭深度写入；无光影 Forge/Fabulous/资源重载通过，光影路径待实测 |
+| `fd_crimson_garden` | `DEFERRED_WORLD` | 每庭按中心、空间弧形根须、链接/终幕与分支独立提交；预乘 Alpha 暗部覆盖加红色发光，深度测试与剔除、关闭深度写入；无光影 Forge/Fabulous/资源重载通过，光影路径待实测 |
+| `fd_crimson_ground` | `POST_WORLD` | 独立块/场景深度重建表面，按各花三维球距连续包覆台阶和墙面，伤害至捕获外缘渐变；近黑底层与向花心缩小汇聚的深红辉光胶滴；原版 AFTER_ENTITIES 于花体前绘制，光影 AFTER_LEVEL 于批次重放前绘制；预乘混合、实体深度保护和 scope 恢复；光影路径待实测 |
+| `fd_crimson_finale` | `POST_WORLD` | AFTER_LEVEL 复制场景颜色到独立附件；汇聚染红，爆发参照无星之夜做黑红正负片短闪；ONE / ZERO 合成，scope 恢复状态，多庭取最强一次；光影路径待实测 |
 | `fd_astra_lightning`、`fd_astra_star` | `DEFERRED_WORLD` | 粒子批次延后重放 |
 | `fd_void_flame` | `POST_WORLD` | 捕获实体当前姿态，延后到 `AFTER_LEVEL` 直接 VBO 绘制 |
 | `fd_shin` | `POST_WORLD` | `AFTER_LEVEL` 收集实体并复制深度，保留原版提前快照路径 |

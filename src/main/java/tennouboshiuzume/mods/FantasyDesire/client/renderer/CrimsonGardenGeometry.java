@@ -9,6 +9,7 @@ import tennouboshiuzume.mods.FantasyDesire.specialeffects.effects.crimsonscythe.
 /** 低细分能量花庭网格。无 Minecraft/GL 依赖，正式渲染与 ShaderLab 参考网格共用。 */
 public final class CrimsonGardenGeometry {
     private CrimsonGardenGeometry() { }
+    private static final P[] MOTE_SPHERE=moteSphere();
     public record P(double x, double y, double z) {
         public P add(P p) { return new P(x+p.x,y+p.y,z+p.z); }
         public P add(double a,double b,double c) { return new P(x+a,y+b,z+c); }
@@ -148,45 +149,82 @@ public final class CrimsonGardenGeometry {
         }
     }
     public static void soul(Builder b,P from,P to,double age,double seed){
-        double t=Math.max(0,Math.min(1,age/24)),tail=Math.max(0,t-.14);
+        double t=Math.max(0,Math.min(1,age/24));
         P bend=new P(Math.cos(seed)*.3,.8+seed%3*.12,Math.sin(seed)*.3);
-        P head=from.mix(to,t).add(bend.mul(Math.sin(Math.PI*t)));
-        P start=from.mix(to,tail).add(bend.mul(Math.sin(Math.PI*tail)));
-        curve(b,start,start.mix(head,.3),start.mix(head,.7),head,.022*Math.sin(Math.PI*t),3,3,5,from,1);
+        List<P> trail=new ArrayList<>();
+        for(int i=0;i<=8;i++) {
+            double u=Math.max(0,t-(8-i)*.018);
+            trail.add(from.mix(to,u).add(bend.mul(Math.sin(Math.PI*u))));
+        }
+        moteTrail(b,trail,.04*Math.sin(Math.PI*t),from);
     }
-    /** 与战斗完全相同的并集范围；每个地面小格仅绘制一次，台阶与悬空不跨接。 */
-    public static Mesh networkGround(Ground ground,List<Node> nodes,Shape shape,double step) {
-        Builder b=new Builder();
-        double minX=-shape.radius(),maxX=shape.radius(),minZ=-shape.radius(),maxZ=shape.radius();
-        for(Node n:nodes) {
-            minX=Math.min(minX,n.position().x()-shape.branchRadius());maxX=Math.max(maxX,n.position().x()+shape.branchRadius());
-            minZ=Math.min(minZ,n.position().z()-shape.branchRadius());maxZ=Math.max(maxZ,n.position().z()+shape.branchRadius());
+    /** 离线参考地面导出；游戏内地面改用深度投影，不调用此网格任务。 */
+    private static final class GroundBuild {
+        private final Builder out=new Builder();
+        private final Ground ground;
+        private final List<Node> nodes;
+        private final double step,minX,minZ;
+        private final int columns,rows;
+        private final List<double[]> regions=new ArrayList<>();
+        private int cell,root=1;
+        public GroundBuild(Ground ground,List<Node> nodes,Shape shape,double step,double originX,double originZ) {
+            if(!Double.isFinite(step)||step<.25||step>1)throw new IllegalArgumentException("无效地面步长");
+            this.ground=ground;this.nodes=List.copyOf(nodes);this.step=step;
+            double lowX=0,highX=0,lowZ=0,highZ=0;
+            for(Node n:nodes) {
+                double r=CrimsonGardenState.captureRadius(n,shape);
+                regions.add(new double[]{n.position().x(),n.position().z(),n.position().x(),n.position().z(),r});
+                lowX=Math.min(lowX,n.position().x()-r-1);highX=Math.max(highX,n.position().x()+r+1);
+                lowZ=Math.min(lowZ,n.position().z()-r-1);highZ=Math.max(highZ,n.position().z()+r+1);
+            }
+            minX=originX+Math.floor((lowX-originX)/step)*step;
+            minZ=originZ+Math.floor((lowZ-originZ)/step)*step;
+            columns=(int)Math.ceil((highX-minX)/step);rows=(int)Math.ceil((highZ-minZ)/step);
         }
-        minX=Math.floor(minX/step)*step;minZ=Math.floor(minZ/step)*step;
-        for(double x=minX;x<maxX;x+=step)for(double z=minZ;z<maxZ;z+=step) {
-            double inset=.008;
-            P a=ground.sample(x+inset,z+inset),c=ground.sample(x+step-inset,z+step-inset);
-            P d=ground.sample(x+inset,z+step-inset),e=ground.sample(x+step-inset,z+inset);
-            P middle=ground.sample(x+step*.5,z+step*.5);
-            if(a==null||c==null||d==null||e==null||middle==null)continue;
-            if(Math.max(Math.max(a.y,c.y),Math.max(d.y,e.y))-Math.min(Math.min(a.y,c.y),Math.min(d.y,e.y))>.09)continue;
-            boolean intersects=false;
-            for(P p:List.of(a,c,d,e,middle)) if(CrimsonGardenState.contains(nodes,shape,new Point(p.x,p.y-.018,p.z))) {intersects=true;break;}
-            if(!intersects)continue;
-            b.tri(a,d,c,middle,6);b.tri(a,c,e,middle,6);
+        private boolean near(double x,double z) {
+            for(double[] r:regions) {
+                double pad=r[4]+step*.72;
+                if(x<Math.min(r[0],r[2])-pad||x>Math.max(r[0],r[2])+pad
+                        ||z<Math.min(r[1],r[3])-pad||z>Math.max(r[1],r[3])+pad)continue;
+                double dx=r[2]-r[0],dz=r[3]-r[1],len=dx*dx+dz*dz;
+                double t=len<1e-10?0:Math.max(0,Math.min(1,((x-r[0])*dx+(z-r[1])*dz)/len));
+                double qx=x-r[0]-dx*t,qz=z-r[1]-dz*t;
+                if(qx*qx+qz*qz<=pad*pad)return true;
+            }
+            return false;
         }
-        // 根须逐段贴地，断崖、墙顶及孔洞处中止。
-        for(Node n:nodes) if(n.parent()>=0) {
-            b.node(n.id());P a=point(n.position()),p=point(nodes.get(n.parent()).position()),previous=null;
-            int count=Math.max(2,(int)Math.ceil(a.sub(p).length()/.4));
-            for(int i=0;i<=count;i++) {
-                P q=a.mix(p,i/(double)count),current=ground.sample(q.x,q.z);
-                if(current!=null && previous!=null && Math.abs(current.y-previous.y)<.1)
-                    tube(b,List.of(previous.add(0,.025,0),current.add(0,.025,0)),new double[]{.045,.045},.55,3,7,a);
-                previous=current;
+        public boolean done() {return cell>=columns*rows&&root>=nodes.size();}
+        /** 一次只推进有限个单元；调用方可在单元之间检查共享的帧时间预算。 */
+        public void advance(int units) {
+            for(int work=0;work<units&&!done();work++) {
+                if(cell<columns*rows) {
+                    double x=minX+(cell%columns)*step,z=minZ+(cell/columns)*step;cell++;
+                    if(!near(x+step*.5,z+step*.5))continue;
+                    double inset=.001;
+                    P a=ground.sample(x+inset,z+inset),c=ground.sample(x+step-inset,z+step-inset);
+                    P d=ground.sample(x+inset,z+step-inset),e=ground.sample(x+step-inset,z+inset);
+                    P middle=ground.sample(x+step*.5,z+step*.5);
+                    if(a==null||c==null||d==null||e==null||middle==null)continue;
+                    double high=Math.max(middle.y,Math.max(Math.max(a.y,c.y),Math.max(d.y,e.y)));
+                    double low=Math.min(middle.y,Math.min(Math.min(a.y,c.y),Math.min(d.y,e.y)));
+                    if(high-low>.09)continue;
+                    // 只将碰撞查询点内缩；实际顶点共享精确边界，不留下半格拼缝。
+                    a=new P(x,a.y,z);c=new P(x+step,c.y,z+step);
+                    d=new P(x,d.y,z+step);e=new P(x+step,e.y,z);
+                    out.node(0);out.tri(a,d,c,middle,6);out.tri(a,c,e,middle,6);
+                } else { root=nodes.size(); }
             }
         }
-        return b.finish();
+        public Mesh finish() {
+            if(!done())throw new IllegalStateException("地面任务尚未完成");
+            return out.finish();
+        }
+    }
+    /** ShaderLab 和独立检查使用同一任务，离线一次性导出。 */
+    public static Mesh networkGround(Ground ground,List<Node> nodes,Shape shape,double step) {
+        GroundBuild task=new GroundBuild(ground,nodes,shape,step,0,0);
+        while(!task.done())task.advance(1024);
+        return task.finish();
     }
     public static P point(Point p) { return new P(p.x(),p.y(),p.z()); }
     /** 固定种子的花冠，尺寸随阶段变化；中心初始就是巨花，分支从幼芽开始。 */
@@ -205,44 +243,116 @@ public final class CrimsonGardenGeometry {
         }
         flower(b,root,size,node.id()*17.17+1.7,open,detailed);
     }
+    /** 离开地表的三维弧形根须；与沿链汇聚粒子使用完全相同的路径。 */
+    public static void networkRoot(Builder b,Node child,Node parent,boolean detailed) {
+        b.node(child.id());List<P> path=new ArrayList<>();
+        int count=detailed?CrimsonGardenState.ROOT_SEGMENTS:6;
+        double[] widths=new double[count+1];
+        for(int i=0;i<=count;i++) {
+            path.add(point(CrimsonGardenState.rootPoint(child.position(),parent.position(),child.id(),i/(double)count)).add(0,.28,0));
+            widths[i]=.035+.015*Math.sin(Math.PI*i/count);
+        }
+        tube(b,path,widths,1,3,7,point(child.position()));
+    }
     public static void networkTether(Builder b,P root,P target,double width,double age,boolean detailed) {
         // 永久链接仅在最初八刻伸展；复用原有双股几何的完全伸展状态。
         tether(b,root,target,width,Math.min(12,age),detailed);
     }
-    /** 终幕汇流按节点深度排程，父节点的能量更晚抵达中心。 */
+    /** 小型圆头与短细拖尾，不再生成长臂星芒或尖刺碎片。 */
+    private static void moteTrail(Builder b,List<P> trail,double size,P root) {
+        if(size<.001||trail.size()<2)return;
+        double[] widths=new double[trail.size()];
+        for(int i=0;i<widths.length;i++)widths[i]=.001+size*.22*Math.pow(i/(double)(widths.length-1),1.5);
+        for(int i=1;i<trail.size();i++) {
+            P from=trail.get(i-1),to=trail.get(i),delta=to.sub(from);
+            if(delta.length()<.001)continue;
+            P side=delta.cross(Math.abs(delta.unit().y)<.9?new P(0,1,0):new P(1,0,0)).unit();
+            for(int plane=0;plane<2;plane++) {
+                P u=plane==0?side:delta.unit().cross(side).unit();
+                P a=from.add(u.mul(widths[i-1])),c=to.sub(u.mul(widths[i]));
+                P d=from.sub(u.mul(widths[i-1])),e=to.add(u.mul(widths[i]));
+                b.tri(a,d,c,root,5);b.tri(a,c,e,root,5);
+                b.tri(a,c,d,root,5);b.tri(a,e,c,root,5);
+            }
+        }
+        P head=trail.get(trail.size()-1);
+        for(P p:MOTE_SPHERE)b.vertex(head.add(p.mul(size)),p,root,5,1);
+    }
+    private static P[] moteSphere() {
+        int rings=3,sides=6;List<P> vertices=new ArrayList<>();
+        for(int j=0;j<rings;j++)for(int i=0;i<sides;i++) {
+            P a=roundPoint(i,sides,j,rings),c=roundPoint(i+1,sides,j+1,rings);
+            P d=roundPoint(i,sides,j+1,rings),e=roundPoint(i+1,sides,j,rings);
+            vertices.addAll(List.of(a,c,d,a,e,c));
+        }
+        return vertices.toArray(P[]::new);
+    }
+    private static P roundPoint(int i,int sides,int j,int rings) {
+        double a=i*Math.PI*2/sides,t=j*Math.PI/rings;
+        return new P(Math.cos(a)*Math.sin(t),Math.cos(t),Math.sin(a)*Math.sin(t));
+    }
+    private static List<P> rootPath(List<Node> nodes,Node flower) {
+        List<P> path=new ArrayList<>();path.add(point(flower.position()).add(0,.28,0));
+        for(Node n=flower;n.parent()>=0;n=nodes.get(n.parent())) {
+            for(int i=1;i<=CrimsonGardenState.ROOT_SEGMENTS;i++)
+                path.add(point(CrimsonGardenState.rootPoint(n.position(),nodes.get(n.parent()).position(),n.id(),
+                        i/(double)CrimsonGardenState.ROOT_SEGMENTS)).add(0,.28,0));
+        }
+        path.add(new P(0,1.5,0));return path;
+    }
+    private static P along(List<P> path,double[] distances,double t) {
+        double target=Math.max(0,Math.min(1,t))*distances[distances.length-1];
+        for(int i=1;i<distances.length;i++)if(distances[i]>=target)
+            return path.get(i-1).mix(path.get(i),(target-distances[i-1])/Math.max(1e-9,distances[i]-distances[i-1]));
+        return path.get(path.size()-1);
+    }
+    /** 环境粒子沿固定直线射向花心，每朵分支另沿完整父链输送粒子。 */
     public static void gathering(Builder b,List<Node> nodes,double finale,boolean detailed) {
         if(finale<0||finale>=20)return;
-        int maxDepth=1;int[] depths=new int[nodes.size()];
-        for(Node n:nodes)if(n.parent()>=0) {depths[n.id()]=depths[n.parent()]+1;maxDepth=Math.max(maxDepth,depths[n.id()]);}
         for(Node n:nodes)if(n.parent()>=0) {
-            b.node(n.id());P from=point(n.position()).add(0,.2,0),to=point(nodes.get(n.parent()).position()).add(0,.2,0);
-            double slot=20.0/maxDepth,delay=(maxDepth-depths[n.id()])*slot;
-            double progress=(finale-delay)/slot;
-            if(progress<0||progress>1)continue;
-            double tail=Math.max(0,progress-.18);
-            tube(b,List.of(from.mix(to,tail),from.mix(to,progress)),new double[]{.035,.16},1,5,5,from);
+            b.node(n.id());P from=point(n.position());List<P> path=rootPath(nodes,n);
+            double[] distances=new double[path.size()];
+            for(int i=1;i<path.size();i++)distances[i]=distances[i-1]+path.get(i).sub(path.get(i-1)).length();
+            double flight=Math.min(16,8+distances[distances.length-1]*.15);
+            for(int k=0;k<(detailed?4:2);k++) {
+                double head=(finale-k*.9)/flight;
+                if(head<=0||head>=1)continue;
+                List<P> trail=new ArrayList<>();
+                for(int j=0;j<=6;j++)trail.add(along(path,distances,head-(6-j)*.012));
+                moteTrail(b,trail,.045,from);
+            }
         }
         b.node(0);
-        for(int i=0;i<(detailed?12:6);i++) {
-            double a=i*2.399963+finale*.16,r=(1-finale/20)*7+.2;
-            P start=new P(Math.cos(a)*r,1+Math.sin(a*2)*.5,Math.sin(a)*r);
-            tube(b,List.of(start,start.mul(.65).add(0,.3,0)),new double[]{.01,.06},1,3,5,new P(0,0,0));
+        for(int i=0;i<(detailed?48:24);i++)for(int wave=0;wave<2;wave++) {
+            double birth=wave*7+(i%8)*.55,flight=Math.min(8+variation(i,8)*4,20-birth);
+            double head=(finale-birth)/flight;
+            if(head<=0||head>=1)continue;
+            double angle=i*2.399963+wave*.3,r=8+variation(i,4)*7;
+            P from=new P(Math.cos(angle)*r,.4+variation(i,5)*7,Math.sin(angle)*r),to=new P(0,1.5,0);
+            List<P> trail=new ArrayList<>();
+            for(int j=0;j<=6;j++) {
+                double t=Math.max(0,head-(6-j)*.012);
+                trail.add(from.mix(to,t));
+            }
+            moteTrail(b,trail,.035+variation(i,6)*.025,new P(0,0,0));
         }
     }
-    /** 爆发局限于世界空间：带黑色核心的闪光、扩散圆环和碎屑。 */
+    /** 三维闭合的膨胀暗核与多瓣焰云；爆发不再生成尖锐碎屑。 */
     public static void rupture(Builder b,double finale,double radius,boolean detailed) {
         if(finale<20||finale>=40)return;
-        b.node(0);double age=finale-20,fade=1-age/20;
+        b.node(0);double age=finale-20;
         P root=new P(0,.1,0);
-        if(age<5) {
-            double size=(3+age*.5)*fade;
-            int segments=48;
-            for(int i=0;i<segments;i++) {
-                double a=i*Math.PI*2/segments,c=(i+1)*Math.PI*2/segments;
-                P p=new P(Math.cos(a)*size,2+Math.sin(a)*size,0),q=new P(Math.cos(c)*size,2+Math.sin(c)*size,0);
-                b.tri(new P(0,2,0),p,q,root,8);b.tri(new P(0,2,0),q,p,root,8);
-                P p2=new P(0,2+Math.sin(a)*size,Math.cos(a)*size),q2=new P(0,2+Math.sin(c)*size,Math.cos(c)*size);
-                b.tri(new P(0,2,0),p2,q2,root,8);b.tri(new P(0,2,0),q2,p2,root,8);
+        double expansion=1-Math.exp(-(age+.3)*.24),size=(3+radius*.22)*expansion;
+        // 外层先画，暗核后画；每层封闭，近距离镜头进入时仍有内侧表面。
+        for(int layer=2;layer>=0;layer--) {
+            int lat=detailed?16:9,lon=detailed?48:24;
+            for(int j=0;j<lat;j++)for(int i=0;i<lon;i++) {
+                P a=cloud(i/(double)lon,j/(double)lat,size,age,layer);
+                P c=cloud((i+1.0)/lon,(j+1.0)/lat,size,age,layer);
+                P d=cloud(i/(double)lon,(j+1.0)/lat,size,age,layer);
+                P e=cloud((i+1.0)/lon,j/(double)lat,size,age,layer);
+                int kind=layer==0?8:11;
+                cloudTri(b,a,d,c,root,kind,age);cloudTri(b,a,c,e,root,kind,age);
             }
         }
         int count=detailed?128:64;double r=1+radius*age/20,width=.3+age*.04;
@@ -252,9 +362,21 @@ public final class CrimsonGardenGeometry {
             P v=new P(Math.cos(a)*(r+width),.25,Math.sin(a)*(r+width)),w=new P(Math.cos(c)*(r+width),.25,Math.sin(c)*(r+width));
             b.tri(p,q,w,root,9);b.tri(p,w,v,root,9);
         }
-        for(int i=0;i<(detailed?32:12);i++) {
-            double a=i*2.399963,r2=age*(.16+.12*variation(i,2));
-            P p=new P(Math.cos(a)*r2,1+age*.15-age*age*.006,Math.sin(a)*r2);
-            tube(b,List.of(p,p.add(Math.cos(a)*.35,.18,Math.sin(a)*.35)),new double[]{.02,.07*fade},1,3,10,root);
+    }
+    private static void cloudTri(Builder b,P a,P c,P d,P root,int kind,double age) {
+        P center=new P(0,1.5+age*.055,0);
+        for(int side=0;side<2;side++) {
+            double sign=side==0?-1:1;
+            for(P p:side==0?List.of(a,c,d):List.of(a,d,c)) {
+                P n=p.sub(center);n=new P(n.x,n.y/(.82*.82),n.z).unit().mul(sign);
+                b.vertex(p,n,root,kind,1);
+            }
         }
-    }}
+    }
+    private static P cloud(double u,double v,double size,double age,int layer) {
+        double a=u*Math.PI*2,t=v*Math.PI,s=Math.sin(t);
+        double lobes=1+.08*Math.sin(a*7+t*5-age*.22)*s+.04*Math.cos(a*11-t*8+age*.15)*s;
+        double r=size*(layer==0?.52:layer==1?.84:1.10)*lobes;
+        return new P(Math.cos(a)*s*r,1.5+Math.cos(t)*r*.82+age*.055,Math.sin(a)*s*r);
+    }
+}

@@ -60,6 +60,7 @@ public class ItemFantasySlashBlade extends ItemSlashBlade {
             this.appendProudSoulCount(tooltip, stack);
             this.appendKillCount(tooltip, stack);
             this.appendSlashArt(stack, tooltip, s);
+            // this.appendSuperSlashArt(stack, tooltip, s);
             this.appendRefineCount(tooltip, stack);
             this.appendSpecialAttackEffect(tooltip, stack);
             this.appendSpecialEffects(tooltip, s);
@@ -129,7 +130,6 @@ public class ItemFantasySlashBlade extends ItemSlashBlade {
                     tooltip.add(RichTextClient.formatted(key + "@slash_art", "slashblade.tooltip.slash_art",
                             Style.EMPTY.applyFormat(ChatFormatting.GRAY), RichTextClient.rawTranslation(key)));
                 }
-
                 // 显示详细描述（自动检测行数，无需手动维护）
                 if (Screen.hasControlDown()) {
                     this.appendDescLines(tooltip, slashArts.getDescriptionId() + ".desc_");

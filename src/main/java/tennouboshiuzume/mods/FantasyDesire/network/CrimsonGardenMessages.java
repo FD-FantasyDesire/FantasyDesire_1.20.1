@@ -13,7 +13,7 @@ import tennouboshiuzume.mods.FantasyDesire.specialeffects.effects.crimsonscythe.
 import tennouboshiuzume.mods.FantasyDesire.specialeffects.effects.crimsonscythe.CrimsonGardenState.*;
 import static tennouboshiuzume.mods.FantasyDesire.specialeffects.effects.crimsonscythe.CrimsonGardenState.*;
 
-/** 协议16：服务端树快照，节点局部坐标，实体世界坐标，所有时间为游戏 tick。 */
+/** 协议17：服务端树快照，节点局部坐标，实体世界坐标，所有时间为游戏 tick。 */
 public final class CrimsonGardenMessages {
     private CrimsonGardenMessages() { }
     public static boolean valid(Vec3 p) {
@@ -38,7 +38,7 @@ public final class CrimsonGardenMessages {
                     || phase < 0 || phase > 2 || stopTick < 0
                     || phase == ACTIVE && stopTick != 0
                     || phase != ACTIVE && (stopTick < start || stopTick > hardEnd+40)
-                    || !valid(center) || shape == null || pulseInterval < 5 || pulseInterval > 200
+                    || !valid(center) || shape == null || pulseInterval < 4 || pulseInterval > 200
                     || !Float.isFinite(charge) || charge < 0 || charge > 1
                     || nodes == null || nodes.isEmpty() || nodes.size() > MAX_NODES
                     || tethers == null || tethers.size() > MAX_LINKS || phase != ACTIVE && !tethers.isEmpty())
@@ -69,7 +69,7 @@ public final class CrimsonGardenMessages {
             b.writeResourceLocation(m.dimension); b.writeUUID(m.owner); b.writeUUID(m.castId);
             b.writeLong(m.generation); b.writeVarInt(m.revision); b.writeLong(m.start); b.writeLong(m.activeStart);
             b.writeLong(m.end); b.writeLong(m.hardEnd); b.writeLong(m.stopTick); b.writeByte(m.phase); write(b,m.center);
-            b.writeDouble(m.shape.radius()); b.writeDouble(m.shape.branchRadius()); b.writeDouble(m.shape.bandWidth());
+            b.writeDouble(m.shape.radius()); b.writeDouble(m.shape.growth()); b.writeDouble(m.shape.captureScale());
             b.writeDouble(m.shape.height()); b.writeDouble(m.shape.reach());
             b.writeVarInt(m.pulseInterval); b.writeFloat(m.charge); b.writeVarInt(m.nodes.size());
             for (Node n:m.nodes) {

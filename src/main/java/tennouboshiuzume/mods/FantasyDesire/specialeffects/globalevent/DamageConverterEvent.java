@@ -220,7 +220,7 @@ public class DamageConverterEvent {
             }
         }
         // 吸收（Absorb）
-        if (source.is(FDDamageSource.ABSORB)) {
+        if (source.is(FDDamageSource.ABSORB) || source.is(FDDamageSource.CRIMSON_GARDEN)) {
             float heal = amount;
             float missing = attackerLiving.getMaxHealth() - attackerLiving.getHealth();
             float overflow = Math.max(0, heal - missing);

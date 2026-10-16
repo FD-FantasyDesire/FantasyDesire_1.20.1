@@ -98,31 +98,23 @@
       "type": "float",
       "count": 1,
       "values": [
-        12
-      ]
-    },
-    {
-      "name": "BranchRadius",
-      "type": "float",
-      "count": 1,
-      "values": [
-        2
-      ]
-    },
-    {
-      "name": "BandWidth",
-      "type": "float",
-      "count": 1,
-      "values": [
         4
       ]
     },
     {
-      "name": "HalfHeight",
+      "name": "GrowthStep",
       "type": "float",
       "count": 1,
       "values": [
-        4
+        3
+      ]
+    },
+    {
+      "name": "CaptureScale",
+      "type": "float",
+      "count": 1,
+      "values": [
+        1.5
       ]
     },
     {
@@ -186,7 +178,7 @@
       "type": "float",
       "count": 1,
       "values": [
-        2
+        0.2
       ]
     },
     {

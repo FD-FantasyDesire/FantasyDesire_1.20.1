@@ -1,0 +1,13 @@
+{
+  "blend": {"func":"add", "srcrgb":"one", "dstrgb":"zero", "srcalpha":"one", "dstalpha":"zero"},
+  "vertex":"fantasydesire:fd_crimson_finale",
+  "fragment":"fantasydesire:fd_crimson_finale",
+  "attributes":["Position","UV0"],
+  "samplers":[{"name":"SceneSampler"}],
+  "uniforms":[
+    {"name":"FinaleAge","type":"float","count":1,"values":[-1]},
+    {"name":"Strength","type":"float","count":1,"values":[1]},
+    {"name":"Focus","type":"float","count":2,"values":[0.5,0.5]},
+    {"name":"ScreenSize","type":"float","count":2,"values":[1920,1080]}
+  ]
+}

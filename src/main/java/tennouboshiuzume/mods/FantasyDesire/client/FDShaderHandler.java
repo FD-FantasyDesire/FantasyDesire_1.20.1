@@ -49,8 +49,14 @@ public class FDShaderHandler {
     private static boolean starlessEffectShaderLoaded;
     private static ShaderInstance twinDuelShader;
     private static ShaderInstance crimsonGardenShader;
+    private static ShaderInstance crimsonFinaleShader;
+    private static ShaderInstance crimsonGroundShader;
     public static ShaderInstance getCrimsonGardenShader() { return crimsonGardenShader; }
     public static boolean isCrimsonGardenShaderLoaded() { return crimsonGardenShader != null; }
+    public static ShaderInstance getCrimsonFinaleShader() { return crimsonFinaleShader; }
+    public static boolean isCrimsonFinaleShaderLoaded() { return crimsonFinaleShader != null; }
+    public static ShaderInstance getCrimsonGroundShader() { return crimsonGroundShader; }
+    public static boolean isCrimsonGroundShaderLoaded() { return crimsonGroundShader != null; }
     private static boolean twinDuelShaderLoaded;
 
     /** 着色器是否成功加载 */
@@ -215,6 +221,23 @@ public class FDShaderHandler {
     public static void onRegisterShaders(RegisterShadersEvent event) {
         FDShaderCompat.resetShaders();
         crimsonGardenShader = null;
+        crimsonFinaleShader = null;
+        crimsonGroundShader = null;
+        tennouboshiuzume.mods.FantasyDesire.client.renderer.CrimsonGardenRenderer.onShaderReload();
+        try {
+            ShaderInstance ground = new ShaderInstance(event.getResourceProvider(),
+                    FantasyDesire.prefix("fd_crimson_ground"), DefaultVertexFormat.POSITION_TEX);
+            FDShaderCompat.registerShader(event, ground, FDShaderCompat.Pass.POST_WORLD, loaded -> crimsonGroundShader = loaded);
+        } catch (java.io.IOException error) {
+            System.err.println("[FantasyDesire] 永恒庭院地面投影加载失败: " + error);
+        }
+        try {
+            ShaderInstance finale = new ShaderInstance(event.getResourceProvider(),
+                    FantasyDesire.prefix("fd_crimson_finale"), DefaultVertexFormat.POSITION_TEX);
+            FDShaderCompat.registerShader(event, finale, FDShaderCompat.Pass.POST_WORLD, loaded -> crimsonFinaleShader = loaded);
+        } catch (java.io.IOException error) {
+            System.err.println("[FantasyDesire] 永恒庭院终幕滤镜加载失败: " + error);
+        }
         try {
             ShaderInstance garden = new ShaderInstance(event.getResourceProvider(),
                     new ResourceLocation(FantasyDesire.MODID, "fd_crimson_garden"), DefaultVertexFormat.POSITION_TEX_COLOR_NORMAL);

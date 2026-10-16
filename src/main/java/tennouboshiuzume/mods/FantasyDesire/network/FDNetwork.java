@@ -19,7 +19,7 @@ import java.util.function.Supplier;
 
 public final class FDNetwork {
     // 新增永恒庭院快照与脉冲，拒绝不认识此消息的旧版客户端。
-    private static final String PROTOCOL_VERSION = "16";
+    private static final String PROTOCOL_VERSION = "17";
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(FantasyDesire.MODID, "main"),
             () -> PROTOCOL_VERSION,

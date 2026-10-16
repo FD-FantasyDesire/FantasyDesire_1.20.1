@@ -45,7 +45,7 @@ void main() {
         emergence*=collapse;
     }
     if(material==1&&FinaleAge>=0.0)emergence=0.0;
-    if(material>=5)emergence=1.0;
+    if(material>=5)emergence=material==7?smoothstep(0.0,12.0,age):1.0;
     fieldPosition=p;
     vec4 view=ModelViewMat*FieldMat*vec4(p,1.0);
     viewPosition=view.xyz;

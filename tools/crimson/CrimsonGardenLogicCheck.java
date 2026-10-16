@@ -15,7 +15,7 @@ public final class CrimsonGardenLogicCheck {
     static UUID id(){return UUID.randomUUID();}
     static Snapshot snapshot(List<Node> nodes,List<Tether> links,int revision,int phase,long stop) {
         return new Snapshot(new ResourceLocation("minecraft:overworld"),OWNER,CAST,1,revision,
-                0,12,252,612,stop,phase,Vec3.ZERO,Shape.defaults(),40,nodes,links,.5F);
+                0,12,252,612,stop,phase,Vec3.ZERO,Shape.defaults(),4,nodes,links,.5F);
     }
     static final UUID OWNER=id(),CAST=id();
     public static void main(String[] args) {
@@ -33,7 +33,7 @@ public final class CrimsonGardenLogicCheck {
         check(!s.queueDeath(d,new Point(5,0,5),14),"未链接死亡不登记");
         check(s.drainDeaths(15,k->true).size()==2,"同批两个死亡");
         s.append(0,new Point(0,0,14),15);s.append(1,new Point(18,0,0),15);
-        check(s.nodes().get(0).stage()==3&&s.nodes().get(1).stage()==2,"全网成长封顶");
+        check(s.nodes().get(0).stage()==3&&s.nodes().get(1).stage()==2,"全网成长");
         check(s.nodes().get(2).stage()==0&&s.nodes().get(3).stage()==0,"同批新花均零阶");
         check(s.link(0,a,16)&&s.link(1,b,16)&&s.link(2,c,16)&&s.link(3,d,16),"四链接");
         s.append(0,new Point(-14,0,0),16);
@@ -52,12 +52,29 @@ public final class CrimsonGardenLogicCheck {
         check(s.nodes().size()==25&&s.end()==612,"达到节点与时长上限");
         check(!s.append(0,new Point(32.01,0,0),120),"中心32格约束");
         var shape=Shape.defaults();
-        List<Node> geometry=List.of(new Node(0,-1,new Point(0,0,0),0,0),new Node(1,0,new Point(20,0,0),0,12));
-        check(CrimsonGardenState.contains(geometry,shape,new Point(18,4,2)),"根须带与节点边界");
-        check(!CrimsonGardenState.contains(geometry,shape,new Point(18,0,2.01)),"根须带外");
-        check(!CrimsonGardenState.contains(geometry,shape,new Point(12,0,12)),"非包围盒");
-        check(!CrimsonGardenState.contains(geometry,shape,new Point(10,4.01,0)),"高度保护");
-        check(CrimsonGardenState.segmentParameter(new Point(0,0,0),new Point(0,1,0),new Point(1,0,1))==0,"退化根须有限");
+        List<Node> geometry=List.of(new Node(0,-1,new Point(0,0,0),0,0),new Node(1,0,new Point(24,0,0),0,12));
+        check(!CrimsonGardenState.contains(geometry,shape,new Point(12,0,0)),"空间根须不额外形成伤害带");
+        check(CrimsonGardenState.contains(geometry,shape,new Point(0,4,0)),"零阶球体顶部包含边界");
+        check(!CrimsonGardenState.contains(geometry,shape,new Point(3,3,0)),"球体角点不沿用圆柱");
+        for(int level=0;level<=4;level++) {
+            Node n=new Node(0,-1,new Point(0,0,0),level,0);
+            double radius=4+3*level,capture=radius*1.5;
+            check(CrimsonGardenState.radius(n,shape)==radius,"每阶段伤害半径");
+            check(CrimsonGardenState.captureRadius(n,shape)==capture,"每阶段捕获半径");
+            check(CrimsonGardenState.contains(List.of(n),shape,new Point(0,radius,0)),"球形垂直范围随成长扩大");
+            check(!CrimsonGardenState.contains(List.of(n),shape,new Point(radius*.8,radius*.8,0)),"球形对角外部排除");
+        }
+        var tree=List.of(geometry.get(0),new Node(1,0,new Point(18,0,0),0,12),new Node(2,1,new Point(18,3,10),0,13));
+        check(CrimsonGardenState.nearestOwner(tree,shape,new Point(20,3,11))==2,"子花连接最近球形花域");
+        Point curved=CrimsonGardenState.rootPoint(tree.get(2).position(),tree.get(1).position(),2,.5);
+        check(curved.y()>3,"根须跨越三维空间");
+        check(CrimsonGardenState.nearestOwner(tree,shape,new Point(18,4,10))==2,"最近所属花包含高度距离");
+        check(CrimsonGardenState.segmentParameter(new Point(0,0,0),new Point(0,4,0),new Point(0,2,0))==.5,"垂直根须投影合法");
+        check(CrimsonGardenState.segmentParameter(new Point(0,0,0),new Point(0,0,0),new Point(1,0,1))==0,"退化根须有限");
+        check(s.nodes().get(0).stage()==4,"全网四阶封顶");
+        var clock=new CrimsonGardenState(0,Rules.defaults());
+        check(!clock.pulse(15)&&clock.pulse(16)&&!clock.pulse(19)&&clock.pulse(20)&&clock.pulse(24)
+                &&clock.pulse(28)&&clock.pulse(32),"每秒五次律动");
         check(s.pulse(150)&&!s.pulse(150),"律动去重");
         s.finish(200,false);
         check(!s.active(200)&&s.links().isEmpty()&&!s.append(0,new Point(15,0,0),201),"终幕拓扑冻结");
@@ -73,7 +90,7 @@ public final class CrimsonGardenLogicCheck {
         List<Tether> links=List.of(new Tether(0,1,a,new Vec3(15,0,0),.6F,1.8F,12));
         Snapshot first=snapshot(geometry,links,1,0,0);
         var buf=new FriendlyByteBuf(Unpooled.buffer());
-        try {Snapshot.encode(first,buf);check(first.equals(Snapshot.decode(buf))&&buf.readableBytes()==0,"协议16往返");}
+        try {Snapshot.encode(first,buf);check(first.equals(Snapshot.decode(buf))&&buf.readableBytes()==0,"协议17往返");}
         finally{buf.release();}
         check(snapshot(geometry,List.of(),2,1,252).newerThan(first)&&!first.newerThan(first),"旧快照与重复快照拒绝");
         reject(()->snapshot(List.of(geometry.get(0),new Node(2,0,new Point(14,0,0),0,12)),List.of(),1,0,0));
@@ -81,7 +98,7 @@ public final class CrimsonGardenLogicCheck {
         reject(()->snapshot(List.of(geometry.get(0),new Node(1,0,new Point(33,0,0),0,12)),List.of(),1,0,0));
         reject(()->snapshot(geometry,List.of(links.get(0),links.get(0)),1,0,0));
         reject(()->snapshot(geometry,links,2,1,252));
-        reject(()->new Node(0,-1,new Point(0,0,0),4,0));
+        reject(()->new Node(0,-1,new Point(0,0,0),5,0));
         System.out.println("CrimsonGardenLogicCheck PASS checks="+checks);
     }
 }

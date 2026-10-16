@@ -35,6 +35,8 @@ public class FDDamageSource extends DamageSource {
     public static final ResourceKey<DamageType> ECHO = register("echo");
     public static final ResourceKey<DamageType> SUPERNOVA = register("supernova");
 
+    public static final ResourceKey<DamageType> CRIMSON_GARDEN = register("crimson_garden");
+
     public static void bootstrap(BootstapContext<DamageType> context) {
         context.register(DIMENSION, new DamageType(FantasyDesire.MODID + ".dimension", 0f));
         context.register(OMEGA, new DamageType(FantasyDesire.MODID + ".omega", 0f));
@@ -49,6 +51,7 @@ public class FDDamageSource extends DamageSource {
         context.register(PRIDE, new DamageType(FantasyDesire.MODID + ".pride", 0f));
         context.register(ENVY, new DamageType(FantasyDesire.MODID + ".envy", 0f));
         context.register(ECHO, new DamageType(FantasyDesire.MODID + ".echo", 0f));
+        context.register(CRIMSON_GARDEN, new DamageType(FantasyDesire.MODID + ".crimson_garden", 0f));
         context.register(SUPERNOVA, new DamageType(FantasyDesire.MODID + ".supernova", 0f));
     }
 

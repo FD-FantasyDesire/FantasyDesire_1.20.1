@@ -1,0 +1,9 @@
+{
+  "shader":"../../src/main/resources/assets/fantasydesire/shaders/core/fd_crimson_finale.json",
+  "target":"screen",
+  "textures":{"SceneSampler":"@scene_color"},
+  "camera":{"fov":60,"distance":18,"pitch":25,"yaw":30},
+  "state":{"depthTest":false,"depthWrite":false,"cull":false},
+  "uniforms":{"FinaleAge":19,"Strength":1,"Focus":[0.5,0.5]},
+  "scene":{"terrain":true,"entity":true,"background":true}
+}
