@@ -38,13 +38,13 @@ import static mods.flammpfeil.slashblade.ability.SlayerStyleArts.*;
 public class TwinSlash {
     /** 瞬步落点沿目标朝向的偏移距离，单位：格。 */
     private static final double TELEPORT_DISTANCE = 2.0D;
-    public static final float MOOD_RISE_DAMAGE_RATIO = 0.50F;
-    private static final float MOOD_SPIN_DAMAGE_RATIO = 0.30F;
+    public static final float MOOD_RISE_DAMAGE_RATIO = 1.50F;
+    private static final float MOOD_SPIN_DAMAGE_RATIO = 0.45F;
     /** MOOD 与 DOOM 的终段重锤落共用此伤害倍率。 */
     public static final float SLAM_DAMAGE_RATIO = 2.875F;
     /** MOOD 终段追击幻影剑的伤害占施放者最大生命的比例。 */
     private static final float MOOD_RUNE_DAMAGE_HEALTH_RATIO = 0.25F;
-    public static final float DOOM_SLASH_DAMAGE_RATIO = 0.244F;
+    public static final float DOOM_SLASH_DAMAGE_RATIO = 0.25F;
     /** 生命比例高于此值时，允许继续输入 DOOM 循环。 */
     public static final float DOOM_HEALTH_THRESHOLD = 0.5F;
     // 数值来自 FDConfig（服务端同步配置），使用处实时读取

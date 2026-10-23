@@ -38,7 +38,8 @@ public final class CrimsonGardenForgeCheck {
     static boolean loaded,passed=true,reloaded;
     static int ticks,checks;
     static final long START=System.currentTimeMillis();
-    static Zombie enemy,attacker,resistant,wall,ally,cancelled;
+    static Zombie enemy,attacker,resistant,wall,ally,cancelled,outerFinale,wideFinale;
+    static float outerFinaleHealth,wideFinaleHealth;
     static Object original;static ItemStack blade;
     static double beforePool;static float beforeHealth;static long beforeEnd,finaleTick;
     static int beforeNodes;static volatile String capture;static UUID cancelDeath;
@@ -181,7 +182,7 @@ public final class CrimsonGardenForgeCheck {
         System.out.println("[CrimsonNetwork] amplified="+amplified+" normal="+normal);
         check(Math.abs(amplified-normal*2)<.004,"庭院对链接目标伤害仅翻倍一次");
         check(Math.abs(pool(s).stored()-stored-normal*.25)<.004,"独立庭院实际扣血只记账一次");
-        Zombie scout=zombie(p,0,5);scout.setDeltaMovement(new Vec3(.1,.07,.1));
+        Zombie scout=zombie(p,0,7.5);scout.setDeltaMovement(new Vec3(.1,.07,.1));
         state(s).link(0,scout.getUUID(),now);Vec3 previous=scout.getDeltaMovement();pull.invoke(null,s,p);
         check(scout.getDeltaMovement().equals(previous),"域内有其他猎物时全网不拉域外目标");
         weak.setPos(20,181,20);enemy.setPos(-20,181,-20);
@@ -282,19 +283,19 @@ public final class CrimsonGardenForgeCheck {
         if(ticks==40) {
             check(state(original).nodes().size()==beforeNodes&&state(original).end()==beforeEnd,"取消死亡不吞噬");
             cancelled.setHealth(1000);cancelDeath=null;
-            resistant=zombie(p,0,-9);resistant.getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(1);
+            resistant=zombie(p,0,-12);resistant.getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(1);
             for(var link:state(original).links())state(original).unlink(link.target());
             state(original).link(0,resistant.getUUID(),p.serverLevel().getGameTime());
         }
         if(ticks==49) {
-            check(resistant.position().distanceToSqr(new Vec3(0,181,-9))<.01,"域外满击退抗性不被牵引");
+            check(resistant.position().distanceToSqr(new Vec3(0,181,-12))<.01,"域外满击退抗性不被牵引");
             resistant.discard();
             for(var link:state(original).links())state(original).unlink(link.target());
             state(original).link(0,enemy.getUUID(),p.serverLevel().getGameTime());
-            enemy.setPos(0,181,-9);enemy.setNoAi(false);enemy.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0);
+            enemy.setPos(0,181,-13);enemy.setNoAi(false);enemy.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0);
         }
         if(ticks==68) {
-            check(enemy.position().horizontalDistance()<7.1,"持续链接实际拉入成长后的花域");camera(p,CameraType.FIRST_PERSON,"first-person");
+            check(enemy.position().horizontalDistance()<10.6,"持续链接实际拉入成长后的花域");camera(p,CameraType.FIRST_PERSON,"first-person");
         }
         if(ticks==80)camera(p,CameraType.THIRD_PERSON_BACK,"third-person");
         if(ticks==85)Minecraft.getInstance().execute(()->Minecraft.getInstance().reloadResourcePacks().thenRun(()->reloaded=true));
@@ -309,6 +310,12 @@ public final class CrimsonGardenForgeCheck {
             // 固定终幕基伤为零，使均分份额可独立精确检查。
             enemy.setNoAi(true);enemy.setPos(3,181,0);enemy.setDeltaMovement(Vec3.ZERO);
             wall.discard();ally.discard();attacker.setPos(30,181,0);
+            var branchPoint=state(original).nodes().get(1).position();
+            outerFinale=zombie(p,branchPoint.x(),branchPoint.z()+2);wideFinale=zombie(p,0,-9);
+            var shape=state(original).shape;
+            check(CrimsonGardenState.contains(state(original).nodes(),shape,new CrimsonGardenState.Point(branchPoint.x(),0,branchPoint.z()+2))
+                    &&!CrimsonGardenState.containsFinale(state(original).nodes(),shape,new CrimsonGardenState.Point(branchPoint.x(),0,branchPoint.z()+2)),"终幕测试目标处于分支域但在中心域外");
+            check(CrimsonGardenState.radius(state(original).nodes().get(0),shape)==10.5,"中心一阶伤害范围为10.5格");
             set(original,"finaleBase",0F);pool(original).record(100000);
             set(state(original),"end",p.serverLevel().getGameTime()+1);
         }
@@ -318,7 +325,7 @@ public final class CrimsonGardenForgeCheck {
             float actual=hit(enemy,4);
             check(state(original).links().isEmpty()&&state(original).finaleStart()>=0,"到期解除链接，进入终幕");
             check(pool(original).stored()==beforePool,"冻结后外部伤害不入池");
-            beforeHealth=enemy.getHealth();
+            beforeHealth=enemy.getHealth();outerFinaleHealth=outerFinale.getHealth();wideFinaleHealth=wideFinale.getHealth();
             state(original).queueDeath(enemy.getUUID(),new CrimsonGardenState.Point(3,0,0),p.serverLevel().getGameTime());
             check(state(original).nodes().size()==beforeNodes,"终幕不成长");
         }
@@ -326,10 +333,14 @@ public final class CrimsonGardenForgeCheck {
         if(ticks==180)capture="gathering-19";
         if(ticks==181)capture="burst-20";
         if(ticks==186)capture="cloud-25";
+        if(ticks==191)capture="cloud-30";
+        if(ticks==195)capture="cloud-34";
         if(ticks==202)capture="ended-40";
         if(ticks==182) {
             System.out.println("[CrimsonNetwork] burst actual="+(beforeHealth-enemy.getHealth())+" stored="+pool(original).stored()+" age="+(p.serverLevel().getGameTime()-state(original).finaleStart())+" pos="+enemy.position());
-            check(pool(original).stored()==0&&Math.abs(beforeHealth-enemy.getHealth()-200)<.05,"第20刻单次释放200生命点");
+            check(pool(original).stored()==0&&Math.abs(beforeHealth-enemy.getHealth()-100)<.05,"第20刻将200生命点仅均分给中心域两目标");
+            check(Math.abs(wideFinaleHealth-wideFinale.getHealth()-100)<.05,"扩大后的中心爆炸命中九格目标");
+            check(outerFinale.getHealth()==outerFinaleHealth,"分支仅汇流，域外分支目标不受终幕伤害");
             capture="finale";beforeHealth=enemy.getHealth();
         }
         if(ticks==190)check(enemy.getHealth()==beforeHealth&&pool(original).release(1)==0,"终幕不回存不重复释放");
@@ -361,6 +372,9 @@ public final class CrimsonGardenForgeCheck {
             Zombie probe=zombie(p,0,19);Method cap=CrimsonGarden.class.getDeclaredMethod("capturable",s.getClass(),ServerPlayer.class,CrimsonGardenState.Node.class,LivingEntity.class,boolean.class);
             cap.setAccessible(true);
             check(!(Boolean)cap.invoke(null,s,p,st.nodes().get(0),probe,false),"零阶中心不能捕获19格目标");
+            probe.setPos(0,181,-8);
+            check((Boolean)cap.invoke(null,s,p,st.nodes().get(0),probe,false),"零阶中心扩大至九格捕获范围");
+            probe.setPos(0,181,19);
             var grown=new CrimsonGardenState.Node(0,-1,new CrimsonGardenState.Point(0,0,0),3,now);
             check((Boolean)cap.invoke(null,s,p,grown,probe,false),"三阶中心可捕获19格目标");
             probe.discard();

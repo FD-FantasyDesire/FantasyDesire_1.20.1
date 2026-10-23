@@ -9,6 +9,7 @@ public final class CrimsonGardenState {
     public static final int ROOT_SEGMENTS = 12;
     public static final int MAX_STAGE = 4;
     public static final double MAX_RADIUS = 16, MAX_CAPTURE_RADIUS = 24;
+    public static final double CENTER_RANGE_SCALE = 1.5;
     // 分支预留到四阶的完整花冠空间，避免幼芽合法、长大后却钻进邻近方块。
     public static final double BRANCH_CLEARANCE_RADIUS=3, BRANCH_CLEARANCE_HEIGHT=3.4;
     public record Rules(int opening, int duration, int maximum, int deathExtension, int pulseInterval,
@@ -21,7 +22,7 @@ public final class CrimsonGardenState {
         }
         public static Rules defaults() { return new Rules(12, 240, 600, 20, 4, 24, 4); }
     }
-    /** 所有花共用基础半径、每阶增量及捕获比例；height 仅限制分支落点高度。 */
+    /** 分支的基础半径、每阶增量及捕获比例；中心另乘固定系数，height 仅限制分支落点高度。 */
     public record Shape(double radius, double growth, double captureScale, double height, double reach) {
         public Shape {
             if (!Double.isFinite(radius) || radius < 2 || radius > MAX_RADIUS
@@ -122,10 +123,17 @@ public final class CrimsonGardenState {
     public boolean contains(Point p) { return contains(nodes, shape, p); }
     /** 球形伤害域；根须只传递能量，不额外形成伤害带。 */
     public static double radius(Node node, Shape shape) {
-        return Math.min(MAX_RADIUS, shape.radius + shape.growth * node.stage);
+        return Math.min(MAX_RADIUS, shape.radius + shape.growth * node.stage) * rangeScale(node);
     }
     public static double captureRadius(Node node, Shape shape) {
-        return Math.min(MAX_CAPTURE_RADIUS, radius(node, shape) * shape.captureScale);
+        return Math.min(MAX_CAPTURE_RADIUS, Math.min(MAX_RADIUS, shape.radius + shape.growth * node.stage)
+                * shape.captureScale) * rangeScale(node);
+    }
+    public static double rangeScale(Node node) { return node.id == 0 ? CENTER_RANGE_SCALE : 1; }
+    /** 终幕只覆盖冻结后的初始中心花球域，分支仅输送能量。 */
+    public static boolean containsFinale(List<Node> nodes, Shape shape, Point p) {
+        Node center = nodes.get(0);
+        return distanceSquared(p, center.position) <= Math.pow(radius(center, shape), 2);
     }
     /** 确定性弧形根须，固定细分供服务端、网格与 GLSL 使用。 */
     public static Point rootPoint(Point a, Point b, int child, double t) {

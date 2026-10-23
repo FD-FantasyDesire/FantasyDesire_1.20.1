@@ -18,8 +18,8 @@ import net.minecraftforge.network.NetworkDirection;
 import java.util.function.Supplier;
 
 public final class FDNetwork {
-    // 新增永恒庭院快照与脉冲，拒绝不认识此消息的旧版客户端。
-    private static final String PROTOCOL_VERSION = "17";
+    // 无星之夜基础倍率与累计上限改变，拒绝沿用旧读数和校验约束的客户端。
+    private static final String PROTOCOL_VERSION = "23";
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(FantasyDesire.MODID, "main"),
             () -> PROTOCOL_VERSION,
@@ -30,6 +30,9 @@ public final class FDNetwork {
     }
 
     public static void register() {
+        CHANNEL.registerMessage(8, RainbowBombardmentMessage.class, RainbowBombardmentMessage::encode,
+                RainbowBombardmentMessage::decode, RainbowBombardmentMessage::handle,
+                Optional.of(NetworkDirection.PLAY_TO_CLIENT));
         CHANNEL.registerMessage(6, CrimsonGardenMessages.Snapshot.class, CrimsonGardenMessages.Snapshot::encode,
                 CrimsonGardenMessages.Snapshot::decode, CrimsonGardenMessages.Snapshot::handle,
                 Optional.of(NetworkDirection.PLAY_TO_CLIENT));

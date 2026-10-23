@@ -29,6 +29,8 @@ deplib
 artwork/
 motionDev
 docs
+DPSCalculator
+tools
 
 logs
 *.log

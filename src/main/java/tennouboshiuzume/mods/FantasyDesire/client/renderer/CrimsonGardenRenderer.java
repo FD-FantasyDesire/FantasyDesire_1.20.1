@@ -24,6 +24,7 @@ import tennouboshiuzume.mods.FantasyDesire.client.FDShaderHandler;
 import tennouboshiuzume.mods.FantasyDesire.client.compat.ShaderPackCompat;
 import tennouboshiuzume.mods.FantasyDesire.client.compat.ShaderRenderScope;
 import tennouboshiuzume.mods.FantasyDesire.network.CrimsonGardenMessages.*;
+import tennouboshiuzume.mods.FantasyDesire.specialeffects.effects.crimsonscythe.CrimsonGardenState;
 import tennouboshiuzume.mods.FantasyDesire.specialeffects.effects.crimsonscythe.CrimsonGardenState.*;
 
 /** 单核心吞噬网络。花庭几何受深度遮挡，终幕另有一次全屏黑红合成。 */
@@ -34,7 +35,7 @@ public final class CrimsonGardenRenderer {
     private static final List<Pulse> PULSES=new ArrayList<>();
     private static final MultiBufferSource.BufferSource BUFFERS=MultiBufferSource.immediate(new BufferBuilder(524288));
     private static ClientLevel currentLevel;
-    private record Filter(float age,float strength,float x,float y) { }
+    private record Filter(float age,float strength,float x,float y,float radius) { }
     private static Filter pendingFilter;
     private static VertexBuffer screenQuad;
     private static RenderTarget sceneCopy;
@@ -172,14 +173,18 @@ public final class CrimsonGardenRenderer {
                 if(s.phase()==Snapshot.FINISHED&&finale>=0&&finale<40) {
                     float strength=(float)(1-Mth.clamp((camera.distanceTo(s.center())-24)/40,0,1));
                     if(pendingFilter==null||strength>pendingFilter.strength()) {
-                        Vector4f clip=new Vector4f(0,1.5F,0,1).mul(matrix).mul(e.getProjectionMatrix());
+                        var crown=CrimsonGardenGeometry.nodeCrown(s.nodes().get(0));
+                        Vector4f clip=new Vector4f((float)crown.x(),(float)crown.y(),(float)crown.z(),1).mul(matrix).mul(e.getProjectionMatrix());
                         float x=clip.w>.01?Mth.clamp(clip.x/clip.w*.5F+.5F,.05F,.95F):.5F;
                         float y=clip.w>.01?Mth.clamp(clip.y/clip.w*.5F+.5F,.05F,.95F):.5F;
-                        pendingFilter=new Filter((float)finale,strength,x,y);
+                        double extent=CrimsonGardenState.radius(s.nodes().get(0),s.shape());
+                        float radius=Mth.clamp((float)(extent*e.getProjectionMatrix().m11()/Math.max(.1,clip.w)*.5),.08F,2.5F);
+                        pendingFilter=new Filter((float)finale,strength,x,y,radius);
                     }
                 }
                 float opacity=s.phase()==Snapshot.CANCELLED?(float)(1-Mth.clamp(finale/10,0,1)):1;
                 CrimsonGardenGeometry.Builder dynamic=new CrimsonGardenGeometry.Builder();
+                dynamic.camera(local(camera,s));
                 // 先预留中心、链接、汇流与爆发，再分配次要分支的顶点。
                 for(Tether t:s.tethers()) {
                     var entity=currentLevel.getEntity(t.id());
@@ -190,7 +195,7 @@ public final class CrimsonGardenRenderer {
                 }
                 if(s.phase()==Snapshot.FINISHED) {
                     CrimsonGardenGeometry.gathering(dynamic,s.nodes(),finale,detailed);
-                    CrimsonGardenGeometry.rupture(dynamic,finale,s.shape().reach(),detailed);
+                    CrimsonGardenGeometry.rupture(dynamic,s.nodes(),s.shape(),finale,detailed);
                 }
                 for(Pulse p:PULSES)if(p.castId().equals(s.castId())&&p.mode()==Pulse.GROW) {
                     double age=now-p.tick();if(age>=0&&age<24)
@@ -234,6 +239,7 @@ public final class CrimsonGardenRenderer {
             shader.setSampler("SceneSampler",sceneCopy.getColorTextureId());
             shader.safeGetUniform("FinaleAge").set(f.age());shader.safeGetUniform("Strength").set(f.strength());
             shader.safeGetUniform("Focus").set(f.x(),f.y());
+            shader.safeGetUniform("ShockRadius").set(f.radius());
             shader.safeGetUniform("ScreenSize").set((float)mc.getMainRenderTarget().width,(float)mc.getMainRenderTarget().height);
             bindScreen();
             shader.apply();
@@ -265,10 +271,13 @@ public final class CrimsonGardenRenderer {
         BUFFERS.endBatch(GardenType.TYPE);
     }
     private static void configure(ShaderInstance shader,Snapshot s,double now,float opacity) {
+        var crown=CrimsonGardenGeometry.nodeCrown(s.nodes().get(0));
+        shader.safeGetUniform("Crown").set((float)crown.x(),(float)crown.y(),(float)crown.z());
         shader.safeGetUniform("TimeSeconds").set((float)((now-s.start())/20));
         shader.safeGetUniform("Radius").set(s.radius());
         shader.safeGetUniform("GrowthStep").set((float)s.shape().growth());
         shader.safeGetUniform("CaptureScale").set((float)s.shape().captureScale());
+        shader.safeGetUniform("CenterRangeScale").set((float)CrimsonGardenState.CENTER_RANGE_SCALE);
         shader.safeGetUniform("NodeCount").set((float)s.nodes().size());
         shader.safeGetUniform("Reveal").set((float)Mth.clamp((now-s.start())/(s.activeStart()-s.start()),0,1));
         shader.safeGetUniform("Opacity").set(opacity);shader.safeGetUniform("Charge").set(s.charge());
@@ -279,14 +288,16 @@ public final class CrimsonGardenRenderer {
         for(Pulse p:PULSES)if(p.castId().equals(s.castId())&&p.mode()==Pulse.GROW)
             growthAge=Math.min(growthAge,(float)Math.max(0,now-p.tick()));
         shader.safeGetUniform("GrowthAge").set(growthAge);
-        float[] x=new float[25],y=new float[25],z=new float[25],stages=new float[25],ages=new float[25],parents=new float[25];
+        float[] x=new float[25],y=new float[25],z=new float[25],stages=new float[25],ages=new float[25],parents=new float[25],seeds=new float[25];
         for(Node n:s.nodes()) {
             int i=n.id();x[i]=(float)n.position().x();y[i]=(float)n.position().y();z[i]=(float)n.position().z();
             stages[i]=n.stage();ages[i]=(float)(now-n.birth());parents[i]=n.parent();
+            seeds[i]=(float)CrimsonGardenGeometry.nodeSeed(n);
         }
         shader.safeGetUniform("NodeX").set(x);shader.safeGetUniform("NodeY").set(y);shader.safeGetUniform("NodeZ").set(z);
         shader.safeGetUniform("NodeStages").set(stages);shader.safeGetUniform("NodeAges").set(ages);
         shader.safeGetUniform("NodeParents").set(parents);
+        shader.safeGetUniform("NodeSeeds").set(seeds);
     }
     /** 仅缓存花体和空间根须；地形覆盖始终由深度投影完成。 */
     private static final class Surface {

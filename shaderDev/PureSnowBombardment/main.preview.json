@@ -1,0 +1,11 @@
+{
+  "shader":"../../src/main/resources/assets/fantasydesire/shaders/core/fd_rainbow_bombardment.json",
+  "target":"screen",
+  "geometry":{"copies":2048,"shader":"../../src/main/resources/assets/fantasydesire/shaders/core/fd_rainbow_filaments.json","quadsPerInstance":2048},
+  "state":{"depthWrite":false,"depthTest":false,"cull":false},
+  "scene":{"entity":true,"background":true,"terrain":true,"terrainRadius":20},
+  "camera":{"yaw":18,"distance":35,"pitch":20,"fov":52},
+  "uniforms":{"PreviewComposite":1,"RaySteps":48,"RepeatPreview":0,"InstanceCount":1,"EffectScale":0.75,"Intensity":0.9,"Source":[-12.0,64.06,-8.0],"Target":[0,0.06,0]},
+  "bindings":{"InverseViewProjection":"inverse_view_projection","CameraPosition":"camera_position","SkillAge":"seconds","AnimationTime":"seconds"},
+  "textures":{"DepthSampler":"@scene_depth","GeometrySampler":"@geometry_color","SceneSampler":"@scene_color"}
+}

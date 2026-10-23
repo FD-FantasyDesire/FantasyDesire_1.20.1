@@ -25,10 +25,10 @@ import tennouboshiuzume.mods.FantasyDesire.utils.ParticleUtils;
 public class EchoingVoid {
     // 起手斩与后续四段范围斩的固定伤害，与 FDCombo 中的连段阶段一一对应。
     public static final float OPENING_SLASH_DAMAGE = 0.1F;
-    public static final float FIRST_SLASH_DAMAGE = 2.5F;
-    public static final float SECOND_SLASH_DAMAGE = 3.5F;
-    public static final float THIRD_SLASH_DAMAGE = 4.5F;
-    public static final float FOURTH_SLASH_DAMAGE = 9.0F;
+    public static final float FIRST_SLASH_DAMAGE = 1.5F;
+    public static final float SECOND_SLASH_DAMAGE = 2.5F;
+    public static final float THIRD_SLASH_DAMAGE = 3.5F;
+    public static final float FOURTH_SLASH_DAMAGE = 4.5F;
 
     public static boolean AntiNTR(LivingEntity entity) {
         return CapabilityUtils.SEConditionMatcher.of(entity)

@@ -12,7 +12,8 @@ public class FDSlashArtRegistry {
         public static final RegistryObject<SlashArts> WING_TO_THE_FUTURE = FD_SLASH_ARTS.register("wing_to_the_future",
                         () -> new FDSlashArts((e) -> FDCombo.WING_TO_THE_FUTURE.getId(), true));
         public static final RegistryObject<SlashArts> RAINBOW_STAR = FD_SLASH_ARTS.register("rainbow_star",
-                        () -> new FDSlashArts((e) -> FDCombo.RAINBOW_STAR.getId(), true));
+                        () -> new FDSlashArts((e) -> FDCombo.RAINBOW_STAR.getId(), true)
+                                        .setComboStateSuper((e) -> FDCombo.RAINBOW_BOMBARDMENT.getId()));
         public static final RegistryObject<SlashArts> CRIMSON_STRIKE = FD_SLASH_ARTS.register("crimson_strike",
                         () -> new FDSlashArts((e) -> FDCombo.CRIMSON_STRIKE.getId())
                                         .setComboStateSuper((e) -> FDCombo.ETERNAL_GARDEN.getId()));

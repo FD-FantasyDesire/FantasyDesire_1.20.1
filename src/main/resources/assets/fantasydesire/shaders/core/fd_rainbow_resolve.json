@@ -1,0 +1,8 @@
+{
+  "blend":{"func":"add","srcrgb":"one","dstrgb":"1-srccolor","srcalpha":"zero","dstalpha":"one"},
+  "vertex":"fantasydesire:fd_rainbow_resolve",
+  "fragment":"fantasydesire:fd_rainbow_resolve",
+  "attributes":["Position","UV0"],
+  "samplers":[{"name":"LightSampler"}],
+  "uniforms":[{"name":"ScreenSize","type":"float","count":2,"values":[1280,720]}]
+}

@@ -7,6 +7,8 @@ import java.util.List;
 
 public record StarlessStar(Vec3 start, Vec3 end, long birthTick, long landTick, long expireTick, int seed) {
     public static final int MAX_STARS = 12;
+    public static final float STORED_DAMAGE_RATIO = 1.0F;
+    public static final int VOID_STRIKE_STACKS = 5;
     public static final String BLADE_ID_TAG = "FDStarlessBladeId";
     /** 未激活星辰的小外圈半径，格；不随激活后的五倍外观或观察距离放大。 */
     public static final double SELECT_RADIUS = 1.5f;

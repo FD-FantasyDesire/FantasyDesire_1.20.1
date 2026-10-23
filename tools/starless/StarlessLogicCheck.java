@@ -1,4 +1,5 @@
 import io.netty.buffer.Unpooled;
+import com.electronwill.nightconfig.core.CommentedConfig;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.Vec3;
@@ -8,6 +9,7 @@ import tennouboshiuzume.mods.FantasyDesire.slasharts.StarlessStar;
 import tennouboshiuzume.mods.FantasyDesire.slasharts.StarlessNova;
 import tennouboshiuzume.mods.FantasyDesire.slasharts.StarlessSlash;
 import tennouboshiuzume.mods.FantasyDesire.particle.CosmicCleaveParticleOptions;
+import tennouboshiuzume.mods.FantasyDesire.config.FDConfig;
 
 import java.util.List;
 import java.util.UUID;
@@ -17,6 +19,15 @@ public class StarlessLogicCheck {
     private static int checks;
 
     public static void main(String[] args) {
+        CommentedConfig oldConfig = CommentedConfig.inMemory();
+        String starDamageKey = "slash_art.fantasydesire.echoing_void.supernova_damage_ratio";
+        String baseMultiplierKey = "slash_art.fantasydesire.echoing_void.final_nova_base_multiplier";
+        oldConfig.set(starDamageKey,2.0);
+        oldConfig.set(baseMultiplierKey,2.0);
+        FDConfig.SPEC.correct(oldConfig);
+        check(oldConfig.<Double>get(starDamageKey) == 1, "旧配置的两倍星辰爆炸自动校正为一倍");
+        check(oldConfig.<Double>get(baseMultiplierKey) == 1, "旧配置的两倍终爆基础倍率自动校正为一倍");
+
         StarlessStar star = new StarlessStar(new Vec3(0, 30, 10), new Vec3(0, 0, 10), 100, 120, 320, 7);
         check(star.position(90).equals(star.start()), "出生前坐标");
         check(star.position(110).equals(new Vec3(0, 22.5, 10)), "下降轨迹");
@@ -30,6 +41,19 @@ public class StarlessLogicCheck {
         Vec3 justOutside = new Vec3(outsideX, 0, Math.sqrt(1 - outsideX * outsideX));
         check(StarlessStar.select(List.of(star), 1, Vec3.ZERO, justInside, 120, 24) == 0, "可见外圈内可斩星");
         check(StarlessStar.select(List.of(star), 1, Vec3.ZERO, justOutside, 120, 24) == -1, "外圈外拒绝斩星");
+        // 绕任意中心方向构造切线附近的视线，覆盖近距离与离轴投影。
+        for (Vec3 center : List.of(new Vec3(0, 0, 2.5), new Vec3(2, 1, 6), new Vec3(-7, 3, 20))) {
+            StarlessStar projected = new StarlessStar(center.add(0, 30, 0), center, 100, 120, 320, 9);
+            Vec3 forward = center.normalize();
+            Vec3 side = forward.cross(new Vec3(0, 1, 0)).normalize();
+            for (double margin : new double[] {-0.01, 0.01}) {
+                double sine = (outer + margin) / center.length();
+                Vec3 tangent = forward.scale(Math.sqrt(1 - sine * sine)).add(side.scale(sine));
+                check((StarlessStar.select(List.of(projected), 1, Vec3.ZERO, tangent, 120, 24) == 0)
+                                == (margin < 0),
+                        "近距与离轴球形外圈边界 " + center + "/" + margin);
+            }
+        }
         check(StarlessStar.select(List.of(star), 1, new Vec3(0.9, 0, 0), new Vec3(0, 0, 1), 120, 24) == 0, "未激活小外圈内可斩星");
         check(StarlessStar.select(List.of(star), 0, Vec3.ZERO, new Vec3(0, 0, 1), 120, 24) == -1, "已消费不能再选");
         check(StarlessStar.select(List.of(star), 1, Vec3.ZERO, new Vec3(0, 0, -1), 120, 24) == -1, "身后不能选");
@@ -46,11 +70,11 @@ public class StarlessLogicCheck {
         UUID target = UUID.randomUUID();
         StarlessDamageLedger ledger = new StarlessDamageLedger(3);
         try (var first = ledger.reserve(target, List.of(1F, 10F, 3F, 7F))) {
-            check(first.damage() == 20, "全爆选取最高三份贡献");
+            check(first.damage() == 20 && first.count() == 3, "全爆仅计入最高三份伤害与叠层贡献");
             first.commit();
         }
         try (var next = ledger.reserve(target, List.of(100F))) {
-            check(next.damage() == 0, "已达上限不会继续伤害");
+            check(next.damage() == 0 && next.count() == 0, "已达上限不会继续伤害或叠层");
         }
         UUID reentrant = UUID.randomUUID();
         try (var failed = ledger.reserve(reentrant, List.of(2F))) {
@@ -65,7 +89,7 @@ public class StarlessLogicCheck {
         }
         UUID immune = UUID.randomUUID();
         try (var failed = ledger.reserve(immune, List.of(5F, Float.NaN, -1F))) {
-            check(failed.damage() == 5, "伤害贡献过滤非法值");
+            check(failed.damage() == 5 && failed.count() == 1, "伤害与叠层贡献均过滤非法值");
         }
         try (var retry = ledger.reserve(immune, List.of(1F, 2F, 3F))) {
             check(retry.damage() == 6, "取消伤害释放预留");
@@ -96,13 +120,15 @@ public class StarlessLogicCheck {
         check(nova.position(250).equals(nova.start()) && nova.position(300).equals(nova.start()), "蓄力时悬停");
         check(nova.position(310).equals(new Vec3(0, 9, 10)) && nova.position(320).equals(nova.end()), "一秒加速坠落");
         check(nova.impactTick() == 320, "最终结算时刻");
-        check(close(nova.damageMultiplier(), 2.7F) && close(nova.damage(), 891), "固定两倍基础与累计倍率作用于全部伤害");
+        check(close(nova.damageMultiplier(), 1.7F) && close(nova.damage(), 561), "固定一倍基础与累计倍率作用于全部伤害");
         check(nova.powerLevels() == 3 && nova.radius() == 32, "伤害每百点提升亮度但不增加半径");
         StarlessNova uncharged = StarlessNova.create(nova.start(), nova.end(), 200, 32);
+        check(uncharged.baseMultiplier() == 1 && uncharged.damageMultiplier() == 1 && uncharged.damage() == 0,
+                "初始一倍倍率且未斩星时终爆无伤害");
         check(uncharged.addAttack(99).powerLevels() == 0 && uncharged.addAttack(100).powerLevels() == 1, "百点阈值不提前进阶");
         check(uncharged.addAttack(100).brightness() > uncharged.brightness(), "百点增加闪耀程度");
         StarlessNova stacked = uncharged.addAttack(99).addAttack(151);
-        check(stacked.storedDamage() == 250 && stacked.hits() == 2 && close(stacked.damage(), 550), "直接斩核累计实际伤害和0.1倍率");
+        check(stacked.storedDamage() == 250 && stacked.hits() == 2 && close(stacked.damage(), 300), "直接斩核累计实际伤害和0.1倍率");
         check(stacked.chargeEndTick() == 300, "直接斩核不延长时间");
         check(stacked.addAttack(100000).radius() == 32, "直接斩核高伤害不增加爆炸半径");
         StarlessNova wideNova = StarlessNova.create(nova.start(), nova.end(), 200, 32);
@@ -117,32 +143,42 @@ public class StarlessLogicCheck {
         check(radiusCap.withLanding(new Vec3(2,0,3)).radius() == 64, "锁定落点保留累计半径");
         expectFailure(() -> StarlessNova.create(Vec3.ZERO,Vec3.ZERO,200,31), "拒绝低于三十二格半径");
         StarlessNova completed = uncharged.addStarAttack(20,200).addStarAttack(30,200).addStarAttack(40,200);
-        check(completed.baseDamage() == 90 && close(completed.damage(), 207) && close(completed.damageMultiplier(),2.3F), "每颗斩星完整累计伤害并增加0.1倍率");
+        check(completed.baseDamage() == 90 && close(completed.damage(), 117) && close(completed.damageMultiplier(),1.3F), "每颗斩星累计传入的存储伤害并增加0.1倍率");
         check(completed.chargeEndTick() == 360 && completed.impactTick() == 380, "三颗斩星延长三秒并移动坠落时刻");
         check(completed.charging(359.99) && !completed.charging(360) && completed.position(370).equals(new Vec3(0,9,10)), "延长后使用新截止时间与坠落轨迹");
         check(completed.durationSeconds()==8 && completed.remainingSeconds(250)==5.5F, "环总时长和剩余秒数来自服务器截止时间");
         StarlessNova detonated = completed.addDetonation(90,3,200);
-        check(detonated.baseMultiplier()==2 && detonated.baseDamage()==360 && close(detonated.damageMultiplier(),2.9F), "普通SA三颗各存入90伤害和0.2倍率，基础始终2倍");
+        check(detonated.baseMultiplier()==1 && detonated.baseDamage()==360 && close(detonated.damageMultiplier(),1.6F), "普通SA三颗各存入90伤害和0.1倍率，基础始终1倍");
         check(detonated.chargeEndTick()==390 && detonated.impactTick()==410, "普通SA三颗累计延长1.5秒");
         check(detonated.addDetonation(90,0,200).equals(detonated), "普通SA零颗不增加伤害时间或倍率");
-        check(detonated.addDetonation(90,1,200).baseMultiplier()==2, "重复普通SA不切换基础倍率");
-        check(close(detonated.addAttack(20).damageMultiplier(),3F) && close(detonated.addAttack(20).damage(),1140), "直接斩核保留普通SA奖励再增加0.1倍率与伤害");
+        check(detonated.addDetonation(90,1,200).baseMultiplier()==1, "重复普通SA不切换基础倍率");
+        check(close(detonated.addAttack(20).damageMultiplier(),1.7F) && close(detonated.addAttack(20).damage(),646), "直接斩核保留普通SA奖励再增加0.1倍率与伤害");
+        StarlessNova sevenStars = uncharged;
+        for (int i = 0; i < 7; i++) sevenStars = sevenStars.addStarAttack(100 * StarlessStar.STORED_DAMAGE_RATIO,200);
+        check(sevenStars.baseDamage() == 350 && close(sevenStars.damageMultiplier(),1.7F)
+                && close(sevenStars.damage(),595), "单倍刀伤100时斩七颗存入350，终爆原始伤害595");
+        int sevenStarLayers = Math.min(50, 7 * StarlessStar.VOID_STRIKE_STACKS + StarlessNova.VOID_STRIKE_STACKS);
+        check(sevenStarLayers == 50 && close(sevenStars.damage() * (1 + sevenStarLayers * 0.1F),3570),
+                "七次星辰爆炸叠层保留时，终爆仍以五十层封顶并造成3570伤害");
+        check(StarlessNova.VOID_STRIKE_STACKS == 50
+                        && close(sevenStars.damage() * (1 + StarlessNova.VOID_STRIKE_STACKS * 0.1F),3570),
+                "目标此前没有叠层时，终爆直接叠满五十层并造成3570伤害");
         check(uncharged.addStarAttack(100,200).brightness() > uncharged.brightness(), "普通星辰伤害也使超新星闪耀");
         StarlessNova limited = new StarlessNova(Vec3.ZERO,Vec3.ZERO,200,200+StarlessNova.MAX_REMAINING_TICKS,StarlessNova.MAX_HITS,1.0E6F,1.0E6F,64);
-        check(limited.addStarAttack(1,200).chargeEndTick()==limited.chargeEndTick() && limited.addDetonation(1,12,200).hits()==80,
+        check(limited.addStarAttack(1,200).chargeEndTick()==limited.chargeEndTick() && limited.addDetonation(1,12,200).hits()==90,
                 "同一时刻封顶星核不再增加剩余等待或倍率");
         check(limited.damageMultiplier()==10 && limited.durationSeconds()==10 && limited.impactTick()==420,
                 "最终倍率十倍与剩余等待十秒上限");
         StarlessNova repeated = uncharged;
         for (int i=0;i<100;i++) repeated=repeated.addStarAttack(1,200).addDetonation(2,2,200).addAttack(3);
-        check(repeated.hits()==80 && repeated.damageMultiplier()==10 && repeated.chargeEndTick()==400,
+        check(repeated.hits()==90 && repeated.damageMultiplier()==10 && repeated.chargeEndTick()==400,
                 "同刻混合多次攻击不会突破倍率和剩余等待上限");
         check(repeated.baseDamage()==500 && repeated.storedDamage()==300 && repeated.damage()==8000,
                 "倍率封顶后仍完整存入每刀伤害");
         check(repeated.charging(399.99) && !repeated.charging(400) && repeated.position(420).equals(repeated.end()),
                 "停止斩星之后十秒开始坠落并到达落点");
-        StarlessNova crossing = new StarlessNova(Vec3.ZERO,Vec3.ZERO,200,390,79,2,3,40).addDetonation(4,12,200);
-        check(crossing.hits()==80 && crossing.chargeEndTick()==400 && crossing.baseDamage()==51,
+        StarlessNova crossing = new StarlessNova(Vec3.ZERO,Vec3.ZERO,200,390,89,2,3,40).addDetonation(4,12,200);
+        check(crossing.hits()==90 && crossing.chargeEndTick()==400 && crossing.baseDamage()==51,
                 "普通SA整批跨越上限只截断奖励不丢伤害");
         StarlessNova sustained = uncharged;
         long attackTick = 200;
@@ -196,6 +232,13 @@ public class StarlessLogicCheck {
             check(charged.equals(StarlessMessages.Snapshot.decode(buffer)), "蓄力状态协议往返");
             check(buffer.readableBytes() == 0, "蓄力包完整消费");
         } finally { buffer.release(); }
+        StarlessMessages.Snapshot capped = new StarlessMessages.Snapshot(dimension, snapshot.owner(),
+                snapshot.castId(), snapshot.bladeId(), 5, 0, 24, List.of(), List.of(), limited);
+        buffer = new FriendlyByteBuf(Unpooled.buffer());
+        try {
+            StarlessMessages.Snapshot.encode(capped,buffer);
+            check(capped.equals(StarlessMessages.Snapshot.decode(buffer)), "九十单位十倍封顶状态协议往返");
+        } finally { buffer.release(); }
         Vec3 cutCenter = new Vec3(10, 4, -3);
         StarlessSlash flatCut = StarlessSlash.fromPose(cutCenter, 0, 0, 0, 0, 5);
         check(flatCut.start().add(flatCut.end()).scale(0.5).distanceToSqr(cutCenter) < 1.0E-10,
@@ -244,7 +287,7 @@ public class StarlessLogicCheck {
             StarlessMessages.Snapshot.encode(immediate, buffer);
             check(immediate.equals(StarlessMessages.Snapshot.decode(buffer)), "无节点的即时超新星完整协议往返");
         } finally { buffer.release(); }
-        expectFailure(() -> new StarlessNova(Vec3.ZERO, Vec3.ZERO, 1, 101, 81, 1, 80, 32), "协议拒绝超过十倍倍率");
+        expectFailure(() -> new StarlessNova(Vec3.ZERO, Vec3.ZERO, 1, 101, 91, 1, 80, 32), "协议拒绝超过十倍倍率");
         expectFailure(() -> new StarlessMessages.Burst(dimension, snapshot.castId(), 120, 6,
                 List.of(star.end()), List.of(-1)), "非法效果种子");
         System.out.println("StarlessLogicCheck: " + checks + " checks passed");

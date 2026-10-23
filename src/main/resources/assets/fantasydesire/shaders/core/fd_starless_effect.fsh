@@ -101,10 +101,13 @@ vec3 star(vec3 ray, float sceneT) {
         light += pulse * focus * (vec3(2.3, 2.5, 3.0) * core * mix(1.0, 0.45, settled)
                           + mix(violet, cyan, 0.3) * rays * mix(1.7, 0.42, settled)
                           + visible * violet * halo * mix(0.35, 0.025, settled));
-        // 瞄准提示环仍仅授予 owner，十字亮心已统一绘制，不再叠加墙后替代星芒。
+        // 视线到星辰中心的最短距离与 StarlessStar.select 使用相同的球形边界。
+        // 不使用相机平面的 radial，避免近距离或画面边缘的透视误差及 EffectRadius 缩放。
         if (OwnerMarker != 0 && ChargePower < 0.5) {
             float radius = max(SelectionRadius, 0.01);
-            float ring = gaussian(radial - radius, Selected != 0 ? 0.018 : 0.012);
+            float distanceToRay = length(cross(ray, EffectCenter));
+            float ring = dot(ray, EffectCenter) > 0.0
+                    ? gaussian(distanceToRay - radius, Selected != 0 ? 0.018 : 0.012) : 0.0;
             float bearing = atan(p.y, p.x);
             float segments = smoothstep(-0.3, 0.2, cos(bearing * 6.0 - EffectAge * 0.6));
             float aim = Selected != 0 ? 0.65 : 0.22;

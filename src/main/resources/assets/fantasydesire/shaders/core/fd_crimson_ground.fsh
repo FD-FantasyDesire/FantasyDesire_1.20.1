@@ -8,6 +8,7 @@ uniform float TimeSeconds;
 uniform float Radius;
 uniform float GrowthStep;
 uniform float CaptureScale;
+uniform float CenterRangeScale;
 uniform float NodeCount;
 uniform float NodeX[25];
 uniform float NodeY[25];
@@ -15,6 +16,7 @@ uniform float NodeZ[25];
 uniform float NodeParents[25];
 uniform float NodeStages[25];
 uniform float NodeAges[25];
+uniform float NodeSeeds[25]; // 与花体共用的固定形态种子。
 uniform float PulseSeconds;
 uniform float Reveal;
 uniform float Opacity;
@@ -36,17 +38,10 @@ void main() {
     if(Opacity<=.001||FinaleAge>=40.0)discard;
     if(blockDepth>=.99999||length(block)>length(scene)+.025)discard;
     vec3 p=block-FieldCenter;
-    int owner;float mask=fieldCoverage(p,owner);
+    float mask=fieldCoverage(p);
     if(mask<=.0001)discard;
     float coverage=Opacity*mask;
-    float radial=length(p-node(owner))/max(captureRadius(owner),1.0)*.7;
-    coverage*=smoothstep(radial,radial+.25,owner==0?Reveal:smoothstep(0.0,12.0,NodeAges[owner]));
     if(FinaleAge>=0.0&&Cancelled<.5)coverage*=1.0-smoothstep(20.0,40.0,FinaleAge);
     // 高度参与连续纹理坐标，台阶、坡面和墙面自然延续；不染实体或天空。
-    vec2 energy=fluid(p,TimeSeconds,owner);
-    float alpha=(.97+.015*Charge)*coverage;
-    vec3 emission=vec3(.22,.0008,.012)*(.012+energy.x*.14)+vec3(.46,.0015,.023)*energy.y*(.65+.35*Charge);
-    emission+=vec3(.024,.0002,.002)*energy.x*exp(-max(0.0,GrowthAge)*.15);
-    emission*=.96+.04*cos(6.283185*TimeSeconds/max(PulseSeconds,.25));
-    fragColor=vec4(vec3(.0022,.00015,.0008)*alpha+emission*coverage,alpha);
+    fragColor=crimsonSurface(p,TimeSeconds,coverage);
 }

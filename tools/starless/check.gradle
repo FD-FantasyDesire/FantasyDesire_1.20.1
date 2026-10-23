@@ -1,0 +1,22 @@
+// 独立逻辑与协议回归，不加入模组源码集或发布包。
+allprojects {
+    afterEvaluate {
+        def checkClasses = layout.buildDirectory.dir('starless-check')
+        def compileCheck = tasks.register('compileStarlessCheck', JavaCompile) {
+            dependsOn tasks.named('classes')
+            source = project.files(project.file('tools/starless/StarlessLogicCheck.java'))
+            classpath = sourceSets.main.runtimeClasspath
+            destinationDirectory = checkClasses
+            options.encoding = 'UTF-8'
+            options.compilerArgs += ['-proc:none']
+            javaCompiler = javaToolchains.compilerFor { languageVersion = JavaLanguageVersion.of(17) }
+        }
+        tasks.register('checkStarless', JavaExec) {
+            dependsOn compileCheck
+            classpath = sourceSets.main.runtimeClasspath + project.files(checkClasses)
+            mainClass = 'StarlessLogicCheck'
+            javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(17) }
+            jvmArgs '-Dfile.encoding=UTF-8'
+        }
+    }
+}

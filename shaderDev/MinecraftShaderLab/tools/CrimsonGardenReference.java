@@ -61,7 +61,7 @@ public final class CrimsonGardenReference {
             }
         } else {
             CrimsonGardenGeometry.gathering(b,nodes,finale,detail);
-            CrimsonGardenGeometry.rupture(b,finale,32,detail);
+            CrimsonGardenGeometry.rupture(b,nodes,tennouboshiuzume.mods.FantasyDesire.specialeffects.effects.crimsonscythe.CrimsonGardenState.Shape.defaults(),finale,detail);
         }
         Mesh floor=CrimsonGardenGeometry.networkGround(ground,nodes,
                 tennouboshiuzume.mods.FantasyDesire.specialeffects.effects.crimsonscythe.CrimsonGardenState.Shape.defaults(),detail?.5:1);
@@ -76,14 +76,17 @@ public final class CrimsonGardenReference {
         var scene=new com.google.gson.JsonObject();scene.addProperty("terrainRadius",32);scene.addProperty("terrain",true);
         scene.addProperty("background",true);scene.addProperty("entity",true);json.add("scene",scene);
         var bindings=new com.google.gson.JsonObject();bindings.addProperty("TimeSeconds","seconds");json.add("bindings",bindings);
-        var uniforms=new com.google.gson.JsonObject();uniforms.addProperty("NodeCount",count);uniforms.addProperty("Charge",.65);
+        var uniforms=new com.google.gson.JsonObject();uniforms.addProperty("NodeCount",count);uniforms.addProperty("CenterRangeScale",
+                tennouboshiuzume.mods.FantasyDesire.specialeffects.effects.crimsonscythe.CrimsonGardenState.CENTER_RANGE_SCALE);uniforms.addProperty("Charge",.65);
         uniforms.addProperty("FinaleAge",finale);uniforms.addProperty("Reveal",1);
+        P crown=CrimsonGardenGeometry.nodeCrown(nodes.get(0));
+        uniforms.add("Crown",new com.google.gson.Gson().toJsonTree(new float[]{(float)crown.x(),(float)crown.y(),(float)crown.z()}));
         uniforms.add("FieldMat",new com.google.gson.Gson().toJsonTree(new float[]{1,0,0,0,0,1,0,0,0,0,1,0,0,-1.5f,0,1}));
-        for(String uniform:List.of("NodeX","NodeY","NodeZ","NodeStages","NodeAges","NodeParents")) {
+        for(String uniform:List.of("NodeX","NodeY","NodeZ","NodeStages","NodeAges","NodeParents","NodeSeeds")) {
             float[] values=new float[25];
             for(var n:nodes)values[n.id()]=switch(uniform) {
                 case "NodeX"->(float)n.position().x();case "NodeY"->(float)n.position().y();case "NodeZ"->(float)n.position().z();
-                case "NodeStages"->n.stage();case "NodeParents"->n.parent();default->100;
+                case "NodeStages"->n.stage();case "NodeParents"->n.parent();case "NodeSeeds"->(float)CrimsonGardenGeometry.nodeSeed(n);default->100;
             };
             uniforms.add(uniform,new com.google.gson.Gson().toJsonTree(values));
         }
@@ -99,7 +102,10 @@ public final class CrimsonGardenReference {
         Path dest=Path.of(args[0]);Files.createDirectories(dest);
         export(dest,"main",1,0,-1,true,GROUND);
         for(int i=0;i<=4;i++)export(dest,"stage-"+i,4,i,-1,true,GROUND);
-        for(int age:new int[]{0,10,19,20,25,40})export(dest,"finale-"+age,8,3,age,true,GROUND);
+        for(int age:new int[]{0,10,19,20,25,30,35,40})export(dest,"finale-"+age,8,3,age,true,GROUND);
+        export(dest,"burst-stage-0",1,0,35,true,GROUND);
+        export(dest,"burst-stage-4",1,4,35,true,GROUND);
+        export(dest,"burst-maximum",25,4,35,true,GROUND);
         export(dest,"maximum",25,4,-1,true,GROUND);
         export(dest,"maximum-lod",25,4,-1,false,GROUND);
         export(dest,"gap",4,2,-1,true,(x,z)->x>2&&x<4?null:GROUND.sample(x,z));

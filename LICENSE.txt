@@ -1,6 +1,6 @@
 FantasyDesire Mod License
 =========================================================================
-This mod is licensed under the Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International License (CC BY-NC-SA 4.0).
+This mod's source code is licensed under the Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International License (CC BY-NC-SA 4.0).
 To view a copy of this license, visit http://creativecommons.org/licenses/by-nc-sa/4.0/
 
 You are free to:
@@ -12,3 +12,7 @@ Under the following terms:
 - NonCommercial: You may not use the material for commercial purposes.
 - ShareAlike: If you remix, transform, or build upon the material, you must distribute your contributions under the same license as the original.
 
+Assest license
+=========================================================================
+The development team retains all rights to the artistic assets in this mod (including models, textures, and shaders). 
+You may not use these assets in your own projects or port them to other versions without permission.

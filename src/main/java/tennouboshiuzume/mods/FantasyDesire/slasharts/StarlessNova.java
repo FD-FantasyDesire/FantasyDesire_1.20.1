@@ -9,7 +9,8 @@ public record StarlessNova(Vec3 start, Vec3 end, long chargeTick, long chargeEnd
     public static final int FALL_TICKS = 20;
     public static final int MAX_REMAINING_TICKS = 200; // 续时后最多再等十秒；持续斩星不限制总汇聚时间。
     public static final float MAX_MULTIPLIER = 10;
-    public static final int MAX_HITS = 80; // 两倍基础加八十个 0.1× 单位。
+    public static final int MAX_HITS = 90; // 一倍基础加九十个 0.1× 单位。
+    public static final int VOID_STRIKE_STACKS = 50;
     public static final int TARGET = StarlessStar.MAX_STARS;
     public static final float VISUAL_RADIUS = 64;
     public static final double HEIGHT_ABOVE_HEAD = 40;
@@ -34,7 +35,7 @@ public record StarlessNova(Vec3 start, Vec3 end, long chargeTick, long chargeEnd
     }
 
     public float baseMultiplier() {
-        return 2;
+        return 1;
     }
 
     public float remainingSeconds(double tick) {
@@ -66,9 +67,9 @@ public record StarlessNova(Vec3 start, Vec3 end, long chargeTick, long chargeEnd
         return (float) Math.min(1.0E6, (baseDamage + storedDamage) * damageMultiplier());
     }
 
-    /** hits 是十分之一倍的整数累计单位；普通 SA 每颗贡献两个单位。 */
+    /** hits 是十分之一倍的整数累计单位；普通斩星与普通 SA 每颗均贡献一个单位。 */
     public float damageMultiplier() {
-        return Math.min(MAX_MULTIPLIER, 2 + hits * 0.1F);
+        return Math.min(MAX_MULTIPLIER, baseMultiplier() + hits * 0.1F);
     }
 
     /** 直接斩核计入原连段与追加 2× 刀，不延长汇聚时间。 */
@@ -78,7 +79,7 @@ public record StarlessNova(Vec3 start, Vec3 end, long chargeTick, long chargeEnd
                 Math.min(1.0E6F, storedDamage + damage), baseDamage, blastRadius);
     }
 
-    /** 每颗普通斩星计入完整攻击与追加刀伤害，增加 0.1× 并延长一秒。 */
+    /** 每颗普通斩星计入调用方计算的 0.5A，增加 0.1× 并延长一秒。 */
     public StarlessNova addStarAttack(float damage, long now) {
         checkDamage(damage);
         return new StarlessNova(start, end, chargeTick, extendedEnd(20, now), Math.min(MAX_HITS, hits + 1),
@@ -86,7 +87,7 @@ public record StarlessNova(Vec3 start, Vec3 end, long chargeTick, long chargeEnd
                 Math.min(1.0E6F, baseDamage + damage), Math.min(MAX_BLAST_RADIUS, blastRadius + 1));
     }
 
-    /** 普通 SA 仅按本次新激活的星辰计数：每颗存入该刀伤害、增加 0.2×、延长半秒。 */
+    /** 普通 SA 仅按本次新激活的星辰计数：每颗存入该刀伤害、增加 0.1×、延长半秒。 */
     public StarlessNova addDetonation(float damage, int stars, long now) {
         checkDamage(damage);
         if (stars < 0 || stars > StarlessStar.MAX_STARS)
@@ -94,7 +95,7 @@ public record StarlessNova(Vec3 start, Vec3 end, long chargeTick, long chargeEnd
         if (stars == 0)
             return this;
         return new StarlessNova(start, end, chargeTick, extendedEnd(stars * 10, now),
-                Math.min(MAX_HITS, hits + stars * 2), storedDamage,
+                Math.min(MAX_HITS, hits + stars), storedDamage,
                 (float) Math.min(1.0E6, baseDamage + (double) damage * stars),
                 Math.min(MAX_BLAST_RADIUS, blastRadius + stars));
     }

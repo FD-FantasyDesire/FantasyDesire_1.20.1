@@ -1,0 +1,162 @@
+{
+  "blend": {
+    "srcrgb": "one",
+    "dstrgb": "one",
+    "func": "add",
+    "srcalpha": "zero",
+    "dstalpha": "one"
+  },
+  "vertex": "fantasydesire:fd_rainbow_bombardment",
+  "fragment": "fantasydesire:fd_rainbow_bombardment",
+  "attributes": [
+    "Position",
+    "UV0"
+  ],
+  "samplers": [
+    {
+      "name": "SceneSampler"
+    },
+    {
+      "name": "DepthSampler"
+    },
+    {
+      "name": "GeometrySampler"
+    }
+  ],
+  "uniforms": [
+    {
+      "values": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ],
+      "type": "matrix4x4",
+      "name": "InverseViewProjection",
+      "count": 16
+    },
+    {
+      "values": [
+        0,
+        6,
+        22
+      ],
+      "type": "float",
+      "name": "CameraPosition",
+      "count": 3
+    },
+    {
+      "values": [
+        1280,
+        720
+      ],
+      "type": "float",
+      "name": "ScreenSize",
+      "count": 2
+    },
+    {
+      "values": [
+        0
+      ],
+      "type": "float",
+      "name": "SkillAge",
+      "count": 1
+    },
+    {
+      "name": "AnimationTime",
+      "type": "float",
+      "count": 1,
+      "values": [
+        -1
+      ]
+    },
+    {
+      "values": [
+        0
+      ],
+      "type": "int",
+      "name": "RepeatPreview",
+      "count": 1
+    },
+    {
+      "values": [
+        -3.8,
+        10.8,
+        -1.8
+      ],
+      "type": "float",
+      "name": "Source",
+      "count": 3
+    },
+    {
+      "values": [
+        0,
+        0.06,
+        0
+      ],
+      "type": "float",
+      "name": "Target",
+      "count": 3
+    },
+    {
+      "values": [
+        1
+      ],
+      "type": "float",
+      "name": "EffectScale",
+      "count": 1
+    },
+    {
+      "values": [
+        1
+      ],
+      "type": "float",
+      "name": "Intensity",
+      "count": 1
+    },
+    {
+      "values": [
+        17
+      ],
+      "type": "float",
+      "name": "Seed",
+      "count": 1
+    },
+    {
+      "values": [
+        1
+      ],
+      "type": "int",
+      "name": "InstanceCount",
+      "count": 1
+    },
+    {
+      "values": [
+        80
+      ],
+      "type": "int",
+      "name": "RaySteps",
+      "count": 1
+    },
+    {
+      "name": "PreviewComposite",
+      "type": "int",
+      "count": 1,
+      "values": [
+        0
+      ]
+    }
+  ]
+}

@@ -55,15 +55,26 @@ public final class CrimsonGardenLogicCheck {
         List<Node> geometry=List.of(new Node(0,-1,new Point(0,0,0),0,0),new Node(1,0,new Point(24,0,0),0,12));
         check(!CrimsonGardenState.contains(geometry,shape,new Point(12,0,0)),"空间根须不额外形成伤害带");
         check(CrimsonGardenState.contains(geometry,shape,new Point(0,4,0)),"零阶球体顶部包含边界");
-        check(!CrimsonGardenState.contains(geometry,shape,new Point(3,3,0)),"球体角点不沿用圆柱");
+        check(!CrimsonGardenState.contains(geometry,shape,new Point(5,5,0)),"球体角点不沿用圆柱");
         for(int level=0;level<=4;level++) {
             Node n=new Node(0,-1,new Point(0,0,0),level,0);
-            double radius=4+3*level,capture=radius*1.5;
+            double radius=(4+3*level)*1.5,capture=radius*1.5;
             check(CrimsonGardenState.radius(n,shape)==radius,"每阶段伤害半径");
             check(CrimsonGardenState.captureRadius(n,shape)==capture,"每阶段捕获半径");
             check(CrimsonGardenState.contains(List.of(n),shape,new Point(0,radius,0)),"球形垂直范围随成长扩大");
             check(!CrimsonGardenState.contains(List.of(n),shape,new Point(radius*.8,radius*.8,0)),"球形对角外部排除");
         }
+        for(int level=0;level<=4;level++) {
+            Node center=new Node(0,-1,new Point(0,0,0),level,0);
+            Node branch=new Node(1,0,new Point(24,0,0),level,12);
+            check(CrimsonGardenState.radius(branch,shape)==4+3*level,"分支维持原成长范围");
+            check(CrimsonGardenState.radius(center,shape)==CrimsonGardenState.radius(branch,shape)*1.5,"中心每阶范围为分支1.5倍");
+            check(CrimsonGardenState.captureRadius(center,shape)==CrimsonGardenState.captureRadius(branch,shape)*1.5,"中心捕获范围同步放大");
+        }
+        check(CrimsonGardenState.contains(geometry,shape,new Point(24,0,0))
+                &&!CrimsonGardenState.containsFinale(geometry,shape,new Point(24,0,0)),"分支域正常捕猎但不参与终幕爆炸");
+        check(CrimsonGardenState.containsFinale(geometry,shape,new Point(6,0,0))
+                &&!CrimsonGardenState.containsFinale(geometry,shape,new Point(6.001,0,0)),"中心初始爆炸六格边界");
         var tree=List.of(geometry.get(0),new Node(1,0,new Point(18,0,0),0,12),new Node(2,1,new Point(18,3,10),0,13));
         check(CrimsonGardenState.nearestOwner(tree,shape,new Point(20,3,11))==2,"子花连接最近球形花域");
         Point curved=CrimsonGardenState.rootPoint(tree.get(2).position(),tree.get(1).position(),2,.5);
@@ -90,7 +101,7 @@ public final class CrimsonGardenLogicCheck {
         List<Tether> links=List.of(new Tether(0,1,a,new Vec3(15,0,0),.6F,1.8F,12));
         Snapshot first=snapshot(geometry,links,1,0,0);
         var buf=new FriendlyByteBuf(Unpooled.buffer());
-        try {Snapshot.encode(first,buf);check(first.equals(Snapshot.decode(buf))&&buf.readableBytes()==0,"协议17往返");}
+        try {Snapshot.encode(first,buf);check(first.equals(Snapshot.decode(buf))&&buf.readableBytes()==0,"协议18往返");}
         finally{buf.release();}
         check(snapshot(geometry,List.of(),2,1,252).newerThan(first)&&!first.newerThan(first),"旧快照与重复快照拒绝");
         reject(()->snapshot(List.of(geometry.get(0),new Node(2,0,new Point(14,0,0),0,12)),List.of(),1,0,0));

@@ -147,10 +147,13 @@ public final class CrimsonGarden {
         }
     }
     private static void burst(Session s,ServerPlayer owner) {
-        List<LivingEntity> targets=targets(s,owner);
+        // 分支只向中心供能；范围与中心爆炸云统一，不再在分支域隐式引爆。
+        List<LivingEntity> targets=targets(s,owner).stream()
+                .filter(t->CrimsonGardenState.containsFinale(s.state.nodes(),s.state.shape,local(s,t.position()))
+                        && sight(s,owner,s.center,t)).toList();
         float share=s.pool.release(targets.size());
         for (LivingEntity target:targets) attack(s,owner,target,s.finaleBase,share,true);
-        pulse(s,Pulse.FINALE,s.center,s.center,(float)s.state.shape.reach());
+        pulse(s,Pulse.FINALE,s.center,s.center,(float)CrimsonGardenState.radius(s.state.nodes().get(0),s.state.shape));
         s.level.playSound(null,BlockPos.containing(s.center),SoundEvents.GENERIC_EXPLODE,SoundSource.PLAYERS,2,.55F);
         sync(s);
     }
@@ -185,7 +188,8 @@ public final class CrimsonGarden {
             if(!s.dirty)return;
         }
         s.lastScan=now;
-        double r=s.state.shape.reach()+CrimsonGardenState.MAX_CAPTURE_RADIUS+4;
+        double r=Math.max(s.state.shape.reach()+CrimsonGardenState.MAX_CAPTURE_RADIUS,
+                CrimsonGardenState.captureRadius(s.state.nodes().get(0),s.state.shape))+4;
         List<LivingEntity> candidates=s.hasPrey?inside:s.level.getEntitiesOfClass(LivingEntity.class,
                 new AABB(s.center.add(-r,-r,-r),s.center.add(r,r,r)));
         record Pair(Node node,LivingEntity target,double distance) { }
@@ -239,7 +243,8 @@ public final class CrimsonGarden {
         return false;
     }
     private static List<LivingEntity> targets(Session s,ServerPlayer owner) {
-        double r=s.state.shape.reach()+CrimsonGardenState.MAX_RADIUS;
+        double r=Math.max(s.state.shape.reach()+CrimsonGardenState.MAX_RADIUS,
+                CrimsonGardenState.radius(s.state.nodes().get(0),s.state.shape));
         return s.level.getEntitiesOfClass(LivingEntity.class,
                 new AABB(s.center.add(-r,-r,-r),s.center.add(r,r,r)))
                 .stream().filter(t->eligible(s,owner,t)).sorted(Comparator.comparingInt(LivingEntity::getId)).toList();

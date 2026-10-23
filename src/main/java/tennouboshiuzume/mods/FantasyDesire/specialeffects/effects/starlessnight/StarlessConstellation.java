@@ -162,11 +162,7 @@ public final class StarlessConstellation {
         long tick = level.getGameTime();
         var config = FDConfig.ECHOING_VOID_SA;
         List<StarlessStar> stars = new ArrayList<>();
-        double base = (owner.getAttributeValue(Attributes.ATTACK_DAMAGE) + AttackHelper.getSweepingBonus(owner)
-                + AttackHelper.getRankBonus(owner) + EnchantmentHelper.getDamageBonus(blade, MobType.UNDEFINED))
-                * AttackManager.getSlashBladeDamageScale(owner) * SlashBladeConfig.SLASHBLADE_DAMAGE_MULTIPLIER.get();
-        if (!Double.isFinite(base) || base < 0)
-            base = 0;
+        double base = baseAttackDamage(owner);
         Session session = new Session(owner, blade.getTag().getUUID(StarlessStar.BLADE_ID_TAG), stars,
                 (float) Math.min(1.0E6, base * config.supernovaDamageRatio.get()),
                 config.supernovaRadius.get().floatValue(), config.starSelectRange.get().floatValue(),
@@ -303,8 +299,7 @@ public final class StarlessConstellation {
         session.pendingSlash = null;
         int selected = select(owner, session);
         if (selected >= 0) {
-            session.modelActive = true;
-            StarlessModelController.beginConstellation(owner);
+            StarlessModelController.beginConstellation(owner, combo);
             session.lastSlash = now;
             session.pendingSlash = id;
             session.pendingSlashTick = now;
@@ -379,26 +374,6 @@ public final class StarlessConstellation {
         return session;
     }
 
-    /** 模型需求独立于伤害生命周期；换刀后需再次接受选星斩击才变大。 */
-    public static boolean needsHugeModel(ServerPlayer owner) {
-        Session session = SESSIONS.get(owner.getUUID());
-        if (session == null || !session.modelActive)
-            return false;
-        long now = session.level.getGameTime();
-        if (usable(owner) == null || !session.level.hasChunkAt(session.anchor)
-                || session.nova == null || !session.nova.charging(now)) {
-            session.modelActive = false;
-            return false;
-        }
-        return true;
-    }
-
-    public static void releaseModelDemand(ServerPlayer owner) {
-        Session session = SESSIONS.get(owner.getUUID());
-        if (session != null)
-            session.modelActive = false;
-    }
-
     private static void beginNova(Session session, ServerPlayer owner, long now) {
         Vec3 end = owner.position();
         var hit = session.level.clip(new ClipContext(end.add(0, 2, 0), end.add(0, -24, 0),
@@ -417,21 +392,26 @@ public final class StarlessConstellation {
         Vec3 eye = owner.getEyePosition(), look = owner.getLookAngle().normalize();
         var targets = FDTargetSelector.getTargetsInSight(owner, session.selectRange, 35, true, null).stream()
                 .filter(target -> canAttackEnemy(owner, target))
-                .sorted(Comparator.<LivingEntity>comparingDouble(target ->
-                        -target.getBoundingBox().getCenter().subtract(eye).normalize().dot(look))
-                        .thenComparingDouble(target -> target.distanceToSqr(owner))).toList();
+                .sorted(Comparator
+                        .<LivingEntity>comparingDouble(
+                                target -> -target.getBoundingBox().getCenter().subtract(eye).normalize().dot(look))
+                        .thenComparingDouble(target -> target.distanceToSqr(owner)))
+                .toList();
         for (LivingEntity target : targets) {
             Vec3 landing = findLanding(owner, target.position());
-            if (landing != null && validNovaLanding(session.level, landing)) return landing;
+            if (landing != null && validNovaLanding(session.level, landing))
+                return landing;
         }
         Vec3 projected = eye.add(look.scale(20));
         Vec3 block = blockLanding(owner, eye, projected);
-        if (block != null) return block;
+        if (block != null)
+            return block;
         // 视线二十格内没有碰撞方块时，在该方向端点下方寻找有效地面。
         Vec3 top = new Vec3(projected.x, Math.min(session.level.getMaxBuildHeight() - 1, projected.y), projected.z);
         Vec3 bottom = new Vec3(top.x, Math.max(session.level.getMinBuildHeight() + 1, top.y - 64), top.z);
         block = blockLanding(owner, top, bottom);
-        if (block != null) return block;
+        if (block != null)
+            return block;
         // 虚空或未加载区域不强制加载区块，保留施放时已经校验的落点。
         return session.nova.end();
     }
@@ -445,13 +425,16 @@ public final class StarlessConstellation {
 
     private static Vec3 blockLanding(ServerPlayer owner, Vec3 start, Vec3 end) {
         ServerLevel level = owner.serverLevel();
-        if (!validNovaLanding(level, start) || !validNovaLanding(level, end)) return null;
+        if (!validNovaLanding(level, start) || !validNovaLanding(level, end))
+            return null;
         // clip 前检查射线经过的区块，避免读取未加载地形。
         int steps = Math.max(1, (int) Math.ceil(start.distanceTo(end) * 2));
         for (int i = 0; i <= steps; i++)
-            if (!validNovaLanding(level, start.lerp(end, i / (double) steps))) return null;
+            if (!validNovaLanding(level, start.lerp(end, i / (double) steps)))
+                return null;
         var hit = level.clip(new ClipContext(start, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, owner));
-        if (hit.getType() != HitResult.Type.BLOCK) return null;
+        if (hit.getType() != HitResult.Type.BLOCK)
+            return null;
         Vec3 landing = hit.getLocation().add(0, 0.2, 0);
         return validNovaLanding(level, landing) ? landing : null;
     }
@@ -566,7 +549,9 @@ public final class StarlessConstellation {
                 return;
             session.activationOrder.add(session.pendingStar);
             session.activationTicks[session.pendingStar] = now;
-            damage = Math.min(1.0E6F, damage + strike(session, owner, session.pendingCenter, source, 1f, true));
+            strike(session, owner, session.pendingCenter, source, 1f, true);
+            // 斩星固定存入当前单倍刀伤的 1.0A；原连段与追加刀仍照常攻击，不再计入蓄力。
+            damage = (float) Math.min(1.0E6, baseAttackDamage(owner) * StarlessStar.STORED_DAMAGE_RATIO);
             session.starDamage = Math.min(1.0E6F, session.starDamage + damage);
             if (session.nova != null)
                 session.nova = session.nova.addStarAttack(damage, now);
@@ -575,6 +560,15 @@ public final class StarlessConstellation {
         }
         session.revision++;
         broadcast(session, snapshot(session));
+    }
+
+    /** 不含连段与暴击倍率的单倍刀伤 A，斩星记账和施放时的爆炸快照共用。 */
+    private static double baseAttackDamage(ServerPlayer owner) {
+        double damage = (owner.getAttributeValue(Attributes.ATTACK_DAMAGE) + AttackHelper.getSweepingBonus(owner)
+                + AttackHelper.getRankBonus(owner)
+                + EnchantmentHelper.getDamageBonus(owner.getMainHandItem(), MobType.UNDEFINED))
+                * AttackManager.getSlashBladeDamageScale(owner) * SlashBladeConfig.SLASHBLADE_DAMAGE_MULTIPLIER.get();
+        return Double.isFinite(damage) && damage > 0 ? damage : 0;
     }
 
     private static float slashDamage(ServerPlayer owner, EntitySlashEffect source) {
@@ -605,7 +599,8 @@ public final class StarlessConstellation {
                 session.level.getGameTime(), radius, centers, seeds));
         Map<LivingEntity, List<Float>> contributions = new HashMap<>();
         for (Vec3 center : centers) {
-            if (finale) spawnFinaleStars(session.level, center);
+            if (finale)
+                spawnFinaleStars(session.level, center);
             for (LivingEntity target : FDTargetSelector.getNearbyLivingEntities(owner, center, radius, false, null)) {
                 if (!canAttackEnemy(owner, target))
                     continue;
@@ -624,8 +619,8 @@ public final class StarlessConstellation {
         for (var entry : contributions.entrySet()) {
             LivingEntity target = entry.getKey();
             if (finale) {
-                // 先叠满虚空强袭，使本次最终爆炸的伤害事件读取到五十层效果及属性。
-                StarlessNightEffects.stackVoidStrike(target, 50);
+                // 终爆在伤害前叠满五十层，确保本次伤害读取到满层效果及属性。
+                StarlessNightEffects.stackVoidStrike(target, StarlessNova.VOID_STRIKE_STACKS);
                 target.invulnerableTime = 0;
                 target.hurt(FDDamageSource.source(session.level, FDDamageSource.SUPERNOVA, owner, owner),
                         entry.getValue().get(0));
@@ -633,6 +628,9 @@ public final class StarlessConstellation {
                 try (var reservation = ledger.reserve(target.getUUID(), entry.getValue())) {
                     if (reservation.damage() <= 0)
                         continue;
+                    // 每颗实际计入本批伤害的普通星辰先叠五层；超出贡献上限的星辰不额外叠层。
+                    StarlessNightEffects.stackVoidStrike(target,
+                            reservation.count() * StarlessStar.VOID_STRIKE_STACKS);
                     // 与追加刀/原连段分别结算，不能被其刚设置的受伤免疫帧吞掉。
                     target.invulnerableTime = 0;
                     if (target.hurt(FDDamageSource.source(session.level,
@@ -655,7 +653,8 @@ public final class StarlessConstellation {
             // 与 EchoingVoid.fallenStarEffect 一样传入单位速度方向 + 独立 speed，颜色/拖尾/寿命一致。
             ParticleUtils.spawnAstraStar(level, center.add(direction.scale(1.5)), direction,
                     new AstraStarParticleOptions(0x8000FF, 4 * scale, scale, 0.75F, 8,
-                            level.random.nextInt(45), 40), 1 + level.random.nextFloat());
+                            level.random.nextInt(45), 40),
+                    1 + level.random.nextFloat());
         }
     }
 
@@ -820,7 +819,6 @@ public final class StarlessConstellation {
         StarlessNova nova;
         boolean novaLandingLocked;
         boolean normalSaPending;
-        boolean modelActive;
         ResourceLocation pendingSlash;
         boolean pendingNovaAttack;
         int pendingStar;

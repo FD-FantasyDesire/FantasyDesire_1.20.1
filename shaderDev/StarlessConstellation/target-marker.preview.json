@@ -20,7 +20,7 @@
     "EffectMode": 0,
     "LifeOpacity": 1,
     "Selected": 1,
-    "SelectionRadius": 0.95,
+    "SelectionRadius": 1.5,
     "ChargePower": 0,
     "EffectRadius": 1.6,
     "OwnerMarker": 1

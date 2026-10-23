@@ -425,13 +425,16 @@ public final class StarlessConstellationRenderer {
                 float activationAge = (float) ((tick - ACTIVATIONS.getOrDefault(new Activation(session.castId(), i, star.birthTick()),
                         (long) tick - 2000)) / 20);
                 float focusFade = 1;
+                boolean selectable = current == session && star.armed(tick) && session.nova() != null
+                        && session.nova().charging(tick) && mc.player != null
+                        && position.distanceToSqr(mc.player.getEyePosition()) <= session.selectRange() * session.selectRange();
                 if (lit && current == session && selected >= 0 && mc.player != null) {
                     Vec3 delta = position.subtract(mc.player.getEyePosition());
                     double alignment = delta.normalize().dot(mc.player.getLookAngle());
                     focusFade = (float) (1 - 0.75 * Math.max(0, Math.min(1, (alignment - 0.94) / 0.055)));
                 }
                 effects.add(new Effect(position.subtract(origin), tail, (float) ((tick - star.birthTick()) / 20),
-                        lit ? 8 : 1.6F, star.seed(), fade, current == session && selected == i, owner, 0,
+                        lit ? 8 : 1.6F, star.seed(), fade, current == session && selected == i, selectable, 0,
                         new Vec3(Math.max(0, activationAge), focusFade, StarlessStar.SELECT_RADIUS), Vec3.ZERO, lit ? 1 : 0));
             }
             for (int i = 1; i < session.activationOrder().size(); i++) {

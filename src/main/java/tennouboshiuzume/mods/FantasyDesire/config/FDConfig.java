@@ -102,9 +102,11 @@ public final class FDConfig {
 
     /** 永恒庭院：每次施放冻结配置，时长单位 tick、距离单位格、伤害单位近战系数。 */
     public static final class CrimsonGarden {
-        public final ForgeConfigSpec.IntValue opening, duration, maximum, deathExtension, pulseInterval, maxBranches, maxLinks;
+        public final ForgeConfigSpec.IntValue opening, duration, maximum, deathExtension, pulseInterval, maxBranches,
+                maxLinks;
         public final ForgeConfigSpec.DoubleValue radius, growth, captureScale, height, networkReach,
                 pulseDamage, finaleBase, pullSpeed, storageRatio, storageCap;
+
         private CrimsonGarden(ForgeConfigSpec.Builder b) {
             push(b, "slash_art", "eternal_garden", "永恒庭院：链接死亡吞噬成长，实际战斗扣血汇池，终幕统一释放。");
             opening = b.defineInRange("opening", 12, 1, 100);
@@ -113,7 +115,8 @@ public final class FDConfig {
             deathExtension = b.defineInRange("death_extension", 20, 0, 200);
             maxBranches = b.defineInRange("max_branches", 24, 0, 24);
             maxLinks = b.defineInRange("max_links", 4, 1, 4);
-            radius = b.comment("所有花的零阶球形伤害半径，每阶增加 radius_per_stage，最大16格。").defineInRange("node_radius", 4.0, 2.0, 16.0);
+            radius = b.comment("所有花的零阶球形伤害半径，每阶增加 radius_per_stage，最大16格。").defineInRange("node_radius", 4.0, 2.0,
+                    16.0);
             growth = b.comment("每阶半径增量，成长阶段为0到4。").defineInRange("radius_per_stage", 3.0, 0.0, 3.0);
             captureScale = b.comment("球形捕获半径相对伤害半径的比例，最大24格；两者之间渐变着色。").defineInRange("capture_scale", 1.5, 1.0, 1.5);
             networkReach = b.defineInRange("network_reach", 32.0, 24.0, 32.0);
@@ -126,16 +129,19 @@ public final class FDConfig {
             pullSpeed = b.comment("基础水平牵引速度（格/tick），每阶段增加10%，受击退抗性影响。").defineInRange("pull_speed", 0.45, 0.05, 0.8);
             b.pop(3);
         }
+
         public tennouboshiuzume.mods.FantasyDesire.specialeffects.effects.crimsonscythe.CrimsonGardenState.Rules rules() {
             return new tennouboshiuzume.mods.FantasyDesire.specialeffects.effects.crimsonscythe.CrimsonGardenState.Rules(
                     opening.get(), duration.get(), Math.max(duration.get(), maximum.get()), deathExtension.get(),
                     pulseInterval.get(), maxBranches.get(), maxLinks.get());
         }
+
         public tennouboshiuzume.mods.FantasyDesire.specialeffects.effects.crimsonscythe.CrimsonGardenState.Shape shape() {
             return new tennouboshiuzume.mods.FantasyDesire.specialeffects.effects.crimsonscythe.CrimsonGardenState.Shape(
                     radius.get(), growth.get(), captureScale.get(), height.get(), networkReach.get());
         }
     }
+
     /** 心：每 5 tick 按评级概率叠层，上限十八档，每档减伤 5%。 */
     public static class Shin {
         public final ForgeConfigSpec.ConfigValue<Double> reductionPerPoint;
@@ -774,7 +780,7 @@ public final class FDConfig {
                     "SA 深红强袭 (CrimsonStrike) FinalDMG = Base + BladeStat * Ratio * Hardcode Extra Buff");
             huntTargetRange = builder.defineInRange("hunt_target_range", 40.0D, 1.0D, 512.0D);
             huntSeekAngle = builder.defineInRange("hunt_seek_angle", 36.0D, 0.0D, 90.0D);
-            clawDamage = builder.defineInRange("claw_damage", 4.0D, 0.0D, 1000.0D);
+            clawDamage = builder.defineInRange("claw_damage", 1.75D, 0.0D, 1000.0D);
             clawScale = builder.defineInRange("claw_scale", 3.0D, 0.0D, 100.0D);
             builder.pop(3);
         }
@@ -926,11 +932,13 @@ public final class FDConfig {
             starRainInterval = builder.defineInRange("star_rain_interval", 10, 4, 100);
             starSelectRange = builder.defineInRange("star_select_range", 24.0, 8.0, 48.0);
             supernovaRadius = builder.defineInRange("supernova_radius", 6.0, 1.0, 16.0);
-            supernovaDamageRatio = builder.defineInRange("supernova_damage_ratio", 2.0, 0.0, 20.0);
+            builder.comment("普通星辰爆炸固定为施放时单倍刀伤（1A），旧版倍率自动校正。");
+            supernovaDamageRatio = builder.defineInRange("supernova_damage_ratio", 1.0, 1.0, 1.0);
             supernovaHitsPerTarget = builder.defineInRange("supernova_hits_per_target", 3, 1, 12);
-            builder.comment("超新星施放即开始五秒汇聚：斩星每颗延长一秒并增加0.1倍；普通SA每颗延长半秒并增加0.2倍；直接斩核增加0.1倍。续时后剩余倒计时最多十秒，持续斩星不限总汇聚时间；最终倍率最多十倍，封顶后仍计入攻击伤害。基础爆炸半径固定三十二格，每颗新斩碎或普通SA引爆的星辰增加一格，最多六十四格；直接斩核只增加伤害和闪耀程度。");
+            builder.comment(
+                    "超新星基础倍率一倍：斩星每颗存入0.5倍单倍刀伤、延长一秒并增加0.1倍；普通SA每颗存入第四刀伤害、延长半秒并增加0.1倍；直接斩核增加0.1倍。普通星辰爆炸每颗先叠五层虚空强袭，最终引爆先追加十层。续时后剩余倒计时最多十秒，持续斩星不限总汇聚时间；最终倍率最多十倍，封顶后仍计入攻击伤害。基础爆炸半径固定三十二格，每颗新斩碎或普通SA引爆的星辰增加一格，最多六十四格；直接斩核只增加伤害和闪耀程度。");
             finalNovaRadius = builder.defineInRange("final_nova_radius", 32.0, 32.0, 32.0);
-            finalNovaBaseMultiplier = builder.defineInRange("final_nova_base_multiplier", 2.0, 2.0, 2.0);
+            finalNovaBaseMultiplier = builder.defineInRange("final_nova_base_multiplier", 1.0, 1.0, 1.0);
             builder.pop(3);
         }
 

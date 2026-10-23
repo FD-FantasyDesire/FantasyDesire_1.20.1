@@ -13,7 +13,7 @@ import tennouboshiuzume.mods.FantasyDesire.specialeffects.effects.crimsonscythe.
 import tennouboshiuzume.mods.FantasyDesire.specialeffects.effects.crimsonscythe.CrimsonGardenState.*;
 import static tennouboshiuzume.mods.FantasyDesire.specialeffects.effects.crimsonscythe.CrimsonGardenState.*;
 
-/** 协议17：服务端树快照，节点局部坐标，实体世界坐标，所有时间为游戏 tick。 */
+/** 协议18：中心花范围放大且仅中心引爆；节点局部坐标，实体世界坐标，时间为游戏 tick。 */
 public final class CrimsonGardenMessages {
     private CrimsonGardenMessages() { }
     public static boolean valid(Vec3 p) {

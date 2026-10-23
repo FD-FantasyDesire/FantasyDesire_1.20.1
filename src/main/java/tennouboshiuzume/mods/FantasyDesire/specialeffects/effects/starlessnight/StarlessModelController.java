@@ -2,6 +2,8 @@ package tennouboshiuzume.mods.FantasyDesire.specialeffects.effects.starlessnight
 
 import mods.flammpfeil.slashblade.event.SlashBladeEvent;
 import mods.flammpfeil.slashblade.item.ItemSlashBlade;
+import mods.flammpfeil.slashblade.registry.combo.ComboState;
+import mods.flammpfeil.slashblade.util.TimeValueHelper;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
@@ -41,6 +43,8 @@ public final class StarlessModelController {
         final ResourceLocation dimension;
         boolean normalSa;
         long normalDeadline;
+        ResourceLocation slashCombo;
+        long slashActionTick, slashEndTick;
 
         Demand(ServerPlayer owner, ItemStack blade) {
             this.owner = owner;
@@ -82,16 +86,34 @@ public final class StarlessModelController {
         reconcile(owner);
     }
 
-    /** 只在已接受的动作中调用，覆盖起手与延迟斩光。 */
-    public static void beginConstellation(ServerPlayer owner) {
-        if (acquire(owner) != null) reconcile(owner);
+    /** 巨型剑刃只覆盖本次被接受的选星挥刀动画，不延续到后摇等待或整个汇聚期。 */
+    public static void beginConstellation(ServerPlayer owner, ComboState combo) {
+        if (owner == null || combo == null) return;
+        ResourceLocation id = ComboState.getRegistryKey(combo);
+        float speed = combo.getSpeed();
+        if (id == null || !Float.isFinite(speed) || speed <= 0) return;
+        double ticks = TimeValueHelper.getTicksFromFrames(
+                Math.abs((double) combo.getEndFrame() - combo.getStartFrame())) / speed;
+        // 异常动作最多保留两秒；正常动作使用实际动画长度，排除 timeout 额外等待。
+        int duration = (int) Math.max(1, Math.min(40, Math.ceil(ticks)));
+        Demand demand = acquire(owner);
+        if (demand == null) return;
+        owner.getMainHandItem().getCapability(ItemSlashBlade.BLADESTATE).ifPresent(state -> {
+            demand.slashCombo = id;
+            demand.slashActionTick = state.getLastActionTime();
+            demand.slashEndTick = owner.level().getGameTime() + duration;
+        });
+        reconcile(owner);
     }
 
     /** BladeMotionEvent 尚可被取消；只有实际 clickAction 执行后才释放普通 SA 的需求。 */
     public static void onAcceptedCombo(LivingEntity entity, ResourceLocation combo) {
         if (!(entity instanceof ServerPlayer owner)) return;
         Demand demand = DEMANDS.get(owner.getUUID());
-        if (demand != null && !normalCombo(combo)) demand.normalSa = false;
+        if (demand != null) {
+            demand.slashCombo = null;
+            if (!normalCombo(combo)) demand.normalSa = false;
+        }
         reconcile(owner);
     }
 
@@ -115,7 +137,12 @@ public final class StarlessModelController {
                 && blade.getCapability(ItemSlashBlade.BLADESTATE)
                         .map(state -> normalCombo(state.getComboSeq()) && !state.isBroken() && !state.isSealed()).orElse(false);
         demand.normalSa = normal;
-        boolean constellation = StarlessConstellation.needsHugeModel(owner);
+        boolean constellation = demand.slashCombo != null && owner.level().getGameTime() < demand.slashEndTick
+                && blade.getCapability(ItemSlashBlade.BLADESTATE)
+                        .map(state -> demand.slashCombo.equals(state.getComboSeq())
+                                && demand.slashActionTick == state.getLastActionTime()
+                                && !state.isBroken() && !state.isSealed()).orElse(false);
+        if (!constellation) demand.slashCombo = null;
         if (!normal && !constellation) {
             DEMANDS.remove(owner.getUUID());
             apply(blade, false);
@@ -141,7 +168,6 @@ public final class StarlessModelController {
 
     private static void release(ServerPlayer owner) {
         Demand demand = DEMANDS.remove(owner.getUUID());
-        StarlessConstellation.releaseModelDemand(owner);
         if (demand != null) apply(demand.blade, false);
     }
 

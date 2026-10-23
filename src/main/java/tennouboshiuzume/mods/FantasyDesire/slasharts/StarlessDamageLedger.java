@@ -40,6 +40,7 @@ public final class StarlessDamageLedger {
         }
 
         public float damage() { return damage; }
+        public int count() { return count; }
         public void commit() { committed = true; }
 
         @Override

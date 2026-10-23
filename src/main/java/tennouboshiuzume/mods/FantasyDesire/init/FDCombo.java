@@ -205,6 +205,15 @@ public class FDCombo extends ComboStateRegistry {
                                                         .put(0, AttackManager::playQuickSheathSoundAction).build())
                                         .releaseAction(ComboState::releaseActionQuickCharge)::build);
         // 虹光星雨
+        // 素雪超 SA：首帧创建独立十秒轰击会话，短起手后恢复自由行动。
+        public static final RegistryObject<ComboState> RAINBOW_BOMBARDMENT = FD_COMBO_STATES.register("rainbow_bombardment",
+                        ComboState.Builder.newInstance().startAndEnd(2200, 2218).priority(120)
+                                        .next(entity -> SlashBlade.prefix("none"))
+                                        .nextOfTimeout(entity -> SlashBlade.prefix("none"))
+                                        .addTickAction(ComboState.TimeLineTickAction.getBuilder()
+                                                        .put(0, tennouboshiuzume.mods.FantasyDesire.specialeffects.effects.puresnow.RainbowBombardment::begin)
+                                                        .build())::build);
+
         public static final RegistryObject<ComboState> RAINBOW_STAR = FD_COMBO_STATES.register("rainbow_star",
                         ComboState.Builder.newInstance().startAndEnd(0, 1).priority(50)
                                         .motionLoc(DefaultResources.ExMotionLocation)

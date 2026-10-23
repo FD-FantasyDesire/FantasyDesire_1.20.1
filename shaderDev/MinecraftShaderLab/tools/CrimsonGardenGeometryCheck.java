@@ -22,7 +22,7 @@ public final class CrimsonGardenGeometryCheck {
             Node n=nodes.get(i);P root=CrimsonGardenGeometry.point(n.position());b.node(i);
             CrimsonGardenGeometry.networkTether(b,root,root.add(3,1,2),.6,12,detail);
         }
-        CrimsonGardenGeometry.gathering(b,nodes,finale,detail);CrimsonGardenGeometry.rupture(b,finale,32,detail);
+        CrimsonGardenGeometry.gathering(b,nodes,finale,detail);CrimsonGardenGeometry.rupture(b,nodes,tennouboshiuzume.mods.FantasyDesire.specialeffects.effects.crimsonscythe.CrimsonGardenState.Shape.defaults(),finale,detail);
         return b.finish();
     }
     public static void main(String[] args) {
@@ -57,21 +57,57 @@ public final class CrimsonGardenGeometryCheck {
         Mesh rootMesh=roots.finish();validate(rootMesh);vertices+=rootMesh.vertices();
         if(rootMesh.vertices()==0)throw new AssertionError("空间根须为空");
         for(int i=0;i<rootMesh.data().length;i+=9)if(!Float.isFinite(rootMesh.data()[i+1]))throw new AssertionError("空间根须高度非法");
-        if(vertices+dynamic(nodes,20,true).vertices()>560000)throw new AssertionError("单网络总顶点预算");
-        for(int age:new int[]{0,10,19,20,25,40})validate(dynamic(nodes,age,true));
-        Builder volume=new Builder();CrimsonGardenGeometry.rupture(volume,25,32,true);
+        int peak=0;
+        for(int age:new int[]{0,10,19,20,25,30,35,39,40}) {
+            Mesh mesh=dynamic(nodes,age,true);validate(mesh);peak=Math.max(peak,mesh.vertices());
+            if(vertices+mesh.vertices()>560000)throw new AssertionError("单网络总顶点预算 age="+age);
+        }
+        for(int age:new int[]{20,25,30,35,39})for(boolean detail:new boolean[]{true,false}) {
+            Builder network=new Builder(),single=new Builder();
+            CrimsonGardenGeometry.rupture(network,nodes,Shape.defaults(),age,detail);
+            CrimsonGardenGeometry.rupture(single,List.of(nodes.get(0)),Shape.defaults(),age,detail);
+            Mesh cloud=network.finish();
+            if(!Arrays.equals(cloud.data(),single.finish().data()))throw new AssertionError("分支不应产生额外爆炸几何");
+            for(int i=8;i<cloud.data().length;i+=9)
+                if(Float.floatToRawIntBits(cloud.data()[i])>>>24!=0)throw new AssertionError("爆炸顶点必须归属于初始中心花");
+        }
+        P crown=CrimsonGardenGeometry.nodeCrown(nodes.get(0));
+        Builder volume=new Builder();CrimsonGardenGeometry.rupture(volume,List.of(nodes.get(0)),Shape.defaults(),35,true);
         float minY=Float.POSITIVE_INFINITY,maxY=Float.NEGATIVE_INFINITY;
         float[] data=volume.finish().data();
         for(int i=0;i<data.length;i+=9) {
             int kind=Float.floatToRawIntBits(data[i+8])>>16&255;
-            if(kind==5||kind==10)throw new AssertionError("爆发不应保留尖锐粒子或碎屑");
+            if(kind==5||kind==10||kind==9)throw new AssertionError("爆发不应保留尖锐粒子或碎屑");
             if(kind==8||kind==11){minY=Math.min(minY,data[i+1]);maxY=Math.max(maxY,data[i+1]);}
         }
         if(maxY-minY<6)throw new AssertionError("爆发必须有三维高度");
-        Builder ended=new Builder();CrimsonGardenGeometry.gathering(ended,nodes,40,true);CrimsonGardenGeometry.rupture(ended,40,32,true);
+        if(Math.abs((minY+maxY)*.5-nodes.get(0).position().y())>.3)throw new AssertionError("完全展开后的爆炸云未对齐真实伤害球域");
+        for(int stage:new int[]{0,4}) {
+            var flower=CrimsonGardenReference.nodes(1,stage).get(0);
+            double radius=CrimsonGardenState.radius(flower,Shape.defaults()),maxDistance=0;
+            Builder extent=new Builder();CrimsonGardenGeometry.rupture(extent,List.of(flower),Shape.defaults(),35,true);
+            float[] cloud=extent.finish().data();
+            for(int i=0;i<cloud.length;i+=9) {
+                int kind=Float.floatToRawIntBits(cloud[i+8])>>16&255;
+                if(kind==9)throw new AssertionError("不应生成圆环震波");
+                double distance=new P(cloud[i],cloud[i+1],cloud[i+2]).sub(CrimsonGardenGeometry.point(flower.position())).length();
+                if(distance>radius+.001)throw new AssertionError("爆炸云超出实际伤害球域");
+                maxDistance=Math.max(maxDistance,distance);
+            }
+            if(maxDistance<radius*.95)throw new AssertionError("爆炸云没有扩展到实际伤害范围");
+        }
+        Builder stars=new Builder();stars.camera(new P(0,5,12));
+        CrimsonGardenGeometry.soul(stars,new P(4,1,3),crown,12,1.7);Mesh starMesh=stars.finish();validate(starMesh);
+        Set<Integer> materials=new HashSet<>();
+        for(int i=8;i<starMesh.data().length;i+=9)materials.add(Float.floatToRawIntBits(starMesh.data()[i])>>16&255);
+        if(!materials.containsAll(Set.of(5,10,12,13)))throw new AssertionError("三角星缺少长臂、亮核、柔光或拖尾");
+        Builder ended=new Builder();CrimsonGardenGeometry.gathering(ended,nodes,40,true);CrimsonGardenGeometry.rupture(ended,nodes,Shape.defaults(),40,true);
         if(ended.vertices()!=0)throw new AssertionError("终幕40刻动态残留");
         double[] ms=new double[60];for(int i=0;i<80;i++)dynamic(nodes,10,true);
         for(int i=0;i<ms.length;i++){long t=System.nanoTime();dynamic(nodes,10,true);ms[i]=(System.nanoTime()-t)/1e6;}
-        Arrays.sort(ms);System.out.printf(Locale.ROOT,"CrimsonGardenGeometryCheck PASS nodes=25 vertices=%d dynamic CPU median=%.3f p95=%.3f ms%n",vertices,ms[30],ms[57]);
+        Arrays.sort(ms);System.out.printf(Locale.ROOT,"CrimsonGardenGeometryCheck PASS nodes=25 vertices=%d peakDynamic=%d dynamic CPU median=%.3f p95=%.3f ms%n",vertices,peak,ms[30],ms[57]);
+        for(int i=0;i<30;i++)dynamic(nodes,35,true);
+        for(int i=0;i<ms.length;i++){long t=System.nanoTime();dynamic(nodes,35,true);ms[i]=(System.nanoTime()-t)/1e6;}
+        Arrays.sort(ms);System.out.printf(Locale.ROOT,"CrimsonGardenGeometryCheck cloud CPU median=%.3f p95=%.3f ms%n",ms[30],ms[57]);
     }
 }

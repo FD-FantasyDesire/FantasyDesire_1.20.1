@@ -10,12 +10,15 @@ uniform float TimeSeconds; // 游戏秒。
 uniform float Radius;
 uniform float GrowthStep;
 uniform float CaptureScale;
+uniform float CenterRangeScale;
 uniform float NodeCount;
 uniform float NodeX[25];
 uniform float NodeY[25];
 uniform float NodeZ[25];
 uniform float NodeParents[25];
 uniform float NodeStages[25];
+uniform float NodeAges[25]; // 游戏 tick。
+uniform float NodeSeeds[25]; // 与花体共用的固定形态种子。
 uniform float Reveal;
 uniform float Opacity;
 uniform float Charge; // 冻结或实时伤害池比例，0—1。
@@ -38,14 +41,11 @@ void main() {
     vec3 dark=vec3(.024,.0005,.003);
     vec3 emission=vec3(.4,.002,.016)*(.7+.1*stage+.5*Charge);
     if(material==6) {
-        int owner;float mask=fieldCoverage(fieldPosition,owner);
+        float mask=fieldCoverage(fieldPosition);
         if(mask<.0001)discard;
-        coverage*=mask;
-        vec2 energy=fluid(fieldPosition,t,owner);
-        alpha=.97+.015*Charge;
-        dark=vec3(.0022,.00015,.0008);
-        emission=vec3(.22,.0008,.012)*(.012+energy.x*.14)+vec3(.46,.0015,.023)*energy.y*(.65+.35*Charge);
-        emission+=vec3(.024,.0002,.002)*energy.x*growth;
+        if(FinaleAge>=0.0&&Cancelled<.5)coverage*=1.0-smoothstep(20.0,40.0,FinaleAge);
+        fragColor=crimsonSurface(fieldPosition,t,coverage*mask);
+        return;
     } else if(material==7) {
         int parent=clamp(int(NodeParents[nodeId]+.5),0,24);
         vec3 a=node(nodeId),b=node(parent);
@@ -62,17 +62,21 @@ void main() {
         alpha=.72;emission*=.4+flow*.4+rim*.4;
     } else if(material==8||material==11) {
         float age=max(0.0,FinaleAge-20.0);
-        float fade=1.0-smoothstep(2.0,20.0,age);
+        float fade=1.0-smoothstep(10.0,20.0,age);
         vec3 p=fieldPosition*1.8;
         float turbulence=.5+.25*sin(p.x*2.1+sin(p.z*2.4)+t*7.0)+.25*sin(p.y*3.0-p.z+t*4.0);
         float veins=pow(clamp(turbulence,0.0,1.0),3.0);
         alpha=(material==8?.90:.24)*fade;
         dark=vec3(.001,0,.001);
         emission=vec3(.75,.006,.032)*fade*(material==8?.04+.32*rim: .12+veins*.60+rim*.40);
-    } else if(material==9) {
-        alpha=.08;emission=vec3(.24,.002,.012)*(1.0-smoothstep(20.0,40.0,FinaleAge));
-    } else if(material==5||material==10) {
-        alpha=.13;emission=vec3(1.0,.055,.13)*(1.0+Charge);
+    } else if(material==5) {
+        alpha=.10;emission=vec3(1.5,.16,.25)*(1.1+.4*Charge);
+    } else if(material==10) {
+        alpha=.025;emission=vec3(.42,.008,.035);
+    } else if(material==12) {
+        alpha=.015;emission=vec3(.22,.005,.025);
+    } else if(material==13) {
+        alpha=.18;emission=vec3(1.0,.80,.84)*1.8;
     } else {
         alpha=.65;emission=vec3(.7,.003,.03)*(.6+flow+growth);
     }

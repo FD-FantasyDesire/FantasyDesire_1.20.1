@@ -1,0 +1,48 @@
+{
+  "shader": "assets/rainbowbombardment/shaders/core/main.json",
+  "target": "screen",
+  "geometry": {
+    "copies": 2048,
+    "shader": "assets/rainbowbombardment/shaders/core/filaments.json",
+    "quadsPerInstance": 2048
+  },
+  "state": {
+    "depthWrite": false,
+    "depthTest": false,
+    "cull": false
+  },
+  "scene": {
+    "entity": true,
+    "background": true,
+    "terrain": true,
+    "terrainRadius": 12
+  },
+  "camera": {
+    "yaw": 18,
+    "distance": 27,
+    "pitch": 20,
+    "fov": 52
+  },
+  "uniforms": {
+    "Feedback": 0,
+    "Cinematic": 0,
+    "RaySteps": 80,
+    "RepeatPreview": 1,
+    "InstanceCount": 1,
+    "Source": [
+      -6.4,
+      10.8,
+      -1.8
+    ]
+  },
+  "bindings": {
+    "InverseViewProjection": "inverse_view_projection",
+    "CameraPosition": "camera_position",
+    "SkillAge": "seconds"
+  },
+  "textures": {
+    "DepthSampler": "@scene_depth",
+    "GeometrySampler": "@geometry_color",
+    "SceneSampler": "@scene_color"
+  }
+}

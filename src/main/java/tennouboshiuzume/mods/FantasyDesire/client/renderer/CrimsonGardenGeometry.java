@@ -9,7 +9,6 @@ import tennouboshiuzume.mods.FantasyDesire.specialeffects.effects.crimsonscythe.
 /** 低细分能量花庭网格。无 Minecraft/GL 依赖，正式渲染与 ShaderLab 参考网格共用。 */
 public final class CrimsonGardenGeometry {
     private CrimsonGardenGeometry() { }
-    private static final P[] MOTE_SPHERE=moteSphere();
     public record P(double x, double y, double z) {
         public P add(P p) { return new P(x+p.x,y+p.y,z+p.z); }
         public P add(double a,double b,double c) { return new P(x+a,y+b,z+c); }
@@ -25,6 +24,13 @@ public final class CrimsonGardenGeometry {
     public record Mesh(float[] data) { public int vertices() { return data.length/9; } }
     public static final class Builder {
         private float[] data=new float[65536]; private int count, node;
+        private P camera=new P(15,21,26);
+        /** 动态粒子面向实际镜头；离线参考默认匹配预览相机。 */
+        public void camera(P position) {
+            if(position==null||!Double.isFinite(position.x)||!Double.isFinite(position.y)||!Double.isFinite(position.z))
+                throw new IllegalArgumentException("非有限粒子相机");
+            camera=position;
+        }
         public void node(int id) { if(id<0||id>=25)throw new IllegalArgumentException("节点越界");node=id; }
         public void vertex(P p,P normal,P root,int kind,double weight) {
             if(count+9>9_000_000)throw new IllegalStateException("血庭顶点预算越界");
@@ -89,13 +95,23 @@ public final class CrimsonGardenGeometry {
         for(int i=0;i<=segments;i++){double t=(double)i/segments;path.add(bezier(a,c1,c2,end,t));widths[i]=Math.max(0.0004,radius*Math.pow(1-t,0.8));}
         tube(b,path,widths,flatten,sides,kind,root);
     }
+    private static P flowerCrown(P base,double scale,double seed) {
+        return base.add((variation(seed,2)-.5)*.16*scale,(.54+.16*variation(seed,3))*scale,
+                (variation(seed,4)-.5)*.16*scale);
+    }
+    /** 花体、花冠焦点与地表根脉使用同一个固定形态种子。 */
+    public static double nodeSeed(Node node) { return node.id()*17.17+1.7; }
+    /** 与花瓣实际起点共用固定种子，终幕各项效果始终聚焦在展开的花冠。 */
+    public static P nodeCrown(Node node) {
+        double scale=node.id()==0?4.6*(1+node.stage()*.08):.42+node.stage()*.34;
+        return flowerCrown(point(node.position()).add(0,.035,0),scale,nodeSeed(node));
+    }
     /** 多层错落的外卷花被、向上回弯的尖细花丝；每朵花独立形态，没有末端球体。 */
     public static void flower(Builder b,P base,double scale,double seed,double open,boolean detailed){
         if(scale<.015)return;
         int segments=detailed?(scale>1.2?14:8):4;
-        int petals=9+(int)(variation(seed,0)*3),filaments=7+(int)(variation(seed,1)*3);
-        P head=base.add((variation(seed,2)-.5)*.16*scale,(.54+.16*variation(seed,3))*scale,
-                (variation(seed,4)-.5)*.16*scale);
+        int petals=14+(int)(variation(seed,0)*4),filaments=12+(int)(variation(seed,1)*4);
+        P head=flowerCrown(base,scale,seed);
         curve(b,base,base.add(0,.2*scale,0),head.add(0,-.2*scale,0),head,.018*scale,detailed?5:3,3,2,base,1);
         for(int j=0;j<petals;j++){
             int lane=16+j*10;
@@ -118,15 +134,15 @@ public final class CrimsonGardenGeometry {
             tube(b,path,widths,.48,3,3,base);
         }
         for(int j=0;j<filaments;j++){
-            int lane=160+j*8;
+            int lane=256+j*8;
             double a=seed+.28+(j+(variation(seed,lane)-.5)*.6)*Math.PI*2/filaments;
             P radial=new P(Math.cos(a),0,Math.sin(a)),side=new P(-radial.z,0,radial.x);
             double reach=scale*(.76+.36*variation(seed,lane+1))*open;
             double height=scale*(.65+.37*variation(seed,lane+2));
             double lean=(variation(seed,lane+3)-.5)*.25*scale;
-            P tip=head.add(radial.mul(reach*(.52+.24*variation(seed,lane+4)))).add(side.mul(lean)).add(0,height,0);
-            curve(b,head,head.add(radial.mul(reach*.8)).add(side.mul(-lean*.5)).add(0,-.02*scale,0),
-                    head.add(radial.mul(reach*(1.10+.20*variation(seed,lane+5)))).add(side.mul(lean)).add(0,height*.8,0),
+            P tip=head.add(radial.mul(reach*(.28+.16*variation(seed,lane+4)))).add(side.mul(lean)).add(0,height,0);
+            curve(b,head,head.add(radial.mul(reach*.58)).add(side.mul(-lean*.5)).add(0,-.02*scale,0),
+                    head.add(radial.mul(reach*(.74+.15*variation(seed,lane+5)))).add(side.mul(lean)).add(0,height*.8,0),
                     tip,(.024+.006*variation(seed,lane+6))*scale,segments+2,3,4,base,.65);
         }
     }
@@ -149,14 +165,17 @@ public final class CrimsonGardenGeometry {
         }
     }
     public static void soul(Builder b,P from,P to,double age,double seed){
-        double t=Math.max(0,Math.min(1,age/24));
-        P bend=new P(Math.cos(seed)*.3,.8+seed%3*.12,Math.sin(seed)*.3);
-        List<P> trail=new ArrayList<>();
-        for(int i=0;i<=8;i++) {
-            double u=Math.max(0,t-(8-i)*.018);
-            trail.add(from.mix(to,u).add(bend.mul(Math.sin(Math.PI*u))));
+        if(age<=0||age>=24)return;
+        for(int star=0;star<3;star++) {
+            double t=Math.max(0,Math.min(1,(age-star*1.8)/(24-star*1.8)));
+            P bend=new P(Math.cos(seed+star)*(.3+star*.16),.8+star*.22,Math.sin(seed+star)*(.3+star*.16));
+            List<P> trail=new ArrayList<>();
+            for(int i=0;i<=8;i++) {
+                double u=Math.max(0,t-(8-i)*.032);
+                trail.add(from.mix(to,u).add(bend.mul(Math.sin(Math.PI*u))));
+            }
+            moteTrail(b,trail,(.22-star*.035)*Math.pow(Math.sin(Math.PI*t),.45),from);
         }
-        moteTrail(b,trail,.04*Math.sin(Math.PI*t),from);
     }
     /** 离线参考地面导出；游戏内地面改用深度投影，不调用此网格任务。 */
     private static final class GroundBuild {
@@ -241,7 +260,7 @@ public final class CrimsonGardenGeometry {
                 open*=1-.7*smooth(0,20,finale);
             }
         }
-        flower(b,root,size,node.id()*17.17+1.7,open,detailed);
+        flower(b,root,size,nodeSeed(node),open,detailed);
     }
     /** 离开地表的三维弧形根须；与沿链汇聚粒子使用完全相同的路径。 */
     public static void networkRoot(Builder b,Node child,Node parent,boolean detailed) {
@@ -258,38 +277,45 @@ public final class CrimsonGardenGeometry {
         // 永久链接仅在最初八刻伸展；复用原有双股几何的完全伸展状态。
         tether(b,root,target,width,Math.min(12,age),detailed);
     }
-    /** 小型圆头与短细拖尾，不再生成长臂星芒或尖刺碎片。 */
+    /** 面向镜头的三臂星：红色长臂、亮核和柔光，双层细拖尾沿实际飞行路径延伸。 */
     private static void moteTrail(Builder b,List<P> trail,double size,P root) {
         if(size<.001||trail.size()<2)return;
+        size*=1.7;
         double[] widths=new double[trail.size()];
-        for(int i=0;i<widths.length;i++)widths[i]=.001+size*.22*Math.pow(i/(double)(widths.length-1),1.5);
+        for(int i=0;i<widths.length;i++)widths[i]=size*.13*Math.pow(i/(double)(widths.length-1),1.5);
         for(int i=1;i<trail.size();i++) {
             P from=trail.get(i-1),to=trail.get(i),delta=to.sub(from);
             if(delta.length()<.001)continue;
-            P side=delta.cross(Math.abs(delta.unit().y)<.9?new P(0,1,0):new P(1,0,0)).unit();
-            for(int plane=0;plane<2;plane++) {
-                P u=plane==0?side:delta.unit().cross(side).unit();
+            P side=delta.cross(b.camera.sub(from.mix(to,.5)));
+            if(side.length()<1e-6)side=delta.cross(Math.abs(delta.unit().y)<.9?new P(0,1,0):new P(1,0,0));
+            side=side.unit();
+            for(int layer=0;layer<2;layer++) {
+                P u=side.mul(layer==0?2.8:1);int kind=layer==0?10:5;
                 P a=from.add(u.mul(widths[i-1])),c=to.sub(u.mul(widths[i]));
                 P d=from.sub(u.mul(widths[i-1])),e=to.add(u.mul(widths[i]));
-                b.tri(a,d,c,root,5);b.tri(a,c,e,root,5);
-                b.tri(a,c,d,root,5);b.tri(a,e,c,root,5);
+                b.tri(a,d,c,root,kind);b.tri(a,c,e,root,kind);
+                b.tri(a,c,d,root,kind);b.tri(a,e,c,root,kind);
             }
         }
         P head=trail.get(trail.size()-1);
-        for(P p:MOTE_SPHERE)b.vertex(head.add(p.mul(size)),p,root,5,1);
+        P normal=b.camera.sub(head).unit(),forward=head.sub(trail.get(trail.size()-2));
+        forward=forward.sub(normal.mul(forward.dot(normal)));
+        if(forward.length()<1e-6)forward=normal.cross(Math.abs(normal.y)<.9?new P(0,1,0):new P(1,0,0));
+        forward=forward.unit();P side=normal.cross(forward).unit();
+        star(b,head,forward,side,size*1.65,root,12);
+        star(b,head,forward,side,size,root,5);
+        star(b,head,forward,side,size*.28,root,13);
     }
-    private static P[] moteSphere() {
-        int rings=3,sides=6;List<P> vertices=new ArrayList<>();
-        for(int j=0;j<rings;j++)for(int i=0;i<sides;i++) {
-            P a=roundPoint(i,sides,j,rings),c=roundPoint(i+1,sides,j+1,rings);
-            P d=roundPoint(i,sides,j+1,rings),e=roundPoint(i+1,sides,j,rings);
-            vertices.addAll(List.of(a,c,d,a,e,c));
+    private static void star(Builder b,P center,P forward,P side,double size,P root,int kind) {
+        P[] outline=new P[6];
+        for(int i=0;i<6;i++) {
+            double angle=i*Math.PI/3,r=size*(i%2==0?1:.18);
+            outline[i]=center.add(forward.mul(Math.cos(angle)*r)).add(side.mul(Math.sin(angle)*r));
         }
-        return vertices.toArray(P[]::new);
-    }
-    private static P roundPoint(int i,int sides,int j,int rings) {
-        double a=i*Math.PI*2/sides,t=j*Math.PI/rings;
-        return new P(Math.cos(a)*Math.sin(t),Math.cos(t),Math.sin(a)*Math.sin(t));
+        for(int i=0;i<6;i++) {
+            b.tri(center,outline[i],outline[(i+1)%6],root,kind);
+            b.tri(center,outline[(i+1)%6],outline[i],root,kind);
+        }
     }
     private static List<P> rootPath(List<Node> nodes,Node flower) {
         List<P> path=new ArrayList<>();path.add(point(flower.position()).add(0,.28,0));
@@ -298,7 +324,7 @@ public final class CrimsonGardenGeometry {
                 path.add(point(CrimsonGardenState.rootPoint(n.position(),nodes.get(n.parent()).position(),n.id(),
                         i/(double)CrimsonGardenState.ROOT_SEGMENTS)).add(0,.28,0));
         }
-        path.add(new P(0,1.5,0));return path;
+        path.add(nodeCrown(nodes.get(0)));return path;
     }
     private static P along(List<P> path,double[] distances,double t) {
         double target=Math.max(0,Math.min(1,t))*distances[distances.length-1];
@@ -318,8 +344,8 @@ public final class CrimsonGardenGeometry {
                 double head=(finale-k*.9)/flight;
                 if(head<=0||head>=1)continue;
                 List<P> trail=new ArrayList<>();
-                for(int j=0;j<=6;j++)trail.add(along(path,distances,head-(6-j)*.012));
-                moteTrail(b,trail,.045,from);
+                for(int j=0;j<=6;j++)trail.add(along(path,distances,head-(6-j)*.026));
+                moteTrail(b,trail,.16,from);
             }
         }
         b.node(0);
@@ -328,55 +354,50 @@ public final class CrimsonGardenGeometry {
             double head=(finale-birth)/flight;
             if(head<=0||head>=1)continue;
             double angle=i*2.399963+wave*.3,r=8+variation(i,4)*7;
-            P from=new P(Math.cos(angle)*r,.4+variation(i,5)*7,Math.sin(angle)*r),to=new P(0,1.5,0);
+            P from=new P(Math.cos(angle)*r,.4+variation(i,5)*7,Math.sin(angle)*r),to=nodeCrown(nodes.get(0));
             List<P> trail=new ArrayList<>();
             for(int j=0;j<=6;j++) {
-                double t=Math.max(0,head-(6-j)*.012);
+                double t=Math.max(0,head-(6-j)*.026);
                 trail.add(from.mix(to,t));
             }
-            moteTrail(b,trail,.035+variation(i,6)*.025,new P(0,0,0));
+            moteTrail(b,trail,.13+variation(i,6)*.055,new P(0,0,0));
         }
     }
-    /** 三维闭合的膨胀暗核与多瓣焰云；爆发不再生成尖锐碎屑。 */
-    public static void rupture(Builder b,double finale,double radius,boolean detailed) {
+    /** 只有初始中心花从原花冠起爆，膨胀到中心的冻结伤害球域。 */
+    public static void rupture(Builder b,List<Node> nodes,Shape shape,double finale,boolean detailed) {
         if(finale<20||finale>=40)return;
-        b.node(0);double age=finale-20;
-        P root=new P(0,.1,0);
-        double expansion=1-Math.exp(-(age+.3)*.24),size=(3+radius*.22)*expansion;
-        // 外层先画，暗核后画；每层封闭，近距离镜头进入时仍有内侧表面。
+        Node n=nodes.get(0);b.node(0);
+        double age=finale-20,expansion=smooth(0,11,age+.5);
+        P root=point(n.position()),center=nodeCrown(n).mix(root,expansion);
+        double size=CrimsonGardenState.radius(n,shape)*expansion;
+        if(size<.002)return;
+        int lat=detailed?12:5,lon=detailed?32:12;
+        // 外层先画；分支仅参与汇流，不生成爆炸云或额外冲击波。
         for(int layer=2;layer>=0;layer--) {
-            int lat=detailed?16:9,lon=detailed?48:24;
+            P[][] grid=new P[lat+1][lon+1];
+            for(int j=0;j<=lat;j++)for(int i=0;i<=lon;i++)
+                grid[j][i]=cloud(i/(double)lon,j/(double)lat,size,age,layer,center);
             for(int j=0;j<lat;j++)for(int i=0;i<lon;i++) {
-                P a=cloud(i/(double)lon,j/(double)lat,size,age,layer);
-                P c=cloud((i+1.0)/lon,(j+1.0)/lat,size,age,layer);
-                P d=cloud(i/(double)lon,(j+1.0)/lat,size,age,layer);
-                P e=cloud((i+1.0)/lon,j/(double)lat,size,age,layer);
+                P a=grid[j][i],c=grid[j+1][i+1],d=grid[j+1][i],e=grid[j][i+1];
                 int kind=layer==0?8:11;
-                cloudTri(b,a,d,c,root,kind,age);cloudTri(b,a,c,e,root,kind,age);
+                cloudTri(b,a,d,c,root,kind,center);
+                cloudTri(b,a,c,e,root,kind,center);
             }
         }
-        int count=detailed?128:64;double r=1+radius*age/20,width=.3+age*.04;
-        for(int i=0;i<count;i++) {
-            double a=i*Math.PI*2/count,c=(i+1)*Math.PI*2/count;
-            P p=new P(Math.cos(a)*r,.25,Math.sin(a)*r),q=new P(Math.cos(c)*r,.25,Math.sin(c)*r);
-            P v=new P(Math.cos(a)*(r+width),.25,Math.sin(a)*(r+width)),w=new P(Math.cos(c)*(r+width),.25,Math.sin(c)*(r+width));
-            b.tri(p,q,w,root,9);b.tri(p,w,v,root,9);
-        }
     }
-    private static void cloudTri(Builder b,P a,P c,P d,P root,int kind,double age) {
-        P center=new P(0,1.5+age*.055,0);
+    private static void cloudTri(Builder b,P a,P c,P d,P root,int kind,P center) {
         for(int side=0;side<2;side++) {
             double sign=side==0?-1:1;
             for(P p:side==0?List.of(a,c,d):List.of(a,d,c)) {
-                P n=p.sub(center);n=new P(n.x,n.y/(.82*.82),n.z).unit().mul(sign);
+                P n=p.sub(center).unit().mul(sign);
                 b.vertex(p,n,root,kind,1);
             }
         }
     }
-    private static P cloud(double u,double v,double size,double age,int layer) {
+    private static P cloud(double u,double v,double size,double age,int layer,P crown) {
         double a=u*Math.PI*2,t=v*Math.PI,s=Math.sin(t);
-        double lobes=1+.08*Math.sin(a*7+t*5-age*.22)*s+.04*Math.cos(a*11-t*8+age*.15)*s;
-        double r=size*(layer==0?.52:layer==1?.84:1.10)*lobes;
-        return new P(Math.cos(a)*s*r,1.5+Math.cos(t)*r*.82+age*.055,Math.sin(a)*s*r);
+        double lobes=.92+.055*Math.sin(a*7+t*5-age*.22)*s+.025*Math.cos(a*11-t*8+age*.15)*s;
+        double r=size*(layer==0?.54:layer==1?.80:1.0)*lobes;
+        return crown.add(Math.cos(a)*s*r,Math.cos(t)*r,Math.sin(a)*s*r);
     }
 }
