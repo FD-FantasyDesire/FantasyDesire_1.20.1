@@ -17,6 +17,7 @@ import tennouboshiuzume.mods.FantasyDesire.init.FDEntitys;
 import tennouboshiuzume.mods.FantasyDesire.init.FDPotionEffects;
 import tennouboshiuzume.mods.FantasyDesire.utils.CapabilityUtils;
 import tennouboshiuzume.mods.FantasyDesire.utils.ColorUtils;
+import tennouboshiuzume.mods.FantasyDesire.specialeffects.effects.puresnow.PureSnowPrism;
 
 import java.util.Random;
 
@@ -40,19 +41,30 @@ public class RainbowStar {
                     return;
                 if (!(player instanceof Player))
                     return;
-                float baseModif = state.getDamage();
+                float baseModif = state.getBaseAttackModifier();
                 float magicDamage = RAINBOW_STAR.swordDamageBase()
                         + (baseModif * RAINBOW_STAR.swordDamageAttackRatio());
                 Random random = new Random();
 
                 // 检查玩家是否潜行
                 boolean isSneaking = player.isShiftKeyDown();
+                // 模式在服务端实际接受并生成这批 21 剑时确定，之后与超 SA 转火/到期独立。
+                PureSnowPrism.TrackingBatch tracking = PureSnowPrism.snapshotForStar(player);
 
                 for (int i = 0; i < SWORD_COUNT; i++) {
                     float yaw, pitch;
                     Vec3 pos;
 
-                    if (!isSneaking) {
+                    if (tracking != null) {
+                        pos = player.position().add(random.nextGaussian() * 3, 24 + random.nextGaussian() * 3,
+                                random.nextGaussian() * 3);
+                        net.minecraft.world.entity.Entity target = ((net.minecraft.server.level.ServerLevel) player.level())
+                                .getEntity(tracking.slots().get(i / 3));
+                        Vec3 destination = target == null ? player.getEyePosition() : target.getBoundingBox().getCenter();
+                        Vec3 direction = destination.subtract(pos).normalize();
+                        yaw = (float) Math.toDegrees(Math.atan2(direction.x, direction.z));
+                        pitch = (float) Math.toDegrees(Math.atan2(direction.y, direction.horizontalDistance()));
+                    } else if (!isSneaking) {
                         // 当不潜行时，保持原始生成位置但朝向玩家视线方向并添加随机偏移
                         Vec3 lookVec = player.getLookAngle();
                         Vec3 playerPos = player.position();
@@ -116,6 +128,7 @@ public class RainbowStar {
                     ss.setSpeed(RAINBOW_STAR.speed());
                     ss.setHasTail(true);
                     ss.setOwner(player);
+                    if (tracking != null) ss.setPrismTracking(tracking, i / 3);
                     player.level().addFreshEntity(ss);
                 }
                 player.addEffect(new MobEffectInstance(FDPotionEffects.RAINBOW_SEVEN_EDGE.get(),

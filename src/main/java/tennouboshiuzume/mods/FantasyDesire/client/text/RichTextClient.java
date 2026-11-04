@@ -1,6 +1,5 @@
 package tennouboshiuzume.mods.FantasyDesire.client.text;
 
-import net.minecraft.Util;
 import net.minecraft.client.resources.language.I18n;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
@@ -30,8 +29,7 @@ public final class RichTextClient {
 
     public static MutableComponent fallbackTranslatable(String key) {
         RichTextDocument document = document(key, I18n.get(key), Style.EMPTY);
-        double globalTicks = Util.getMillis() / 50.0;
-        return TextRenderer.render(document, globalTicks, Double.MAX_VALUE);
+        return TextRenderer.renderFallback(document);
     }
 
     public static MutableComponent formatted(String sourceId, String translationKey, Style baseStyle, Object... args) {
@@ -40,8 +38,7 @@ public final class RichTextClient {
 
     public static MutableComponent fromRaw(String sourceId, String value, Style baseStyle) {
         RichTextDocument document = document(sourceId, value, baseStyle);
-        double globalTicks = Util.getMillis() / 50.0;
-        MutableComponent fallback = TextRenderer.render(document, globalTicks, Double.MAX_VALUE);
+        MutableComponent fallback = TextRenderer.renderFallback(document);
         return MutableComponent.create(new RichTextContents(document, fallback));
     }
 

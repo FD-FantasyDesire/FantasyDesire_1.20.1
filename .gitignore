@@ -32,6 +32,15 @@ docs
 DPSCalculator
 tools
 
+# PureSnow shader verification materials live with the shared ShaderLab.
+!docs/
+docs/*
+!docs/shaderDev/
+docs/shaderDev/*
+!docs/shaderDev/PureSnowPrism/
+!docs/shaderDev/PureSnowPrism/README.md
+!docs/shaderDev/PureSnowPrism/validation.md
+
 logs
 *.log
 *.log.*

@@ -372,14 +372,21 @@ public final class StarlessConstellationRenderer {
                 .sorted(Comparator.comparingDouble((Effect effect) -> effect.radius / Math.max(1, effect.center.length()))
                         .reversed()).limit(8).toList();
         if (!Double.isFinite(age) && waves.isEmpty()) return;
-        RenderSystem.disableScissor();
+        boolean fullScreen = Double.isFinite(age);
+        ScreenBounds impactBounds = fullScreen ? new ScreenBounds(0, 0, main.width, main.height)
+                : impactBounds(waves, new Matrix4f(frame.inverse).invert(), main.width, main.height);
+        if (impactBounds == null) return;
+        setScissor(impactBounds);
         if (sceneCopy == null) sceneCopy = new TextureTarget(main.width, main.height, false, Minecraft.ON_OSX);
         else if (sceneCopy.width != main.width || sceneCopy.height != main.height)
             sceneCopy.resize(main.width, main.height, Minecraft.ON_OSX);
         // 场景颜色必须复制到独立附件，禁止读写同一纹理产生反馈。
         org.lwjgl.opengl.GL30.glBindFramebuffer(org.lwjgl.opengl.GL30.GL_READ_FRAMEBUFFER, main.frameBufferId);
         org.lwjgl.opengl.GL30.glBindFramebuffer(org.lwjgl.opengl.GL30.GL_DRAW_FRAMEBUFFER, sceneCopy.frameBufferId);
-        org.lwjgl.opengl.GL30.glBlitFramebuffer(0, 0, main.width, main.height, 0, 0, main.width, main.height,
+        org.lwjgl.opengl.GL30.glBlitFramebuffer(impactBounds.x, impactBounds.y,
+                impactBounds.x + impactBounds.width, impactBounds.y + impactBounds.height,
+                impactBounds.x, impactBounds.y, impactBounds.x + impactBounds.width,
+                impactBounds.y + impactBounds.height,
                 org.lwjgl.opengl.GL11.GL_COLOR_BUFFER_BIT, org.lwjgl.opengl.GL11.GL_NEAREST);
         org.lwjgl.opengl.GL30.glBindFramebuffer(org.lwjgl.opengl.GL30.GL_FRAMEBUFFER, main.frameBufferId);
         main.bindWrite(true);
@@ -401,6 +408,22 @@ public final class StarlessConstellationRenderer {
             impact.safeGetUniform("WaveAge" + i).set(wave == null ? 99F : wave.age);
         }
         draw(impact);
+    }
+
+    /** 合并压力波的屏幕包围框；爆闪期间仍需处理整张画面。 */
+    private static ScreenBounds impactBounds(List<Effect> waves, Matrix4f projection, int width, int height) {
+        int left = width, bottom = height, right = 0, top = 0;
+        for (Effect wave : waves) {
+            // 压力波最远扩张不足爆炸半径；额外留 8 像素供折射位移和边缘采样使用。
+            ScreenBounds bounds = projectedBounds(wave, projection, width, height, wave.radius * 1.4, 8);
+            if (bounds == null) continue;
+            if (bounds.covers(width, height)) return bounds;
+            left = Math.min(left, bounds.x);
+            bottom = Math.min(bottom, bounds.y);
+            right = Math.max(right, bounds.x + bounds.width);
+            top = Math.max(top, bounds.y + bounds.height);
+        }
+        return right > left && top > bottom ? new ScreenBounds(left, bottom, right - left, top - bottom) : null;
     }
 
     private static List<Effect> collect(double tick, Vec3 camera, Vec3 origin) {
@@ -484,32 +507,53 @@ public final class StarlessConstellationRenderer {
     private static boolean scissor(Effect effect, Matrix4f projection, int width, int height) {
         double radius = effect.mode == 2 ? effect.radius * 8 : effect.radius * (effect.mode == 1 ? 1.4 : 1.8);
         if (effect.mode == 0 && effect.power < 0.5F) radius = Math.max(radius, effect.right.z + 0.2);
+        ScreenBounds bounds = projectedBounds(effect, projection, width, height, radius, 2);
+        if (bounds == null) return false;
+        setScissor(bounds);
+        return true;
+    }
+
+    private static ScreenBounds projectedBounds(Effect effect, Matrix4f projection, int width, int height,
+            double radius, int margin) {
         Vec3 endpoint = effect.center.add(effect.tail);
         Vec3 min = new Vec3(Math.min(effect.center.x, endpoint.x), Math.min(effect.center.y, endpoint.y),
                 Math.min(effect.center.z, endpoint.z)).add(-radius, -radius, -radius);
         Vec3 max = new Vec3(Math.max(effect.center.x, endpoint.x), Math.max(effect.center.y, endpoint.y),
                 Math.max(effect.center.z, endpoint.z)).add(radius, radius, radius);
         float left = 1, bottom = 1, right = -1, top = -1;
+        boolean crossesNearPlane = false;
+        boolean hasFrontCorner = false;
         for (int i = 0; i < 8; i++) {
             Vector4f point = projection.transform(new Vector4f((float) ((i & 1) == 0 ? min.x : max.x),
                     (float) ((i & 2) == 0 ? min.y : max.y), (float) ((i & 4) == 0 ? min.z : max.z), 1));
+            if (!Float.isFinite(point.x) || !Float.isFinite(point.y) || !Float.isFinite(point.w))
+                return new ScreenBounds(0, 0, width, height);
             if (point.w <= 0.01F) {
-                RenderSystem.disableScissor();
-                return true;
+                crossesNearPlane = true;
+                continue;
             }
+            hasFrontCorner = true;
             left = Math.min(left, point.x / point.w);
             right = Math.max(right, point.x / point.w);
             bottom = Math.min(bottom, point.y / point.w);
             top = Math.max(top, point.y / point.w);
         }
-        int x0 = Math.max(0, (int) Math.floor((left * 0.5 + 0.5) * width) - 2);
-        int x1 = Math.min(width, (int) Math.ceil((right * 0.5 + 0.5) * width) + 2);
-        int y0 = Math.max(0, (int) Math.floor((bottom * 0.5 + 0.5) * height) - 2);
-        int y1 = Math.min(height, (int) Math.ceil((top * 0.5 + 0.5) * height) + 2);
+        // 完全位于相机后方的包围盒不可能覆盖屏幕；穿过近裁面时则保守绘制全屏。
+        if (!hasFrontCorner) return null;
+        if (crossesNearPlane) return new ScreenBounds(0, 0, width, height);
+        if (right < -1 || left > 1 || top < -1 || bottom > 1)
+            return null;
+        int x0 = Math.max(0, (int) Math.floor((Math.max(left, -1) * 0.5 + 0.5) * width) - margin);
+        int x1 = Math.min(width, (int) Math.ceil((Math.min(right, 1) * 0.5 + 0.5) * width) + margin);
+        int y0 = Math.max(0, (int) Math.floor((Math.max(bottom, -1) * 0.5 + 0.5) * height) - margin);
+        int y1 = Math.min(height, (int) Math.ceil((Math.min(top, 1) * 0.5 + 0.5) * height) + margin);
         if (x1 <= x0 || y1 <= y0)
-            return false;
-        RenderSystem.enableScissor(x0, y0, x1 - x0, y1 - y0);
-        return true;
+            return null;
+        return new ScreenBounds(x0, y0, x1 - x0, y1 - y0);
+    }
+
+    private static void setScissor(ScreenBounds bounds) {
+        RenderSystem.enableScissor(bounds.x, bounds.y, bounds.width, bounds.height);
     }
 
     private static void captureDepth(RenderTarget main) {
@@ -603,6 +647,11 @@ public final class StarlessConstellationRenderer {
 
     private record Burst(UUID castId, Vec3 center, int seed, long tick, float radius) { }
     private record Activation(UUID castId, int index, long birthTick) { }
+    private record ScreenBounds(int x, int y, int width, int height) {
+        private boolean covers(int targetWidth, int targetHeight) {
+            return x == 0 && y == 0 && width >= targetWidth && height >= targetHeight;
+        }
+    }
     private record Effect(Vec3 center, Vec3 tail, float age, float radius, float seed, float opacity,
             boolean selected, boolean owner, int mode, Vec3 right, Vec3 up, float power) { }
     private record Frame(ClientLevel level, int width, int height, Matrix4f inverse, Vec3 right, Vec3 up,

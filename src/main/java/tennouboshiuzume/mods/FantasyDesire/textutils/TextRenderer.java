@@ -4,15 +4,16 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.TextColor;
 
-/** 将新文档降级为原版 Component，供非自定义渲染场景使用。 */
+/** 将文档转换为固定相位的原版 Component 回退，动画由 Tooltip 绘制阶段计算。 */
 public final class TextRenderer {
     private TextRenderer() {
     }
 
-    public static MutableComponent render(RichTextDocument document, double globalTicks, double ageTicks) {
+    public static MutableComponent renderFallback(RichTextDocument document) {
         MutableComponent result = Component.empty();
         for (RichTextDocument.Glyph glyph : document.glyphs()) {
-            GlyphVisual visual = TextEffectEngine.evaluateMain(glyph, globalTicks, ageTicks);
+            // 固定动画相位并完整展示打字机文本，避免 HUD 将样式变化误判为名称变化。
+            GlyphVisual visual = TextEffectEngine.evaluateMain(glyph, 0.0, Double.MAX_VALUE);
             if (!visual.visible()) {
                 continue;
             }

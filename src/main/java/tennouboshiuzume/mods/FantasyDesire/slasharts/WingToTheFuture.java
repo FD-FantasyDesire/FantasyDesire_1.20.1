@@ -44,7 +44,7 @@ public class WingToTheFuture {
                 ISlashBladeState state = ctx.state;
                 int wingCount = Mth.clamp((int) (Math.sqrt(Math.abs(((Player) player).experienceLevel))
                                 - EXP_LEVEL_SQRT_OFFSET), 1, 3);
-                float baseModif = state.getDamage();
+                float baseModif = state.getBaseAttackModifier();
                 float magicDamage = WING_TO_THE_FUTURE.swordDamageBase()
                                 + (baseModif * WING_TO_THE_FUTURE.swordDamageAttackRatio());
                 int countdown = 1;

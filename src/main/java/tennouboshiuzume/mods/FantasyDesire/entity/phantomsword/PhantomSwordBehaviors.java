@@ -49,6 +49,8 @@ public final class PhantomSwordBehaviors {
     // 首次命中后切换类型，复用已有行为 ID 同步机制，让客户端同时启用强化转向。
     public static final ResourceLocation PIERCING_CHAIN = FLIGHTS.register(id("piercing_homing_chain"),
             () -> new PiercingHomingFlight(true));
+    public static final ResourceLocation RAINBOW_STAR_TRACKING = FLIGHTS.register(id("rainbow_star_tracking"),
+            RainbowStarTrackingFlight::new);
 
     private static ResourceLocation id(String path) {
         return ResourceLocation.tryParse("fantasydesire:" + path);

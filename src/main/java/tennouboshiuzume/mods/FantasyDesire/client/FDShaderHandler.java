@@ -51,15 +51,11 @@ public class FDShaderHandler {
     private static ShaderInstance crimsonGardenShader;
     private static ShaderInstance crimsonFinaleShader;
     private static ShaderInstance crimsonGroundShader;
-    private static ShaderInstance rainbowBombardmentShader, rainbowFilamentsShader, rainbowResolveShader;
-    public static ShaderInstance getRainbowBombardmentShader() { return rainbowBombardmentShader; }
-    public static ShaderInstance getRainbowFilamentsShader() { return rainbowFilamentsShader; }
-    public static ShaderInstance getRainbowResolveShader() { return rainbowResolveShader; }
-    public static boolean isRainbowBombardmentShaderLoaded() {
-        return rainbowBombardmentShader != null && rainbowFilamentsShader != null && rainbowResolveShader != null;
+    private static ShaderInstance pureSnowPrismShader;
+    public static ShaderInstance getPureSnowPrismShader() { return pureSnowPrismShader; }
+    public static boolean isPureSnowPrismShaderLoaded() {
+        return pureSnowPrismShader != null;
     }
-    public static boolean isRainbowFilamentsShaderLoaded() { return rainbowFilamentsShader != null; }
-    public static boolean isRainbowResolveShaderLoaded() { return rainbowResolveShader != null; }
     public static ShaderInstance getCrimsonGardenShader() { return crimsonGardenShader; }
     public static boolean isCrimsonGardenShaderLoaded() { return crimsonGardenShader != null; }
     public static ShaderInstance getCrimsonFinaleShader() { return crimsonFinaleShader; }
@@ -229,23 +225,13 @@ public class FDShaderHandler {
     @SubscribeEvent
     public static void onRegisterShaders(RegisterShadersEvent event) {
         FDShaderCompat.resetShaders();
-        rainbowBombardmentShader = null; rainbowFilamentsShader = null; rainbowResolveShader = null;
-        tennouboshiuzume.mods.FantasyDesire.client.renderer.RainbowBombardmentRenderer.onShaderReload();
+        pureSnowPrismShader = null;
+        tennouboshiuzume.mods.FantasyDesire.client.renderer.PureSnowPrismRenderer.onShaderReload();
         try {
-            ShaderInstance volume = new ShaderInstance(event.getResourceProvider(),
-                    FantasyDesire.prefix("fd_rainbow_bombardment"), DefaultVertexFormat.POSITION_TEX);
-            FDShaderCompat.registerShader(event, volume, FDShaderCompat.Pass.POST_WORLD, loaded -> rainbowBombardmentShader = loaded);
-        } catch (IOException error) { System.err.println("[FantasyDesire] 虹彩激光加载失败: " + error); }
-        try {
-            ShaderInstance geometry = new ShaderInstance(event.getResourceProvider(),
-                    FantasyDesire.prefix("fd_rainbow_filaments"), DefaultVertexFormat.POSITION_TEX);
-            FDShaderCompat.registerShader(event, geometry, FDShaderCompat.Pass.POST_WORLD, loaded -> rainbowFilamentsShader = loaded);
-        } catch (IOException error) { System.err.println("[FantasyDesire] 虹彩流束加载失败: " + error); }
-        try {
-            ShaderInstance resolve = new ShaderInstance(event.getResourceProvider(),
-                    FantasyDesire.prefix("fd_rainbow_resolve"), DefaultVertexFormat.POSITION_TEX);
-            FDShaderCompat.registerShader(event, resolve, FDShaderCompat.Pass.POST_WORLD, loaded -> rainbowResolveShader = loaded);
-        } catch (IOException error) { System.err.println("[FantasyDesire] 虹彩发光合成加载失败: " + error); }
+            ShaderInstance prism = new ShaderInstance(event.getResourceProvider(),
+                    FantasyDesire.prefix("fd_pure_snow_prism"), DefaultVertexFormat.POSITION_TEX);
+            FDShaderCompat.registerShader(event, prism, FDShaderCompat.Pass.POST_WORLD, loaded -> pureSnowPrismShader = loaded);
+        } catch (IOException error) { System.err.println("[FantasyDesire] 七曜棱镜加载失败: " + error); }
         crimsonGardenShader = null;
         crimsonFinaleShader = null;
         crimsonGroundShader = null;

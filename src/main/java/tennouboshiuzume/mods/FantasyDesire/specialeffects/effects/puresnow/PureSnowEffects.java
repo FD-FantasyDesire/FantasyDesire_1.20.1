@@ -170,7 +170,7 @@ public class PureSnowEffects {
             CapabilityUtils.tryConsumeSpecialCharge(fdState, fdState.getMaxSpecialCharge());
             if (target == null)
                 return;
-            float baseModif = state.getDamage();
+            float baseModif = state.getBaseAttackModifier();
             float magicDamage = COLOR_FLUX.swordDamageBase()
                     + (baseModif * COLOR_FLUX.swordDamageAttackRatio());
             float directionAngel = RandomUtils.nextBoolean() ? 120f : -120f;

@@ -10,6 +10,7 @@ import tennouboshiuzume.mods.FantasyDesire.entity.EntityFDPhantomSword;
 import javax.annotation.Nullable;
 
 public class HomingFlight implements SwordFlightBehavior {
+    public static final double TURN_LIMIT_RADIANS = Math.toRadians(36);
     private final boolean guideBySight;
 
     public HomingFlight(boolean guideBySight) {
@@ -41,7 +42,7 @@ public class HomingFlight implements SwordFlightBehavior {
         Vec3 displacement = target.subtract(sword.position());
         if (displacement.lengthSqr() < 1.0E-12)
             return sword.getDeltaMovement();
-        double turn = Math.min(Math.toRadians(36),
+        double turn = Math.min(TURN_LIMIT_RADIANS,
                 Math.toRadians(sword.getSeekAngle() * sword.getDeltaMovement().length()));
         return rotateTowards(sword.getDeltaMovement(), displacement, turn).scale(speed);
     }

@@ -61,7 +61,7 @@ public class CrimsonStrike {
         for (int i = 0; i < count; i++) {
             EntityFDHuntSword sword = new EntityFDHuntSword(FDEntitys.FDHuntSword.get(), player.level());
             sword.setOwner(player);
-            sword.setDamage(state.getDamage());
+            sword.setDamage(state.getBaseAttackModifier());
             sword.setColor(state.getColorCode());
             // 斐波那契球面算法计算相对坐标
             double y = 1 - (i / (double) (count - 1)) * 2; // y 取值从 1 到 -1
