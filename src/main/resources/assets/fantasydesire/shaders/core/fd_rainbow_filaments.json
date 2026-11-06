@@ -135,6 +135,14 @@
       "type": "int",
       "name": "InstanceCount",
       "count": 1
+    },
+    {
+      "name": "ContinuousBeam",
+      "type": "int",
+      "count": 1,
+      "values": [
+        0
+      ]
     }
   ]
 }

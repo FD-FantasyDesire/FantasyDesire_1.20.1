@@ -420,7 +420,7 @@ public final class FDConfig {
 
         private TripleBullet(ForgeConfigSpec.Builder builder) {
             push(builder, "se", "triple_bullet",
-                    "WG-Zero 智能弹药系统(TripleBullet)。普通射击模式的弹道与伤害参数；伤害 = (基础攻击+重铸奖励)×(1+力量附魔×系数)，锁距 = 基础 + 横扫之刃×增量。装填与重铸奖励系数为枪刃两模式共用。");
+                    "WG-Zero 智能弹药系统(TripleBullet)。普通弹每发 = 统一基准伤害×0.2×连段倍率×(1+力量附魔×系数)，爆裂弹改用1.5并追加爆裂修正。锁距 = 基础 + 横扫之刃×增量；refine_linear/refine_sqrt 仅为旧配置兼容保留，不再参与伤害计算。");
             ammoCost = builder.defineInRange("ammo_cost", 1, 0, 64);
             refineLinear = builder.defineInRange("refine_linear", 0.1D, 0.0D, 10.0D);
             refineSqrt = builder.defineInRange("refine_sqrt", 1.5D, 0.0D, 100.0D);
@@ -501,7 +501,7 @@ public final class FDConfig {
 
         private EnergyBullet(ForgeConfigSpec.Builder builder) {
             push(builder, "se", "energy_bullet",
-                    "WG-Omega 冲击波发射器(EnergyBullet)。发射多枚高速穿透能量弹；伤害 = (基础攻击+重铸奖励)×(1+力量附魔×系数)。重铸奖励系数为枪刃两模式共用。");
+                    "WG-Omega 冲击波发射器(EnergyBullet)。普通和宙霆弹每弹片 = 统一基准伤害×0.75×连段倍率×(1+力量附魔×系数)。refine_linear/refine_sqrt 仅为旧配置兼容保留，不再参与伤害计算。");
             ammoCost = builder.defineInRange("ammo_cost", 6, 0, 64);
             refineLinear = builder.defineInRange("refine_linear", 0.2D, 0.0D, 10.0D);
             refineSqrt = builder.defineInRange("refine_sqrt", 1.5D, 0.0D, 100.0D);
@@ -810,7 +810,7 @@ public final class FDConfig {
 
         private RainbowStar(ForgeConfigSpec.Builder builder) {
             push(builder, "slash_art", "rainbow_star",
-                    "Imagenation 虹光星雨(RainbowStar)。FinalDMG = Base + BladeStat * Ratio * Hardcode Extra Buff");
+                    "Imagenation 虹光星雨(RainbowStar)。直击为统一基准0.5倍，落点冲击为本体近战1.5倍；sword_damage_base / sword_damage_attack_ratio 仅为旧配置兼容保留，不再参与星雨直击计算。");
             swordDamageBase = builder.defineInRange("sword_damage_base", 1.0D, 0.0D, 100.0D);
             swordDamageAttackRatio = builder.defineInRange("sword_damage_attack_ratio", 0.5D, 0.0D, 10.0D);
             speed = builder.defineInRange("speed", 5.0D, 0.05D, 10.0D);
@@ -962,7 +962,8 @@ public final class FDConfig {
             baseDurationPerTierSec = builder.defineInRange("base_duration_per_tier_sec", 3.0D, 0.0D, 3600.0D);
             stackExtensionPerTierSec = builder.defineInRange("stack_extension_per_tier_sec", 3.0D, 0.0D, 3600.0D);
             stackExtensionMinTick = builder.defineInRange("stack_extension_min_tick", 30, 0, 1000);
-            ampCap = builder.defineInRange("amp_cap", 14, 0, 255);
+            ampCap = builder.comment("寒霜风暴的药水 amplifier 上限，9 对应十级。")
+                    .defineInRange("amp_cap", 9, 0, 9);
             builder.pop(3);
         }
 

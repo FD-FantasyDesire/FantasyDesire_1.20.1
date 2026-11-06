@@ -81,14 +81,16 @@ public final class PureSnowForgeCheck {
         checks++; passed &= ok; System.out.println("[PrismCheck] " + (ok ? "PASS " : "FAIL ") + label);
     }
     private static void prismGeometryChecks(ServerPlayer owner) throws Exception {
-        Vec3 center = owner.getBoundingBox().getCenter();
+        Vec3 center = orbitCenter(owner.getBoundingBox());
         UUID cast = UUID.fromString("13f027a1-f55b-48fa-9ec1-fb77d8203d61");
         double age = 2.75;
         Vec3[] positions = new Vec3[PRISM_COUNT];
         for (int slot = 0; slot < PRISM_COUNT; slot++)
             positions[slot] = source(center, cast, slot, age);
         check(Arrays.stream(positions).allMatch(point -> Math.abs(point.distanceTo(center) - PRISM_ORBIT_RADIUS) < 1E-9),
-                "七棱镜均在碰撞箱中心半径1.2格球面");
+                "七棱镜均在头顶上方5格球心的半径3格球面");
+        check(Math.abs(center.y - owner.getBoundingBox().maxY - 5) < 1E-9 && PRISM_SCALE > 1,
+                "轨道中心取碰撞箱头顶加5格，晶体统一放大");
         check(Arrays.stream(positions).map(point -> point.y).distinct().count() == PRISM_COUNT, "七棱镜独立分布在不同球面高度");
         boolean radius = true, continuous = true, changesHeight = true, repeats = true, translated = true;
         boolean constantSpeed = true, circular = true;
@@ -100,7 +102,7 @@ public final class PureSnowForgeCheck {
             double circleRadius = Math.sqrt(PRISM_ORBIT_RADIUS * PRISM_ORBIT_RADIUS - planeDistance * planeDistance);
             Vec3 circleCenter = center.add(planeNormal.scale(planeDistance));
             Vec3 previous = null;
-            for (int frame = 0; frame <= 1200; frame++) {
+            for (int frame = 0; frame <= DURATION * 6; frame++) {
                 double seconds = frame / 120.0;
                 Vec3 point = source(center, cast, slot, seconds), offset = point.subtract(center);
                 radius &= Math.abs(offset.length() - PRISM_ORBIT_RADIUS) < 1E-9;
@@ -118,7 +120,7 @@ public final class PureSnowForgeCheck {
             }
             changesHeight &= high - low > .1;
         }
-        check(radius && continuous, "120FPS全生命周期球面半径固定且逐帧运动连续");
+        check(radius && continuous, "120FPS按共享DURATION全生命周期球面半径固定且逐帧运动连续");
         check(changesHeight, "七条固定倾斜圆轨道均有高度变化");
         check(constantSpeed, "七枚棱镜全生命周期线速度恒定为每秒0.9格");
         check(circular, "七条轨迹始终位于各自固定平面和固定半径圆上");
@@ -126,13 +128,13 @@ public final class PureSnowForgeCheck {
         check(source(center, cast, 0, age).distanceTo(source(center, new UUID(4, 5), 0, age)) > .01,
                 "不同施放随机取向与偏移不同但不在飞行中漂移");
         float originalYaw = owner.getYRot(); owner.setYRot(originalYaw + 130);
-        check(source(owner.getBoundingBox().getCenter(), cast, 0, age).equals(positions[0]), "转头不带动球面棱镜瞬移");
+        check(source(orbitCenter(owner.getBoundingBox()), cast, 0, age).equals(positions[0]), "转头不带动球面棱镜瞬移");
         owner.setYRot(originalYaw);
         var frames = new ArrayList<Map<String, Object>>();
         for (int frame = 0; frame <= 120; frame++) {
             double seconds = frame / 12.0; var uniforms = new LinkedHashMap<String, Object>();
             for (int slot = 0; slot < PRISM_COUNT; slot++) {
-                Vec3 point = source(new Vec3(0, .9, 0), cast, slot, seconds);
+                Vec3 point = source(new Vec3(0, 6.8, 0), cast, slot, seconds);
                 Vec3 normal = orbitNormal(cast, slot, seconds);
                 uniforms.put("Source" + slot, new double[]{point.x, point.y, point.z});
                 uniforms.put("Normal" + slot, new double[]{normal.x, normal.y, normal.z});
@@ -141,9 +143,15 @@ public final class PureSnowForgeCheck {
         }
         Files.writeString(Path.of("../prism-circle-motion.json"), new com.google.gson.GsonBuilder().setPrettyPrinting().create().toJson(frames));
         Vec3 destination = center.add(0, 0, 8), meeting = convergence(center, destination);
-        check(Math.abs(meeting.distanceTo(center) - CONVERGENCE_DISTANCE) < 1E-9
+        check(meeting != null && Math.abs(meeting.distanceTo(center) - CONVERGENCE_DISTANCE) < 1E-9
                 && meeting.subtract(center).normalize().dot(destination.subtract(center).normalize()) > .999999,
-                "远距离聚焦统一汇聚在距玩家中心1.5格的目标方向");
+                "远距离聚焦统一汇聚在距头顶球心5格的目标方向");
+        check(convergence(center, center.add(0, 0, 5)) == null
+                && convergence(center, center.add(0, 0, 4)) == null,
+                "五格以内的近距目标不建立公共合束段");
+        Vec3 nearbyMerge = convergence(center, center.add(0, 0, 5.01));
+        check(nearbyMerge != null && Math.abs(nearbyMerge.distanceTo(center) - 5) < 1E-9,
+                "五格外目标的合束交点不会进入五格半径");
     }
     private static Zombie spawn(ServerPlayer owner, double x, double y, double z) {
         Zombie entity = EntityType.ZOMBIE.create(owner.serverLevel());
@@ -182,6 +190,38 @@ public final class PureSnowForgeCheck {
         try (var picture = Screenshot.takeScreenshot(Minecraft.getInstance().getMainRenderTarget())) {
             Path directory = Path.of("../prism-evidence"); Files.createDirectories(directory);
             picture.writeToFile(directory.resolve(name + ".png"));
+            if (name.startsWith("focus-")) {
+                Field field = PureSnowPrismRenderer.class.getDeclaredField("rainbowGeometry"); field.setAccessible(true);
+                var geometry = (com.mojang.blaze3d.pipeline.RenderTarget) field.get(null);
+                var main = Minecraft.getInstance().getMainRenderTarget();
+                check(geometry != null && geometry.width == main.width / 2 && geometry.height == main.height / 2,
+                        "真实虹彩气旋生成独立半分辨率几何附件");
+                if (geometry != null) {
+                    int oldTexture = org.lwjgl.opengl.GL11.glGetInteger(org.lwjgl.opengl.GL11.GL_TEXTURE_BINDING_2D);
+                    com.mojang.blaze3d.systems.RenderSystem.bindTexture(geometry.getColorTextureId());
+                    int format = org.lwjgl.opengl.GL11.glGetTexLevelParameteri(org.lwjgl.opengl.GL11.GL_TEXTURE_2D, 0,
+                            org.lwjgl.opengl.GL11.GL_TEXTURE_INTERNAL_FORMAT);
+                    com.mojang.blaze3d.systems.RenderSystem.bindTexture(oldTexture);
+                    check(format == org.lwjgl.opengl.GL30.GL_RGBA16F, "真实气旋附件为RGBA16F，亮度不在累加时截断");
+                }
+                Field sceneField = PureSnowPrismRenderer.class.getDeclaredField("sceneCopy"); sceneField.setAccessible(true);
+                var scene = (com.mojang.blaze3d.pipeline.RenderTarget) sceneField.get(null);
+                Field depthField = PureSnowPrismRenderer.class.getDeclaredField("depthCopy"); depthField.setAccessible(true);
+                var depth = (com.mojang.blaze3d.pipeline.RenderTarget) depthField.get(null);
+                check(scene != null && scene.width == main.width && scene.height == main.height,
+                        "世界版虹彩照明使用当前窗口尺寸的场景颜色快照");
+                check(scene != null && depth != null && scene.frameBufferId != main.frameBufferId
+                        && scene.getColorTextureId() != main.getColorTextureId()
+                        && scene.getColorTextureId() != depth.getColorTextureId(),
+                        "场景采样附件独立于正在写入的主颜色与深度快照");
+                var shader = tennouboshiuzume.mods.FantasyDesire.client.FDShaderHandler.getPureSnowPrismShader();
+                check(shader.getUniform("Intensity").getFloatBuffer().get(0) == 1F
+                        && shader.getUniform("EffectScale").getFloatBuffer().get(0) == 1F
+                        && shader.getUniform("RaySteps").getIntBuffer().get(0) == 80
+                        && Math.abs(shader.getUniform("AnimationTime").getFloatBuffer().get(0)
+                        - shader.getUniform("SkillAge").getFloatBuffer().get(0) - 1.48F) < 1E-4,
+                        "完整虹彩使用原型亮度、尺寸、步数与命中动画相位");
+            }
         } catch (Exception error) { error.printStackTrace(); }
     }
     private static List<EntityFDRainbowPhantomSword> star(ServerPlayer owner, boolean sneaking) {
@@ -212,6 +252,10 @@ public final class PureSnowForgeCheck {
         check(owner.hasEffect(FDPotionEffects.RAINBOW_SEVEN_EDGE.get()), "虹羽七刃剑照常授予");
         var sword = batch.get(0); UUID assigned = sword.getTargetEntity().getUUID();
         LivingEntity target = sword.getTargetEntity(); Vec3 original = target.position();
+        sword.tick();
+        Vec3 standbyGoal = target.getBoundingBox().getCenter().subtract(sword.position()).normalize();
+        Vec3 standbyDirection = Vec3.directionFromRotation(-sword.getXRot(), -sword.getYRot()).normalize();
+        check(standbyDirection.dot(standbyGoal) > .995, "联动幻影剑首个待命 tick 朝向其锁定目标");
         target.setPos(40, 184, 0); sword.getFlightBehavior().steer(sword);
         check(sword.getTargetEntity() != null && !sword.getTargetEntity().getUUID().equals(assigned)
                 && snapshot.candidates().contains(sword.getTargetEntity().getUUID()), "待发射目标越界只改派本批候选");
@@ -304,6 +348,51 @@ public final class PureSnowForgeCheck {
         first.setPos(0, 184, 8); call("updateTargets", session, owner, true);
     }
 
+    private static void smartCombineChecks(ServerPlayer owner, Object session) throws Exception {
+        second.setPos(42, 184, 0); aim(owner, null);
+        for (int enemies = 1; enemies <= 7; enemies++) {
+            List<Zombie> others = new ArrayList<>();
+            for (int i = 1; i < enemies; i++) others.add(spawn(owner, -12 + i * 3, 184, -9));
+            call("updateTargets", session, owner, true); call("publish", session, owner);
+            var message = (PureSnowPrismMessage) get(session, "latest");
+            check(message.focusTarget() == null, "自动合束不伪造手动锁定 enemies=" + enemies);
+            for (var prism : message.prisms()) {
+                long count = message.prisms().stream().filter(p -> p.target().equals(prism.target())).count();
+                check((count > 1) == (prism.convergence() != null), "自动共目标才生成公共段 enemies=" + enemies + " slot=" + prism.slot());
+            }
+            FriendlyByteBuf buffer = new FriendlyByteBuf(Unpooled.buffer());
+            try {
+                PureSnowPrismMessage.encode(message, buffer);
+                check(message.equals(PureSnowPrismMessage.decode(buffer)), "自动多组汇聚点编解码一致 enemies=" + enemies);
+            } finally { buffer.release(); }
+            int slot = 0;
+            LivingEntity assigned = (LivingEntity) owner.serverLevel().getEntity(targets(session)[slot]);
+            List<?> path = (List<?>) call("rays", session, owner, slot, assigned.getBoundingBox().getCenter());
+            Object last = path.get(path.size() - 1);
+            Vec3 point = ((Vec3) get(last, "start")).lerp((Vec3) get(last, "end"), .55);
+            Zombie bystander = spawn(owner, point.x, point.y - .9, point.z);
+            manual = true; manualHits = 0; manualTargets.clear(); amounts.clear();
+            call("impact", session, owner, slot);
+            check(manualTargets.contains(bystander.getUUID()) == (enemies == 1),
+                    "只有七色虹彩公共段才横扫未锁定敌人 enemies=" + enemies);
+            float ratio = enemies == 1 ? RAINBOW_DAMAGE_RATIO : DAMAGE_RATIO;
+            float expected = (float) AttackHelper.calculateTotalDamage(owner, assigned, ratio, false);
+            check(!amounts.isEmpty() && amounts.stream().allMatch(value -> Math.abs(value - expected) < .0001),
+                    "单色混色0.66倍与七色1倍按实际公共段区分 enemies=" + enemies);
+            bystander.discard();
+            if (enemies == 1) {
+                Object entry = path.get(0);
+                Vec3 entryPoint = ((Vec3) get(entry, "start")).lerp((Vec3) get(entry, "end"), .35);
+                Zombie entryBystander = spawn(owner, entryPoint.x, entryPoint.y - .9, entryPoint.z);
+                manualTargets.clear(); call("impact", session, owner, slot);
+                check(!manualTargets.contains(entryBystander.getUUID()), "虹彩合束前的单色入射段不横扫沿途敌人");
+                entryBystander.discard();
+            }
+            manual = false; others.forEach(Entity::discard);
+        }
+        second.setPos(10, 184, 6); call("updateTargets", session, owner, true);
+    }
+
     private static void directChecks(ServerPlayer owner) throws Exception {
         prismGeometryChecks(owner);
         Object session = session(owner);
@@ -312,10 +401,11 @@ public final class PureSnowForgeCheck {
         for (UUID target : targets(session)) if (target != null) counts.merge(target, 1, Integer::sum);
         check(counts.size() == 2 && new HashSet<>(counts.values()).equals(Set.of(3, 4)), "两个敌人均衡分配四槽与三槽");
         check(!counts.containsKey(ally.getUUID()) && !counts.containsKey(outside.getUUID()) && !counts.containsKey(blocked.getUUID()), "自动选敌排除同盟范围外与方块阻挡");
+        smartCombineChecks(owner, session);
         lockReferenceChecks(owner, session);
         aim(owner, first); call("updateTargets", session, owner, true);
         check(Arrays.stream(targets(session)).allMatch(first.getUUID()::equals), "明确拔刀锁定使七槽共同聚焦");
-        Vec3 playerCenter = owner.getBoundingBox().getCenter(), targetCenter = first.getBoundingBox().getCenter();
+        Vec3 playerCenter = orbitCenter(owner.getBoundingBox()), targetCenter = first.getBoundingBox().getCenter();
         Vec3 expectedMeeting = convergence(playerCenter, targetCenter);
         boolean sharedPath = true;
         for (int slot = 0; slot < PRISM_COUNT; slot++) {
@@ -323,23 +413,30 @@ public final class PureSnowForgeCheck {
             if (path.size() != 2 || !get(path.get(0), "end").equals(expectedMeeting)
                     || !get(path.get(1), "start").equals(expectedMeeting)) sharedPath = false;
         }
-        check(sharedPath, "聚焦七路彩光汇于共同位置后接出共用白光路径");
+        check(sharedPath, "聚焦七路彩光汇于共同位置后接出共用虹彩路径");
         call("publish", session, owner);
         var focusedMessage = (PureSnowPrismMessage) get(session, "latest");
         check(focusedMessage.convergence().equals(expectedMeeting)
                 && focusedMessage.prisms().stream().allMatch(p -> p.entryEnd().equals(expectedMeeting)),
                 "聚焦快照显式同步汇聚点和七条入射段");
         networkChecks(focusedMessage);
+        nearConvergenceChecks(owner, session);
         BlockPos partialWall = placePrismOnlyBlock(owner, session);
         call("updateTargets", session, owner, true); call("publish", session, owner);
         var partialMessage = (PureSnowPrismMessage) get(session, "latest");
         long joined = partialMessage.prisms().stream().filter(p -> p.entryEnd().distanceToSqr(partialMessage.convergence()) < 1E-6).count();
         check(joined > 0 && joined < 7, "部分棱镜被挡只截断对应入射段其余仍汇流");
+        manual = true; amounts.clear(); manualTargets.clear(); manualHits = 0;
+        for (int slot = 0; slot < 7; slot++) call("impact", session, owner, slot);
+        float partialExpected = (float) AttackHelper.calculateTotalDamage(owner, first, DAMAGE_RATIO, false);
+        check(amounts.size() == joined && amounts.stream().allMatch(value -> Math.abs(value - partialExpected) < .0001),
+                "缺失通道时剩余合束退回每种0.66倍而非虹彩增幅");
+        manual = false;
         owner.level().setBlock(partialWall, Blocks.AIR.defaultBlockState(), 2); call("updateTargets", session, owner, true);
         var savedBlocks = new LinkedHashMap<BlockPos, net.minecraft.world.level.block.state.BlockState>();
         double sphereAge = (owner.level().getGameTime() - (long) get(session, "start")) / 20.0;
         for (int slot = 0; slot < PRISM_COUNT; slot++) {
-            BlockPos point = BlockPos.containing(source(owner.getBoundingBox().getCenter(), (UUID) get(session, "castId"), slot, sphereAge));
+            BlockPos point = BlockPos.containing(source(orbitCenter(owner.getBoundingBox()), (UUID) get(session, "castId"), slot, sphereAge));
             savedBlocks.putIfAbsent(point, owner.level().getBlockState(point));
             owner.level().setBlock(point, Blocks.STONE.defaultBlockState(), 2);
         }
@@ -356,10 +453,10 @@ public final class PureSnowForgeCheck {
         call("updateTargets", session, owner, true);
         manual = true; manualHits = 0; amounts.clear(); types.clear(); manualTargets.clear(); first.invulnerableTime = 20;
         first.setDeltaMovement(.1, .2, .3); Vec3 velocity = first.getDeltaMovement();
-        float expected = (float) AttackHelper.calculateTotalDamage(owner, first, DAMAGE_RATIO, false);
+        float expected = (float) AttackHelper.calculateTotalDamage(owner, first, RAINBOW_DAMAGE_RATIO, false);
         for (int slot = 0; slot < 7; slot++) call("impact", session, owner, slot);
         check(manualHits == 7 && types.size() == 7, "聚焦每节拍恰好七次且七罪各一次");
-        check(amounts.stream().allMatch(value -> Math.abs(value - expected) < .0001), "各槽按0.20倍输入结算");
+        check(amounts.stream().allMatch(value -> Math.abs(value - expected) < .0001), "完整虹彩公共段七种伤害各按1倍输入结算");
         check(first.getDeltaMovement().equals(velocity), "伤害保留原目标速度");
         owner.addEffect(new MobEffectInstance(MobEffects.DAMAGE_BOOST, 100, 0));
         amounts.clear(); call("impact", session, owner, 0);
@@ -376,7 +473,9 @@ public final class PureSnowForgeCheck {
         List<Zombie> pathTargets = new ArrayList<>();
         for (int i = 0; i < 18; i++) {
             // 木桩沿实际白色公共段排列，避免用旧版从天空斜射的坐标验证新光路。
-            double z = 2 + i * .28; pathTargets.add(spawn(owner, 0, 184, z));
+            Vec3 joint = convergence(orbitCenter(owner.getBoundingBox()), first.getBoundingBox().getCenter());
+            Vec3 point = joint.lerp(first.getBoundingBox().getCenter(), .15 + i * .035);
+            pathTargets.add(spawn(owner, point.x, point.y - first.getBbHeight() * .5, point.z));
         }
         aim(owner, first); call("updateTargets", session, owner, true); call("impact", session, owner, 0);
         check(manualHits == MAX_HITS_PER_PRISM && manualTargets.size() == MAX_HITS_PER_PRISM,
@@ -393,6 +492,37 @@ public final class PureSnowForgeCheck {
         call("updateTargets", empty, owner, true);
         check(session(owner) == empty && PureSnowPrism.snapshotForStar(owner) != null, "空场重新入敌不重启会话");
         networkChecks((PureSnowPrismMessage) get(empty, "latest"));
+    }
+    private static void nearConvergenceChecks(ServerPlayer owner, Object session) throws Exception {
+        Vec3 oldPosition = first.position(), center = orbitCenter(owner.getBoundingBox());
+        first.setPos(center.x, center.y - first.getBbHeight() * .5, center.z + 4);
+        aim(owner, first); call("updateTargets", session, owner, true); call("publish", session, owner);
+        var message = (PureSnowPrismMessage) get(session, "latest");
+        check(first.getBoundingBox().getCenter().distanceTo(center) < CONVERGENCE_DISTANCE
+                && message.focusTarget().equals(first.getUUID()) && message.convergence() == null
+                && message.prisms().stream().allMatch(prism -> prism.convergence() == null),
+                "球心五格内仍允许锁定，但不生成近距离公共交点");
+        boolean directPaths = true;
+        for (int slot = 0; slot < PRISM_COUNT; slot++) {
+            List<?> path = (List<?>) call("rays", session, owner, slot, first.getBoundingBox().getCenter());
+            directPaths &= path.size() == 1
+                    && ((Vec3) get(path.get(0), "end")).distanceToSqr(first.getBoundingBox().getCenter()) < 1E-6;
+        }
+        check(directPaths, "近距七色各自直射目标而不反向折返");
+        networkChecks(message);
+        List<?> ray = (List<?>) call("rays", session, owner, 0, first.getBoundingBox().getCenter());
+        Object segment = ray.get(0);
+        Vec3 bystanderPoint = ((Vec3) get(segment, "start")).lerp((Vec3) get(segment, "end"), .5);
+        Zombie bystander = spawn(owner, bystanderPoint.x, bystanderPoint.y - .9, bystanderPoint.z);
+        manual = true; amounts.clear(); manualTargets.clear(); manualHits = 0;
+        for (int slot = 0; slot < PRISM_COUNT; slot++) call("impact", session, owner, slot);
+        float expected = (float) AttackHelper.calculateTotalDamage(owner, first, DAMAGE_RATIO, false);
+        check(amounts.size() == PRISM_COUNT && amounts.stream().allMatch(value -> Math.abs(value - expected) < .0001)
+                && !manualTargets.contains(bystander.getUUID()),
+                "近距未合束时各通道保持0.66倍且不会沿途横扫");
+        manual = false; bystander.discard();
+        first.setPos(oldPosition.x, oldPosition.y, oldPosition.z);
+        aim(owner, first); call("updateTargets", session, owner, true);
     }
     private static void networkChecks(PureSnowPrismMessage message) {
         FriendlyByteBuf buffer = new FriendlyByteBuf(Unpooled.buffer());
@@ -491,15 +621,21 @@ public final class PureSnowForgeCheck {
                 mc.levelRenderer.allChanged(); mc.reloadResourcePacks().thenRun(() -> reloaded = true);
             });
             if (age == 120) capture = "fabulous-reloaded";
-            if (age == 150) check(FDShaderHandler.isPureSnowPrismShaderLoaded(), "真实Forge七曜棱镜材质加载完成");
-            if (age == 190) {
+            if (age == 125) { aim(owner, first); call("updateTargets", current, owner, true); }
+            if (age == 133) capture = "focus-fabulous-reloaded";
+            if (age == 140) { aim(owner, null); call("updateTargets", current, owner, true); }
+            if (age == 150) {
+                check(FDShaderHandler.isPureSnowPrismShaderLoaded(), "真实Forge七曜棱镜材质加载完成");
+                check(FDShaderHandler.isRainbowFilamentsShaderLoaded(), "真实Forge原虹彩气旋材质在资源重载后正常加载");
+            }
+            if (age == DURATION - DAMAGE_INTERVAL) {
                 var snapshot = PureSnowPrism.snapshotForStar(owner); lastCandidates = new HashSet<>(snapshot.candidates());
                 lastBatch = star(owner, false);
             }
-            if (age == 201) {
-                check(current == null, "200刻到期清理且无终幕会话");
+            if (age == DURATION + 1) {
+                check(current == null, "按共享DURATION到期清理且无终幕会话");
                 Set<Long> expected = new TreeSet<>(); for (long tick = 10; tick < DURATION; tick += DAMAGE_INTERVAL) expected.add(tick);
-                check(pulses.keySet().equals(expected), "十九个真实伤害节拍严格为10至190刻");
+                check(pulses.keySet().equals(expected), "所有真实伤害节拍严格处于开始与共享DURATION之间");
                 check(pulses.values().stream().allMatch(value -> value >= 7 && value <= 7 * MAX_HITS_PER_PRISM),
                         "分光聚焦每槽只结算自身罪孽并受单束穿透上限保护");
                 Set<UUID> expectedCandidates = new HashSet<>(Set.of(first.getUUID(), second.getUUID()));
@@ -513,18 +649,18 @@ public final class PureSnowForgeCheck {
                 PureSnowPrism.begin(owner); Object previous = session(owner); PureSnowPrism.begin(owner);
                 check(previous != session(owner), "重施放替换旧会话"); owner.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
             }
-            if (age == 203) {
+            if (age == DURATION + 3) {
                 check(session(owner) == null, "换刀取消会话"); owner.setItemSlot(EquipmentSlot.MAINHAND, blade);
                 PureSnowPrism.begin(owner); CapabilityUtils.getBladeState(blade).setBroken(true);
             }
-            if (age == 205) {
+            if (age == DURATION + 5) {
                 check(session(owner) == null, "刀折断取消会话"); CapabilityUtils.getBladeState(blade).setBroken(false);
                 PureSnowPrism.begin(owner); owner.setGameMode(GameType.SPECTATOR);
             }
-            if (age == 207) {
+            if (age == DURATION + 7) {
                 check(session(owner) == null, "旁观模式取消会话"); owner.setGameMode(GameType.CREATIVE); capture = "expired";
             }
-            if (age == 215) {
+            if (age == DURATION + 15) {
                 check(reloaded, "真实资源重载完成"); finished = true;
         System.out.println("[PrismCheck] RESULT " + (passed ? "PASS" : "FAIL") + " checks=" + checks + " pulses=" + pulses + " coverage=" + coverage.size());
                 Minecraft.getInstance().execute(() -> Minecraft.getInstance().stop());

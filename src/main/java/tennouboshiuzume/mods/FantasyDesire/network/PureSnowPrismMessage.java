@@ -22,7 +22,7 @@ public record PureSnowPrismMessage(ResourceLocation dimension, UUID owner, UUID 
     private static final double WORLD_LIMIT = 30_000_000;
     private static final int MAX_TICKS_AFTER_START = PureSnowPrismLogic.DURATION + 40;
 
-    public record PrismTarget(int slot, UUID target, Vec3 entryEnd, Vec3 endpoint) { }
+    public record PrismTarget(int slot, UUID target, Vec3 convergence, Vec3 entryEnd, Vec3 endpoint) { }
 
     public PureSnowPrismMessage {
         prisms = List.copyOf(prisms);
@@ -32,8 +32,8 @@ public record PureSnowPrismMessage(ResourceLocation dimension, UUID owner, UUID 
                 || !valid(ownerPosition) || !Float.isFinite(ownerYaw) || Math.abs(ownerYaw) > 360
                 || prisms.size() != (cancelled ? 0 : PureSnowPrismLogic.PRISM_COUNT)
                 || !cancelled && tick - start >= PureSnowPrismLogic.DURATION
-                || (focusTarget == null) != (convergence == null)
-                || convergence != null && (!valid(convergence) || convergence.distanceToSqr(ownerPosition) > 16)
+                || focusTarget == null && convergence != null
+                || convergence != null && (!valid(convergence) || convergence.distanceToSqr(ownerPosition) > 16 * 16)
                 || cancelled && focusTarget != null || !cancelled && focusTarget != null
                         && prisms.stream().anyMatch(p -> p == null || p.endpoint() == null
                                 || !focusTarget.equals(p.target())))
@@ -43,6 +43,8 @@ public record PureSnowPrismMessage(ResourceLocation dimension, UUID owner, UUID 
             if (prism == null || prism.slot() < 0 || prism.slot() >= PureSnowPrismLogic.PRISM_COUNT
                     || !slots.add(prism.slot()) || (prism.target() == null) != (prism.endpoint() == null)
                     || (prism.target() == null) != (prism.entryEnd() == null)
+                    || prism.convergence() != null && (prism.target() == null || !valid(prism.convergence())
+                            || prism.convergence().distanceToSqr(ownerPosition) > 16 * 16)
                     || prism.entryEnd() != null && (!valid(prism.entryEnd())
                             || prism.entryEnd().distanceToSqr(ownerPosition) > 80 * 80)
                     || prism.endpoint() != null && (!valid(prism.endpoint())
@@ -51,6 +53,13 @@ public record PureSnowPrismMessage(ResourceLocation dimension, UUID owner, UUID 
         }
         if (!cancelled && slots.size() != PureSnowPrismLogic.PRISM_COUNT)
             throw new IllegalArgumentException("七曜棱镜槽位不完整");
+        for (PrismTarget prism : prisms) if (prism.target() != null) {
+            var group = prisms.stream().filter(p -> prism.target().equals(p.target())).toList();
+            if (group.size() < 2 && prism.convergence() != null
+                    || group.stream().anyMatch(p -> !java.util.Objects.equals(p.convergence(), prism.convergence()))
+                    || focusTarget != null && !java.util.Objects.equals(convergence, prism.convergence()))
+                throw new IllegalArgumentException("七曜棱镜同目标合束状态不一致");
+        }
     }
 
     private static boolean valid(Vec3 point) {
@@ -65,12 +74,18 @@ public record PureSnowPrismMessage(ResourceLocation dimension, UUID owner, UUID 
         buffer.writeLong(message.tick()); buffer.writeVarInt(message.revision()); buffer.writeBoolean(message.cancelled());
         writeVec(buffer, message.ownerPosition()); buffer.writeFloat(message.ownerYaw());
         buffer.writeBoolean(message.focusTarget() != null);
-        if (message.focusTarget() != null) { buffer.writeUUID(message.focusTarget()); writeVec(buffer, message.convergence()); }
+        if (message.focusTarget() != null) {
+            buffer.writeUUID(message.focusTarget()); buffer.writeBoolean(message.convergence() != null);
+            if (message.convergence() != null) writeVec(buffer, message.convergence());
+        }
         buffer.writeVarInt(message.prisms().size());
         for (PrismTarget prism : message.prisms()) {
             buffer.writeVarInt(prism.slot()); buffer.writeBoolean(prism.target() != null);
             if (prism.target() != null) {
-                buffer.writeUUID(prism.target()); writeVec(buffer, prism.entryEnd()); writeVec(buffer, prism.endpoint());
+                buffer.writeUUID(prism.target());
+                buffer.writeBoolean(prism.convergence() != null);
+                if (prism.convergence() != null) writeVec(buffer, prism.convergence());
+                writeVec(buffer, prism.entryEnd()); writeVec(buffer, prism.endpoint());
             }
         }
     }
@@ -81,15 +96,17 @@ public record PureSnowPrismMessage(ResourceLocation dimension, UUID owner, UUID 
         int revision = buffer.readVarInt(); boolean cancelled = buffer.readBoolean();
         Vec3 ownerPosition = readVec(buffer); float ownerYaw = buffer.readFloat();
         UUID focus = buffer.readBoolean() ? buffer.readUUID() : null;
-        Vec3 convergence = focus == null ? null : readVec(buffer); int count = buffer.readVarInt();
+        Vec3 convergence = focus != null && buffer.readBoolean() ? readVec(buffer) : null;
+        int count = buffer.readVarInt();
         if (count != (cancelled ? 0 : PureSnowPrismLogic.PRISM_COUNT))
             throw new IllegalArgumentException("七曜棱镜快照数量无效");
         List<PrismTarget> prisms = new java.util.ArrayList<>(count);
         for (int i = 0; i < count; i++) {
             int slot = buffer.readVarInt(); UUID target = buffer.readBoolean() ? buffer.readUUID() : null;
+            Vec3 meeting = target != null && buffer.readBoolean() ? readVec(buffer) : null;
             Vec3 entryEnd = target == null ? null : readVec(buffer);
             Vec3 endpoint = target == null ? null : readVec(buffer);
-            prisms.add(new PrismTarget(slot, target, entryEnd, endpoint));
+            prisms.add(new PrismTarget(slot, target, meeting, entryEnd, endpoint));
         }
         return new PureSnowPrismMessage(dimension, owner, castId, generation, start, tick, revision,
                 cancelled, ownerPosition, ownerYaw, focus, convergence, prisms);

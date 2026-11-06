@@ -7,6 +7,9 @@
 ## 模组
 
 - [幻影剑](mod/phantom-sword.md)
+- [SA / SE 统一伤害换算](mod/damage-calculator.md)
+- [SmartPistol 普通 SE / SA 倍率统计](mod/smart-pistol-damage.md)
+- [寒霜风暴倍率与强度成长](mod/frost-storm-damage.md)
 - [CometBlade 剑阵与模组图标](shaderDev/CometBlade/README.md)
 - [Shin 预览配置](../shaderDev/MinecraftShaderLab/examples/fantasy-shin.preview.json)
 

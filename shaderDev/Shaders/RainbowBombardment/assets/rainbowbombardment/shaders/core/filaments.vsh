@@ -11,6 +11,21 @@ out vec2 stripUV;
 out vec3 glowColor;
 out float glowLife;
 
+// 气旋线带使用固定 20 格母形；束轴只负责方向剪切，实际端点负责裁切。
+const float FILAMENT_SHAPE_LENGTH = 20.0;
+
+vec3 filamentPoint(vec3 source, vec3 target, vec3 axis, vec3 radial, float distance, float extent) {
+    float clipped = min(distance, extent);
+    float radialFade = 1.0 - smoothstep(extent - 0.08, extent + 0.08, distance);
+    vec3 center = source + axis * clipped;
+    center = mix(center, target, step(extent, distance));
+    return center + radial * radialFade;
+}
+
+float filamentClip(float distance, float extent) {
+    return 1.0 - smoothstep(extent - 0.08, extent + 0.08, distance);
+}
+
 vec3 ringPoint(vec3 center, vec3 side, vec3 up, float radius, float a) {
     return center + (side*cos(a)+up*sin(a))*radius;
 }
@@ -24,10 +39,11 @@ void segmentAt(int id, float f, float t, vec3 axis, vec3 side, vec3 up, float ex
         float u = (float(id % 64)+f)/64.0;
         float phase = u*TAU*2.8 - t*6.4 + float(strand)*TAU/6.0;
         float radius = (0.74+0.13*sin(u*19.0-t*11.0+float(strand)))*sc;
-        p = Source+axis*(u*extent*travelAt(t))+(side*cos(phase)+up*sin(phase))*radius;
+        float distance = u * FILAMENT_SHAPE_LENGTH * travelAt(t);
+        p = filamentPoint(Source,Target,axis,(side*cos(phase)+up*sin(phase))*radius,distance,extent);
         color = spectrum(float(strand)/6.0+u*0.16-t*0.05)*2.8;
         width = 0.027*sc;
-        opacity = fire*smoothstep(0.0,0.035,u)*(1.0-smoothstep(0.97,1.0,u));
+        opacity = fire*smoothstep(0.0,0.035,u)*(1.0-smoothstep(0.97,1.0,u))*filamentClip(distance,extent);
     } else if (id < 672) {
         int ring = (id-384)/96;
         float a = (float((id-384)%96)+f)*TAU/96.0;
@@ -60,10 +76,11 @@ void segmentAt(int id, float f, float t, vec3 axis, vec3 side, vec3 up, float ex
     } else if (id < 1440) {
         int orbit = (id-1184)/64;
         float a = (float((id-1184)%64)+f)*TAU/64.0+t*(0.5+float(orbit)*0.23);
-        vec3 u = normalize(side*cos(float(orbit)*1.7)+axis*sin(float(orbit)*1.7));
-        vec3 v = cross(up,u);
+        // 蓄力环绕照射方向旋转，环面法线与主轴一致。
+        vec3 u = normalize(side*cos(float(orbit)*1.7)+up*sin(float(orbit)*1.7));
+        vec3 v = cross(u,axis);
         float radius = (1.0+float(orbit)*0.27)*sc*(0.25+0.75*charge);
-        p = ringPoint(Source,u,v,radius,a);
+        p = ringPoint(Source+axis*(float(orbit)-1.5)*.28*sc,u,v,radius,a);
         color = spectrum(float(orbit)*0.24+a*0.08)*2.6;
         opacity = charge*(0.3+0.7*pow(max(sin(a*3.0-t*4.0),0.0),0.5));
         width = 0.024*sc;
@@ -81,11 +98,12 @@ void segmentAt(int id, float f, float t, vec3 axis, vec3 side, vec3 up, float ex
         int collar = (id-1632)/64;
         float a = (float((id-1632)%64)+f)*TAU/64.0;
         float travel = fract(t*1.25+float(collar)/3.0);
-        vec3 center = Source+axis*(extent*travel*travelAt(t));
+        float distance = FILAMENT_SHAPE_LENGTH*travel*travelAt(t);
+        vec3 center = filamentPoint(Source,Target,axis,vec3(0),distance,extent);
         float radius = (0.78+0.25*sin(travel*PI))*sc;
         p = ringPoint(center,side,up,radius,a);
         color = spectrum(a/TAU+travel*0.5-t*0.1)*1.7;
-        opacity = fire*sin(travel*PI)*0.6;
+        opacity = fire*sin(travel*PI)*0.6*filamentClip(distance,extent);
         width = 0.018*sc;
     } else if (id < 2016) {
         int petal = (id-1824)/8;

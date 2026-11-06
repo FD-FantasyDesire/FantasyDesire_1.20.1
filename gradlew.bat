@@ -33,6 +33,13 @@ set APP_HOME=%DIRNAME%
 @rem Resolve any "." and ".." in APP_HOME to make it shorter.
 for %%i in ("%APP_HOME%") do set APP_HOME=%%~fi
 
+set "GRADLE_TEMP_DIR=%APP_HOME%\.gradle\tmp"
+if not exist "%GRADLE_TEMP_DIR%" mkdir "%GRADLE_TEMP_DIR%" >NUL 2>&1
+if exist "%GRADLE_TEMP_DIR%\" (
+    set "TEMP=%GRADLE_TEMP_DIR%"
+    set "TMP=%GRADLE_TEMP_DIR%"
+)
+
 @rem Add default JVM options here. You can also use JAVA_OPTS and GRADLE_OPTS to pass JVM options to this script.
 set DEFAULT_JVM_OPTS="-Xmx64m" "-Xms64m"
 

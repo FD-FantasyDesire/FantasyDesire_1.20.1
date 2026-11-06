@@ -1,6 +1,7 @@
 package tennouboshiuzume.mods.FantasyDesire.potioneffect;
 
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.util.Mth;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectCategory;
@@ -16,6 +17,7 @@ import tennouboshiuzume.mods.FantasyDesire.init.FDEntitys;
 import tennouboshiuzume.mods.FantasyDesire.init.FDPotionEffects;
 import tennouboshiuzume.mods.FantasyDesire.specialeffects.effects.overcold.OverColdEffects;
 import tennouboshiuzume.mods.FantasyDesire.utils.CapabilityUtils;
+import tennouboshiuzume.mods.FantasyDesire.utils.FDDamageCalculator;
 import tennouboshiuzume.mods.FantasyDesire.utils.FDTargetSelector;
 
 import java.util.List;
@@ -52,6 +54,8 @@ public class FrostStormEffect extends MobEffect {
     @Override
     public void applyEffectTick(LivingEntity entity, int amplifier) {
         if (!entity.level().isClientSide && entity.level() instanceof ServerLevel serverLevel) {
+            // 兼容旧存档或指令施加的超等级效果，实际结算最多十级。
+            amplifier = Mth.clamp(amplifier, 0, 9);
             // 强度从 1 开始，风暴持续期间随时间增长，并同步到属性供伤害与客户端读取。
             float strength = growStormStrength(entity);
             syncStormAttributes(entity, amplifier, strength);
@@ -98,7 +102,13 @@ public class FrostStormEffect extends MobEffect {
                 double range = r;
                 List<LivingEntity> enemies = FDTargetSelector.getNearbyLivingEntities(
                         entity, getFieldCenter(entity, 1.0F), range, true, null);
-                int swordCount = 1 + amplifier / 2;
+                // 每秒十批，每批一至四发；剑数只分摊每秒预算，不额外放大伤害。
+                int swordCount = Math.min(4, 1 + amplifier / 3);
+                double effectiveStrength = FDAttributes.getStormStrength(entity);
+                double ratioPerSecond = (0.5D + evolutionTier * 0.25D)
+                        * (1.0D + (amplifier + 1) * 0.03D) * effectiveStrength;
+                float damagePerSword = FDDamageCalculator.calculate(entity,
+                        ratioPerSecond / (10.0D * swordCount));
                 for (int s = 0; s < swordCount; s++) {
                     Vec3 spawnPos;
                     LivingEntity target = null;
@@ -132,13 +142,11 @@ public class FrostStormEffect extends MobEffect {
                     EntityFDPhantomSword ss = new EntityFDPhantomSword(FDEntitys.FDPhantomSword.get(), entity.level());
                     ss.setOwner(entity);
                     ss.setIsCritical(false);
-                    // 属性最终值包含风暴成长和其他加值修改器。
-                    double effectiveStrength = FDAttributes.getStormStrength(entity);
-                    ss.setDamage((2.0 + amplifier * 2.0) * effectiveStrength);
+                    // 完整浮点伤害已包含拔刀倍率，命中时不取整、不重复乘倍率。
+                    ss.setCalculatedDamage(damagePerSword);
                     ss.setScale(0.66f);
                     ss.setSpeed(2.0f);
                     ss.setDelay(20);
-                    ss.setParticleType(ParticleTypes.SNOWFLAKE);
                     ss.setHasTail(true);
                     ss.setStandbyMode(EntityFDPhantomSword.StandbyMode.WORLD);
                     ss.setMovingMode(EntityFDPhantomSword.MovingMode.NORMAL);

@@ -173,7 +173,7 @@ public class EntityFDRainbowPhantomSword extends EntityFDPhantomSword {
         List<LivingEntity> target = FDTargetSelector.getLivingEntitiesInRadius(this, this.position(), 5.0, false,
                 excludeList);
         for (LivingEntity targetEntity : target) {
-            AttackManager.doMeleeAttack(player, targetEntity, true, true, 3.5f);
+            AttackManager.doMeleeAttack(player, targetEntity, true, true, 1.5f);
         }
         burst();
     }

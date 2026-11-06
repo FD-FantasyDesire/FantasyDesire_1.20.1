@@ -157,6 +157,14 @@
       "values": [
         0
       ]
+    },
+    {
+      "name": "ContinuousBeam",
+      "type": "int",
+      "count": 1,
+      "values": [
+        0
+      ]
     }
   ]
 }

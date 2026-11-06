@@ -8,6 +8,8 @@ uniform vec3 Target;
 uniform float EffectScale;
 uniform float Intensity;
 uniform float Seed;
+// 棱镜完整合束使用持续照射时钟；0 保留旧轰击的一次性包络，1 使用循环轰击。
+uniform int ContinuousBeam;
 
 const float PI = 3.14159265359;
 const float TAU = 6.28318530718;
@@ -35,14 +37,14 @@ vec3 spectrum(float h) {
     vec3 c = 0.5 + 0.5 * cos(TAU * (h + vec3(0.0, 0.666667, 0.333333)));
     return pow(c, vec3(1.65)) * 0.995 + 0.005;
 }
-float effectTime() { return RepeatPreview != 0 ? mod(max(SkillAge, 0.0), 7.2) : SkillAge; }
+float effectTime() { return ContinuousBeam != 0 ? max(SkillAge, 0.0) : RepeatPreview != 0 ? mod(max(SkillAge, 0.0), 7.2) : SkillAge; }
 // 负值保留原型单时钟预览；正式宿主显式上传连续动画时钟。
 float animationTime(float t) { return AnimationTime < 0.0 ? t : AnimationTime; }
-float alive(float t) { return smoothstep(0.0, 0.10, t) * (1.0 - smoothstep(5.65, END_TIME, t)); }
-float chargeAt(float t) { return smoothstep(0.0, 1.20, t) * (1.0 - smoothstep(1.25, 1.62, t)); }
-float firingAt(float t) { return smoothstep(1.25, 1.32, t) * (1.0 - smoothstep(3.92, 4.35, t)); }
-float hitAt(float t) { return smoothstep(HIT_TIME, HIT_TIME + 0.055, t) * (1.0 - smoothstep(4.25, 5.5, t)); }
-float travelAt(float t) { return sat((t - 1.25) / (HIT_TIME - 1.25)); }
+float alive(float t) { return ContinuousBeam != 0 ? smoothstep(0.0,.12,t) : smoothstep(0.0, 0.10, t) * (1.0 - smoothstep(5.65, END_TIME, t)); }
+float chargeAt(float t) { return ContinuousBeam != 0 ? smoothstep(0.0,.06,t)*exp(-t*7.0)*.35 : smoothstep(0.0, 1.20, t) * (1.0 - smoothstep(1.25, 1.62, t)); }
+float firingAt(float t) { return ContinuousBeam != 0 ? alive(t) : smoothstep(1.25, 1.32, t) * (1.0 - smoothstep(3.92, 4.35, t)); }
+float hitAt(float t) { return ContinuousBeam != 0 ? alive(t) : smoothstep(HIT_TIME, HIT_TIME + 0.055, t) * (1.0 - smoothstep(4.25, 5.5, t)); }
+float travelAt(float t) { return ContinuousBeam != 0 ? 1.0 : sat((t - 1.25) / (HIT_TIME - 1.25)); }
 float safeScale() { return clamp(EffectScale, 0.25, 3.0); }
 void beamBasis(out vec3 axis, out vec3 side, out vec3 up, out float beamLength) {
     vec3 delta = Target - Source;
@@ -56,7 +58,10 @@ void beamBasis(out vec3 axis, out vec3 side, out vec3 up, out float beamLength) 
     up = cross(side, axis);
 }
 // 每次冲击环均有独立出生时间，未出生及结束的环严格为零。
-float waveAge(float t, int wave) { return animationTime(t) - HIT_TIME - float(wave) * 0.63; }
+float waveAge(float t, int wave) {
+    float age = animationTime(t) - HIT_TIME - float(wave) * .63;
+    return ContinuousBeam != 0 && age >= 0.0 ? mod(age,2.52) : age;
+}
 float waveLife(float age) {
     return smoothstep(0.0, 0.09, age) * (1.0 - smoothstep(1.0, 2.25, age));
 }

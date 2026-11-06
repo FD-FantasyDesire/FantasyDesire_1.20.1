@@ -44,7 +44,10 @@ void beamBasis(out vec3 axis, out vec3 side, out vec3 up, out float beamLength) 
     vec3 delta = Target - Source;
     beamLength = max(length(delta), 0.001);
     axis = length(delta) > 0.001 ? delta / beamLength : vec3(0,-1,0);
-    side = normalize(cross(axis, abs(axis.y) > 0.95 ? vec3(0,0,1) : vec3(0,1,0)));
+    float signY = axis.y < 0.0 ? -1.0 : 1.0;
+    float a = -1.0 / (signY + axis.y);
+    float b = axis.x * axis.z * a;
+    side = vec3(1.0 + signY * axis.x * axis.x * a, -signY * axis.x, signY * b);
     up = cross(side, axis);
 }
 // 每次冲击环均有独立出生时间，未出生及结束的环严格为零。

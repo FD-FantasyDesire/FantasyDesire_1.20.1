@@ -19,7 +19,7 @@ import java.util.function.Supplier;
 
 public final class FDNetwork {
     // 七曜棱镜网络状态改版；拒绝沿用旧光束快照格式的客户端。
-    private static final String PROTOCOL_VERSION = "27";
+    private static final String PROTOCOL_VERSION = "29";
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(FantasyDesire.MODID, "main"),
             () -> PROTOCOL_VERSION,

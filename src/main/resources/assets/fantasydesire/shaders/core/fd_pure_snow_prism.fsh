@@ -1,10 +1,19 @@
 #version 150
+#moj_import <fantasydesire:fd_rainbow_beam.glsl>
+#moj_import <fantasydesire:fd_rainbow_common.glsl>
+#moj_import <fantasydesire:fd_rainbow_impact.glsl>
+uniform sampler2D GeometrySampler;
+uniform sampler2D SceneSampler;
+uniform vec2 ScreenSize;
+uniform int RainbowActive;
+uniform int GeometryEnabled;
 uniform sampler2D DepthSampler;
 uniform mat4 InverseViewProjection;
 uniform vec3 CameraPosition;
 // Age、Time 均为游戏秒；生命周期与表面流动分别上传。
 uniform float Age;
 uniform float Time;
+uniform float Duration;
 uniform float Focus;
 uniform float PrismScale;
 uniform vec4 Target0;
@@ -14,8 +23,13 @@ uniform vec4 Target3;
 uniform vec4 Target4;
 uniform vec4 Target5;
 uniform vec4 Target6;
-uniform vec4 Convergence;
-uniform vec3 TrunkEnd;
+uniform vec4 Meeting0;
+uniform vec4 Meeting1;
+uniform vec4 Meeting2;
+uniform vec4 Meeting3;
+uniform vec4 Meeting4;
+uniform vec4 Meeting5;
+uniform vec4 Meeting6;
 uniform vec3 Entry0;
 uniform vec3 Entry1;
 uniform vec3 Entry2;
@@ -38,7 +52,7 @@ uniform vec3 Normal4;
 uniform vec3 Normal5;
 uniform vec3 Normal6;
 in vec2 texCoord;
-flat in vec4 Bounds0, Bounds1, Bounds2, Bounds3, Bounds4, Bounds5, Bounds6, TrunkBounds;
+flat in vec4 Bounds0, Bounds1, Bounds2, Bounds3, Bounds4, Bounds5, Bounds6, RainbowBounds;
 out vec4 fragColor;
 bool covers(vec4 bounds) { return all(greaterThanEqual(texCoord,bounds.xy))&&all(lessThanEqual(texCoord,bounds.zw)); }
 vec4 slotBounds(int i) {
@@ -75,32 +89,16 @@ vec3 unproject(float depth) {
     vec4 p=InverseViewProjection*vec4(texCoord*2.0-1.0,depth*2.0-1.0,1.0);
     return p.xyz/(abs(p.w)<.000001?(p.w<0.0?-.000001:.000001):p.w);
 }
-// 有限光段与视线的解析最近点；束芯、流节与外层光晕共享几何。
-vec3 lineLight(vec3 ro,vec3 rd,float limit,float pixelAngle,vec3 a,vec3 b,vec3 tint,float whiteCore) {
-    vec3 ab=b-a;float len=length(ab);if(len<.001)return vec3(0);
-    vec3 v=ab/len,w=ro-a;float cv=dot(rd,v),den=max(1.0-cv*cv,.00001);
-    float t=clamp((dot(v,w)-cv*dot(rd,w))/den,0.0,len);
-    float ray=max(dot(a+v*t-ro,rd),0.0);
-    t=clamp(dot(ro+rd*ray-a,v),0.0,len);
-    ray=dot(a+v*t-ro,rd);
-    if(ray<0.0||ray>limit+.025)return vec3(0);
-    float d=length(ro+rd*ray-a-v*t);
-    float pixelWorld=pixelAngle*max(ray,1.0);
-    float coreRadius=max(mix(.025,.065,whiteCore),pixelWorld*.85);
-    float sheathRadius=max(mix(.09,.19,whiteCore),pixelWorld*1.8);
-    float haloRadius=max(mix(.26,.48,whiteCore),pixelWorld*3.5);
-    if(d>haloRadius*2.8)return vec3(0);
-    float core=exp(-d*d/(coreRadius*coreRadius)),sheath=exp(-d*d/(sheathRadius*sheathRadius));
-    float halo=exp(-d*d/(haloRadius*haloRadius));
-    float flow=.84+.16*sin(t*19.0-Time*24.0);
-    float packet=pow(.5+.5*cos(t*5.0-Time*16.0),12.0);
-    vec3 beam=mix(tint,vec3(1),clamp(whiteCore,0.0,1.0));
-    vec3 transverse=ro+rd*ray-a-v*t;
-    vec3 side=normalize(cross(v,abs(v.y)<.9?vec3(0,1,0):vec3(1,0,0)));
-    float angle=atan(dot(transverse,cross(v,side)),dot(transverse,side));
-    vec3 fringe=.55+.45*cos(vec3(0,2.094,4.189)+angle+t*2.0-Time*3.5);
-    vec3 sheathColor=mix(tint,fringe,whiteCore*.8);
-    return beam*core*(1.8+.65*packet)*flow+sheathColor*(sheath*(.36+.2*packet)+halo*.11);
+vec4 meeting(int i) {
+    if(i==0)return Meeting0;if(i==1)return Meeting1;if(i==2)return Meeting2;
+    if(i==3)return Meeting3;if(i==4)return Meeting4;if(i==5)return Meeting5;return Meeting6;
+}
+// mask 是实际抵达同一交点的颜色槽位；同一公共束只由最低有效槽绘制。
+vec3 mixedColor(int mask, out float count) {
+    vec3 sum=vec3(0);count=0.0;
+    for(int j=0;j<7;j++)if((mask&(1<<j))!=0){sum+=color(j);count+=1.0;}
+    vec3 mean=sum/max(count,1.0);
+    return mean/max(max(mean.r,mean.g),max(mean.b,.001));
 }
 // 三个宽切面、三个削角与两端锥形切面构成有厚度的三棱晶体。
 // 固定十四个凸平面做解析求交，不使用逐像素体积步进。
@@ -118,7 +116,7 @@ vec3 prismLight(vec3 ro,vec3 rd,float limit,float pixelAngle,vec3 p,vec3 tint,in
     float closest=max(0.0,dot(p-ro,rd));
     if(closest>limit+.4*scale||length(ro+rd*closest-p)>.4*scale)return vec3(0);
     normal=length(normal)<.001?vec3(0,0,1):normalize(normal);
-    // 球面轨迹纬度限制在 ±1.38 弧度，实际轨迹不会触碰基底的极点。
+    // 径向正交基保留极点保护。
     vec3 right=normalize(cross(abs(normal.y)<.99999?vec3(0,1,0):vec3(1,0,0),normal));
     vec3 up=cross(normal,right);
     float roll=Time*(.22+float(slot)*.023)+float(slot)*1.7;
@@ -168,27 +166,59 @@ void main() {
     vec3 ro=CameraPosition,nearPoint=unproject(0.0),farPoint=unproject(.99999);
     vec3 rd=normalize(farPoint-nearPoint);
     float depth=texture(DepthSampler,texCoord).r;
-    float limit=depth>=.999999?256.0:max(0.0,dot(unproject(depth)-ro,rd));
+    float limit=depth>=.999999?180.0:max(0.0,dot(unproject(depth)-ro,rd)-.008);
     float pixelAngle=max(length(dFdx(rd)),length(dFdy(rd)));
-    float envelope=smoothstep(0.0,.25,Age)*(1.0-smoothstep(9.65,10.0,Age));
+    float duration=max(Duration,.35);
+    float envelope=smoothstep(0.0,.25,Age)*(1.0-smoothstep(duration-.35,duration,Age));
     vec3 light=vec3(0);
     for(int i=0;i<7;i++) {
         if(!covers(slotBounds(i)))continue;
         vec3 p=source(i),tint=color(i);vec4 target=endpoint(i);
         light+=prismLight(ro,rd,limit,pixelAngle,p,tint,i,prismNormal(i));
         if(target.w>.5) {
-            light+=lineLight(ro,rd,limit,pixelAngle,p,entry(i),tint,0.0);
-            if(Convergence.w<.001||distance(entry(i),Convergence.xyz)>.02)
-                light+=flare(ro,rd,limit,pixelAngle,entry(i),tint,.65);
+            light+=fdRainbowBeam(ro,rd,limit,p,entry(i),.36,Time,tint,0.0,48)*.20;
+            vec4 joint=meeting(i);int mask=int(joint.w+.5);
+            if(mask==0)light+=flare(ro,rd,limit,pixelAngle,entry(i),tint,.65);
+            else if((mask&((1<<i)-1))==0) {
+                float count;vec3 mixed=mixedColor(mask,count);
+                if(mask!=127) {
+                    light+=fdRainbowBeam(ro,rd,limit,joint.xyz,target.xyz,.36*sqrt(count),Time,mixed,0.0,48)*.20;
+                    light+=flare(ro,rd,limit,pixelAngle,joint.xyz,mixed,.65+.12*count);
+                    light+=flare(ro,rd,limit,pixelAngle,target.xyz,mixed,.65);
+                }
+            }
         }
     }
-    if(Convergence.w>.001&&covers(TrunkBounds)) {
-        float transmission=clamp(Convergence.w,0.0,1.0);
-        light+=lineLight(ro,rd,limit,pixelAngle,Convergence.xyz,TrunkEnd,vec3(1),1.0)*transmission;
-        light+=flare(ro,rd,limit,pixelAngle,Convergence.xyz,vec3(.68,.82,1),1.2*transmission);
-        light+=flare(ro,rd,limit,pixelAngle,TrunkEnd,vec3(.8,.86,1),transmission);
+    if(RainbowActive!=0&&covers(RainbowBounds)) {
+        vec3 surface=unproject(depth);
+        float aa=max(length(dFdx(surface)),length(dFdy(surface)))/safeScale();
+        float t=effectTime();
+        // 完整七色独立使用原型的束宽、束芯/气旋/轰击比例与照射时钟，不套用细束的0.20视觉缩放。
+        light+=fdRainbowBeam(ro,rd,limit,Source,mix(Source,Target,travelAt(t)),safeScale(),
+                animationTime(t),vec3(1),1.0,RaySteps)*firingAt(t)*clamp(Intensity,0.0,3.0);
+        light+=fdRainbowImpact(ro,rd,limit,t,surface,depth,aa)*clamp(Intensity,0.0,3.0);
+    }
+    if(RainbowActive!=0&&GeometryEnabled!=0) {
+        vec2 pixel=1.0/max(ScreenSize,vec2(1));
+        light+=texture(GeometrySampler,texCoord).rgb;
+        // 复用原虹彩合成的双尺度气旋光晕，几何只从独立 HDR 附件采样。
+        for(int j=0;j<12;j++) {
+            float angle=float(j)*2.39996323,radius=sqrt((float(j)+.5)/12.0);
+            vec2 d=vec2(cos(angle),sin(angle))*radius*pixel;
+            light+=texture(GeometrySampler,clamp(texCoord+d*7.0,vec2(0),vec2(1))).rgb*.040;
+            light+=texture(GeometrySampler,clamp(texCoord+d*28.0,vec2(0),vec2(1))).rgb*.018;
+        }
     }
     light*=envelope;
+    vec3 mapped=1.0-exp(-max(light,vec3(0))*1.15);
+    if(RainbowActive!=0&&depth<.999999) {
+        // 世界版原型也有落点彩光照明。由独立场景快照换算为screen发光，不压暗/替换世界。
+        vec3 surface=unproject(depth),scene=texture(SceneSampler,texCoord).rgb;
+        float pool=gauss(length((surface-Target).xz)/safeScale(),5.0)*hitAt(effectTime());
+        vec3 illumination=scene*spectrum(length((surface-Target).xz)*.085-animationTime(effectTime())*.08)*pool*.20*envelope;
+        vec3 emission=clamp(illumination/max(vec3(1)-scene,vec3(.0001)),vec3(0),vec3(1));
+        mapped=emission+mapped*(1.0-emission);
+    }
     // 由 JSON 的 screen 混合统一合成，预览与游戏均只输出发光，避免重复叠加场景。
-    fragColor=vec4(1.0-exp(-light*1.15),0);
+    fragColor=vec4(mapped,0);
 }

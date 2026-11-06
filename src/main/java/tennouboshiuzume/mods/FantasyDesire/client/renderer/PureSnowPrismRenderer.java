@@ -35,22 +35,28 @@ public final class PureSnowPrismRenderer {
     private static final Map<UUID, Playback> LATEST = new HashMap<>();
     private static ClientLevel currentLevel;
     private static RenderTarget depthCopy;
+    private static RenderTarget sceneCopy;
     private static VertexBuffer screen;
+    private static RenderTarget rainbowGeometry;
+    private static VertexBuffer filaments;
     private static Frame pending;
     private static final boolean DIAGNOSTICS = Boolean.getBoolean("fantasydesire.prismDiagnostics");
     private static long lastCaptureDiagnostic = Long.MIN_VALUE;
     private static long lastDrawDiagnostic = Long.MIN_VALUE;
-    private record Cast(float age, float focus, Vec3 convergence, float transmission, Vec3 trunkEnd,
-            Vec3[] sources, Vec3[] normals, Vec3[] entries, Vec3[] endpoints) { }
+    private record Rainbow(float age, float seed, Vec3 source, Vec3 target) { }
+    private record Cast(float age, float focus, Vec3[] sources, Vec3[] normals,
+            Vec3[] entries, Vec3[] endpoints, Vec3[] meetings, int[] masks, Rainbow rainbow) { }
     private record Frame(ClientLevel level, int width, int height, Matrix4f inverse, Vec3 origin, List<Cast> casts) { }
 
     private static final class Playback {
         PureSnowPrismMessage message;
         final Follow[] paths = new Follow[PRISM_COUNT];
         final Follow[] entries = new Follow[PRISM_COUNT];
-        Follow meeting;
+        final Map<UUID, Follow> meetings = new HashMap<>();
         float focusFrom;
         double focusTime;
+        UUID rainbowTarget;
+        double rainbowSince;
         Playback(PureSnowPrismMessage message, double now) { update(message, now); }
         float focus(double now) {
             float goal = message.focusTarget() == null ? 0 : 1;
@@ -61,12 +67,21 @@ public final class PureSnowPrismRenderer {
             if (message == null || !Objects.equals(message.focusTarget(), next.focusTarget())) {
                 focusFrom = previous; focusTime = now;
             }
-            message = next;
-            if (next.convergence() == null) meeting = null;
-            else if (meeting == null) meeting = new Follow(next.convergence(), now);
-            else meeting.retarget(next.convergence(), now);
+            Map<UUID, Vec3> groupMeetings = new HashMap<>();
+            for (var prism : next.prisms()) if (prism.convergence() != null)
+                groupMeetings.put(prism.target(), prism.convergence());
+            meetings.keySet().retainAll(groupMeetings.keySet());
+            groupMeetings.forEach((target, point) -> {
+                Follow follow = meetings.get(target);
+                if (follow == null) meetings.put(target, new Follow(point, now));
+                else follow.retarget(point, now);
+            });
             for (var prism : next.prisms()) {
                 int slot = prism.slot(); Vec3 endpoint = prism.endpoint();
+                UUID previousTarget = message == null ? null : message.prisms().stream()
+                        .filter(p -> p.slot() == slot).map(PureSnowPrismMessage.PrismTarget::target)
+                        .filter(Objects::nonNull).findFirst().orElse(null);
+                if (!Objects.equals(previousTarget, prism.target())) { paths[slot] = null; entries[slot] = null; }
                 if (endpoint == null) { paths[slot] = null; entries[slot] = null; }
                 else if (paths[slot] == null) paths[slot] = new Follow(endpoint, now);
                 else paths[slot].retarget(endpoint, now);
@@ -75,6 +90,7 @@ public final class PureSnowPrismRenderer {
                     else entries[slot].retarget(prism.entryEnd(), now);
                 }
             }
+            message = next;
         }
     }
     /** 按游戏刻求临界阻尼解析解，收包与绘制频率不改变轨迹。 */
@@ -127,11 +143,15 @@ public final class PureSnowPrismRenderer {
     }
     public static void onShaderReload() {
         pending = null;
-        RenderTarget oldDepth = depthCopy; VertexBuffer oldScreen = screen;
-        depthCopy = null; screen = null;
+        RenderTarget oldDepth = depthCopy, oldScene = sceneCopy, oldGeometry = rainbowGeometry;
+        VertexBuffer oldScreen = screen, oldFilaments = filaments;
+        depthCopy = null; sceneCopy = null; screen = null; rainbowGeometry = null; filaments = null;
         Runnable close = () -> {
             if (oldDepth != null) oldDepth.destroyBuffers();
+            if (oldScene != null) oldScene.destroyBuffers();
             if (oldScreen != null) oldScreen.close();
+            if (oldGeometry != null) oldGeometry.destroyBuffers();
+            if (oldFilaments != null) oldFilaments.close();
         };
         if (RenderSystem.isOnRenderThread()) close.run(); else RenderSystem.recordRenderCall(close::run);
     }
@@ -165,39 +185,49 @@ public final class PureSnowPrismRenderer {
                 if (owner.distanceToSqr(camera) > 128 * 128) continue;
                 double ageSeconds = age / 20;
                 // 两种视角共用真实球心；姿态变化使用当前碰撞箱，位移按部分刻插值。
-                Vec3 playerCenter = player.getBoundingBox().getCenter().add(owner.subtract(player.position()));
+                Vec3 center = orbitCenter(player.getBoundingBox()).add(owner.subtract(player.position()));
                 Vec3[] sources = new Vec3[PRISM_COUNT];
                 Vec3[] normals = new Vec3[PRISM_COUNT];
                 Vec3[] entries = new Vec3[PRISM_COUNT];
                 Vec3[] endpoints = new Vec3[PRISM_COUNT];
-                Vec3 meeting = playback.meeting == null ? null : playback.meeting.sample(now);
-                Vec3 trunkEnd = null;
-                int transmitted = 0;
+                Vec3[] meetings = new Vec3[PRISM_COUNT];
+                int[] masks = new int[PRISM_COUNT];
+                Map<UUID, Integer> transmitted = new HashMap<>();
                 for (int slot = 0; slot < PRISM_COUNT; slot++) {
                     Vec3 normal = orbitNormal(message.castId(), slot, ageSeconds);
-                    Vec3 start = source(playerCenter, message.castId(), slot, ageSeconds);
+                    Vec3 start = source(center, message.castId(), slot, ageSeconds);
                     sources[slot] = start.subtract(origin);
                     normals[slot] = normal;
                     Follow follow = playback.paths[slot]; if (follow == null) continue;
                     Vec3 target = follow.sample(now);
                     final int slotIndex = slot;
                     var prism = message.prisms().stream().filter(p -> p.slot() == slotIndex).findFirst().orElseThrow();
-                    boolean joined = meeting != null && prism.entryEnd().distanceToSqr(message.convergence()) < 1E-6;
+                    Follow group = playback.meetings.get(prism.target());
+                    Vec3 meeting = group == null ? null : group.sample(now);
+                    boolean joined = meeting != null && prism.entryEnd().distanceToSqr(prism.convergence()) < 1E-6;
                     Vec3 entryGoal = joined ? meeting : playback.entries[slot].sample(now);
                     Vec3 entryEnd = clip(start, entryGoal);
                     entries[slot] = entryEnd.subtract(origin);
                     if (joined && entryEnd.distanceToSqr(meeting) < 1E-6) {
                         Vec3 end = clip(meeting, target);
                         endpoints[slot] = end.subtract(origin);
-                        if (trunkEnd == null || end.distanceToSqr(meeting) < trunkEnd.distanceToSqr(meeting)) trunkEnd = end;
-                        transmitted++;
+                        meetings[slot] = meeting.subtract(origin);
+                        transmitted.merge(prism.target(), 1 << slot, (a, b) -> a | b);
                     } else {
                         endpoints[slot] = entries[slot];
                     }
                 }
-                casts.add(new Cast((float) age / 20, playback.focus(now),
-                        meeting == null ? Vec3.ZERO : meeting.subtract(origin), transmitted / (float) PRISM_COUNT,
-                        trunkEnd == null ? Vec3.ZERO : trunkEnd.subtract(origin), sources, normals, entries, endpoints));
+                for (var prism : message.prisms()) if (meetings[prism.slot()] != null)
+                    masks[prism.slot()] = transmitted.getOrDefault(prism.target(), 0);
+                UUID rainbowTarget = masks[0] == 127 ? message.prisms().stream()
+                        .filter(p -> p.slot() == 0).findFirst().orElseThrow().target() : null;
+                if (!Objects.equals(playback.rainbowTarget, rainbowTarget)) {
+                    playback.rainbowTarget = rainbowTarget; playback.rainbowSince = now;
+                }
+                Rainbow rainbow = rainbowTarget == null ? null : new Rainbow((float) (now - playback.rainbowSince) / 20,
+                        (message.castId().hashCode() & 65535) * .01F, meetings[0], endpoints[0]);
+                casts.add(new Cast((float) age / 20, playback.focus(now), sources, normals,
+                        entries, endpoints, meetings, masks, rainbow));
             }
             if (casts.isEmpty()) return;
             casts.sort(Comparator.comparingDouble(cast -> Arrays.stream(cast.sources).mapToDouble(Vec3::lengthSqr).average().orElse(0)));
@@ -231,29 +261,40 @@ public final class PureSnowPrismRenderer {
             if (ShaderPackCompat.isShaderPackInUse()) captureDepth(main);
             if (depthCopy == null) return;
             ensureMesh();
+            if (frame.casts.stream().anyMatch(cast -> cast.rainbow != null)) captureScene(main);
             main.bindWrite(true);
             RenderSystem.colorMask(true, true, true, true); RenderSystem.disableDepthTest();
             RenderSystem.depthMask(false); RenderSystem.disableCull(); RenderSystem.enableBlend();
             RenderSystem.blendFuncSeparate(GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ONE_MINUS_SRC_COLOR,
                     GlStateManager.SourceFactor.ZERO, GlStateManager.DestFactor.ONE);
             for (Cast cast : frame.casts) {
+                boolean geometryDrawn = drawRainbowGeometry(frame, cast);
+                main.bindWrite(true);
+                RenderSystem.blendFuncSeparate(GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ONE_MINUS_SRC_COLOR,
+                        GlStateManager.SourceFactor.ZERO, GlStateManager.DestFactor.ONE);
                 ShaderInstance shader = FDShaderHandler.getPureSnowPrismShader();
+                rainbowUniforms(shader, frame, cast, frame.width, frame.height);
+                shader.safeGetUniform("RainbowActive").set(cast.rainbow == null ? 0 : 1);
+                shader.safeGetUniform("GeometryEnabled").set(geometryDrawn ? 1 : 0);
+                shader.setSampler("GeometrySampler", geometryDrawn ? rainbowGeometry.getColorTextureId() : depthCopy.getColorTextureId());
+                shader.setSampler("SceneSampler", cast.rainbow == null ? depthCopy.getColorTextureId() : sceneCopy.getColorTextureId());
                 shader.safeGetUniform("InverseViewProjection").set(frame.inverse);
                 shader.safeGetUniform("CameraPosition").set(0F, 0F, 0F);
                 shader.safeGetUniform("Age").set(cast.age);
                 shader.safeGetUniform("Time").set(cast.age);
+                shader.safeGetUniform("Duration").set(DURATION / 20F);
                 shader.safeGetUniform("Focus").set(cast.focus);
-                shader.safeGetUniform("PrismScale").set(1F);
-                shader.safeGetUniform("Convergence").set((float) cast.convergence.x, (float) cast.convergence.y,
-                        (float) cast.convergence.z, cast.transmission);
-                shader.safeGetUniform("TrunkEnd").set((float) cast.trunkEnd.x, (float) cast.trunkEnd.y,
-                        (float) cast.trunkEnd.z);
+                shader.safeGetUniform("PrismScale").set(PRISM_SCALE);
                 for (int slot = 0; slot < PRISM_COUNT; slot++) {
                     Vec3 endpoint = cast.endpoints[slot];
                     Vec3 source = cast.sources[slot];
                     Vec3 entry = cast.entries[slot];
-                    shader.safeGetUniform("Entry" + slot).set(entry == null ? 0F : (float) entry.x,
-                            entry == null ? 0F : (float) entry.y, entry == null ? 0F : (float) entry.z);
+                    if (entry == null) entry = source;
+                    shader.safeGetUniform("Entry" + slot).set((float) entry.x, (float) entry.y, (float) entry.z);
+                    Vec3 meeting = cast.meetings[slot];
+                    shader.safeGetUniform("Meeting" + slot).set(meeting == null ? 0F : (float) meeting.x,
+                            meeting == null ? 0F : (float) meeting.y, meeting == null ? 0F : (float) meeting.z,
+                            (float) cast.masks[slot]);
                     shader.safeGetUniform("Target" + slot).set(endpoint == null ? 0F : (float) endpoint.x,
                             endpoint == null ? 0F : (float) endpoint.y, endpoint == null ? 0F : (float) endpoint.z,
                             endpoint == null ? 0F : 1F);
@@ -280,6 +321,60 @@ public final class PureSnowPrismRenderer {
             throw failure;
         }
     }
+    /** 完整七色才提交现有 2048 条真实虹彩线带，写入独立半分辨率 HDR 附件。 */
+    private static boolean drawRainbowGeometry(Frame frame, Cast cast) {
+        if (cast.rainbow == null || !FDShaderHandler.isRainbowFilamentsShaderLoaded()) return false;
+        int width = Math.max(1, frame.width / 2), height = Math.max(1, frame.height / 2);
+        if (rainbowGeometry == null || rainbowGeometry.width != width || rainbowGeometry.height != height) {
+            if (rainbowGeometry != null) rainbowGeometry.destroyBuffers();
+            rainbowGeometry = new TextureTarget(width, height, false, Minecraft.ON_OSX);
+            RenderSystem.bindTexture(rainbowGeometry.getColorTextureId());
+            GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL30.GL_RGBA16F, width, height, 0,
+                    GL11.GL_RGBA, GL11.GL_FLOAT, (java.nio.ByteBuffer) null);
+            rainbowGeometry.setFilterMode(GL11.GL_LINEAR);
+        }
+        rainbowGeometry.setClearColor(0, 0, 0, 0);
+        rainbowGeometry.clear(Minecraft.ON_OSX); rainbowGeometry.bindWrite(true);
+        RenderSystem.blendFuncSeparate(GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ONE,
+                GlStateManager.SourceFactor.ZERO, GlStateManager.DestFactor.ONE);
+        if (filaments == null) {
+            BufferBuilder buffer = new BufferBuilder(2048 * 6 * 20);
+            buffer.begin(VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION_TEX);
+            float[][] uv = { { 0, 0 }, { 1, 0 }, { 1, 1 }, { 0, 0 }, { 1, 1 }, { 0, 1 } };
+            for (int i = 0; i < 2048; i++) for (float[] vertex : uv)
+                buffer.vertex(0, 0, 0).uv(vertex[0], vertex[1]).endVertex();
+            filaments = new VertexBuffer(VertexBuffer.Usage.STATIC);
+            filaments.bind(); filaments.upload(buffer.end()); VertexBuffer.unbind();
+        }
+        ShaderInstance shader = FDShaderHandler.getRainbowFilamentsShader();
+        rainbowUniforms(shader, frame, cast, width, height);
+        shader.setSampler("DepthSampler", depthCopy.getDepthTextureId());
+        filaments.bind(); shader.apply();
+        try { filaments.draw(); } finally { shader.clear(); }
+        return true;
+    }
+
+    /** 两个通道每帧取最新 ShaderInstance，公共时钟以本次完整合束的出生秒计。 */
+    private static void rainbowUniforms(ShaderInstance shader, Frame frame, Cast cast, int width, int height) {
+        Rainbow rainbow = cast.rainbow;
+        Vec3 source = rainbow == null ? Vec3.ZERO : rainbow.source;
+        Vec3 target = rainbow == null ? Vec3.ZERO : rainbow.target;
+        shader.safeGetUniform("InverseViewProjection").set(frame.inverse);
+        shader.safeGetUniform("CameraPosition").set(0F, 0F, 0F);
+        shader.safeGetUniform("ScreenSize").set((float) width, (float) height);
+        shader.safeGetUniform("Source").set((float) source.x, (float) source.y, (float) source.z);
+        shader.safeGetUniform("Target").set((float) target.x, (float) target.y, (float) target.z);
+        shader.safeGetUniform("SkillAge").set(rainbow == null ? 0F : rainbow.age);
+        // 动画从原型命中时刻开始，生命周期仍从本次合束出生计秒。
+        shader.safeGetUniform("AnimationTime").set(rainbow == null ? 0F : rainbow.age + 1.48F);
+        shader.safeGetUniform("Seed").set(rainbow == null ? 0F : rainbow.seed);
+        shader.safeGetUniform("EffectScale").set(1F);
+        shader.safeGetUniform("Intensity").set(1F);
+        shader.safeGetUniform("ContinuousBeam").set(1);
+        shader.safeGetUniform("RepeatPreview").set(0);
+        shader.safeGetUniform("InstanceCount").set(1);
+        shader.safeGetUniform("RaySteps").set(80);
+    }
     private static Vec3 clip(Vec3 start, Vec3 target) {
         if (!currentLevel.hasChunksAt(net.minecraft.core.BlockPos.containing(start), net.minecraft.core.BlockPos.containing(target))) return start;
         var hit = currentLevel.clip(new ClipContext(start, target, ClipContext.Block.COLLIDER,
@@ -301,6 +396,24 @@ public final class PureSnowPrismRenderer {
         } else if (depthCopy.width != main.width || depthCopy.height != main.height)
             depthCopy.resize(main.width, main.height, Minecraft.ON_OSX);
         depthCopy.copyDepthFrom(main);
+    }
+    /** 世界版落点照明只采样独立颜色快照，禁止读取正在合成的主颜色附件。 */
+    private static void captureScene(RenderTarget main) {
+        if (sceneCopy == null)
+            sceneCopy = new TextureTarget(main.width, main.height, false, Minecraft.ON_OSX);
+        else if (sceneCopy.width != main.width || sceneCopy.height != main.height)
+            sceneCopy.resize(main.width, main.height, Minecraft.ON_OSX);
+        int readFbo = GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
+        int drawFbo = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
+        try {
+            GlStateManager._glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, main.frameBufferId);
+            GlStateManager._glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, sceneCopy.frameBufferId);
+            GL30.glBlitFramebuffer(0, 0, main.width, main.height, 0, 0, sceneCopy.width, sceneCopy.height,
+                    GL11.GL_COLOR_BUFFER_BIT, GL11.GL_NEAREST);
+        } finally {
+            GlStateManager._glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, readFbo);
+            GlStateManager._glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, drawFbo);
+        }
     }
     private static void ensureMesh() {
         if (screen != null) return;

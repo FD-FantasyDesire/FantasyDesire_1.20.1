@@ -52,6 +52,9 @@ public class FDShaderHandler {
     private static ShaderInstance crimsonFinaleShader;
     private static ShaderInstance crimsonGroundShader;
     private static ShaderInstance pureSnowPrismShader;
+    private static ShaderInstance rainbowFilamentsShader;
+    public static ShaderInstance getRainbowFilamentsShader() { return rainbowFilamentsShader; }
+    public static boolean isRainbowFilamentsShaderLoaded() { return rainbowFilamentsShader != null; }
     public static ShaderInstance getPureSnowPrismShader() { return pureSnowPrismShader; }
     public static boolean isPureSnowPrismShaderLoaded() {
         return pureSnowPrismShader != null;
@@ -232,6 +235,12 @@ public class FDShaderHandler {
                     FantasyDesire.prefix("fd_pure_snow_prism"), DefaultVertexFormat.POSITION_TEX);
             FDShaderCompat.registerShader(event, prism, FDShaderCompat.Pass.POST_WORLD, loaded -> pureSnowPrismShader = loaded);
         } catch (IOException error) { System.err.println("[FantasyDesire] 七曜棱镜加载失败: " + error); }
+        rainbowFilamentsShader = null;
+        try {
+            ShaderInstance filaments = new ShaderInstance(event.getResourceProvider(),
+                    FantasyDesire.prefix("fd_rainbow_filaments"), DefaultVertexFormat.POSITION_TEX);
+            FDShaderCompat.registerShader(event, filaments, FDShaderCompat.Pass.POST_WORLD, loaded -> rainbowFilamentsShader = loaded);
+        } catch (IOException error) { System.err.println("[FantasyDesire] 虹彩气旋加载失败: " + error); }
         crimsonGardenShader = null;
         crimsonFinaleShader = null;
         crimsonGroundShader = null;

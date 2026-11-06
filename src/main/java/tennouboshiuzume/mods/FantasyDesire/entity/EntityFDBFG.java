@@ -27,7 +27,9 @@ public class EntityFDBFG extends EntityFDEnergyBullet {
     private static final EntityDataAccessor<Boolean> CHAINING = SynchedEntityData.defineId(EntityFDBFG.class,
             EntityDataSerializers.BOOLEAN);
     private static final int CHAIN_DAMAGE_INTERVAL = 10;
-    private static final float CHAIN_DAMAGE_RATE = 0.2f;
+    private static final float CHAIN_DAMAGE_RATE = 0.05f;
+    // 最终爆炸独立保留旧的剩余次数 × 20% 基数，不随连锁闪电的 5% 一同降低。
+    private static final float FINAL_EXPLOSION_DAMAGE_RATE = 0.2f;
 
     public List<LivingEntity> clientTargets = new ArrayList<>();
     private boolean exploded = false;
@@ -75,7 +77,7 @@ public class EntityFDBFG extends EntityFDEnergyBullet {
                 damagesource = this.damageSources().indirectMagic(this, shooter);
             }
             target.invulnerableTime = 0; // 确保可以被高频攻击
-            target.hurt(damagesource, (float) this.getDamage() * CHAIN_DAMAGE_RATE); // 每次闪电造成20%伤害
+            target.hurt(damagesource, (float) this.getDamage() * CHAIN_DAMAGE_RATE); // 每次闪电造成5%伤害
             if (this.level() instanceof ServerLevel serverLevel) {
                 // ParticleUtils.LightBoltParticles(serverLevel, start, end, 0x00FF00, 0.1f, 2,
                 // 0.75f, false, 2, 8);
@@ -131,9 +133,9 @@ public class EntityFDBFG extends EntityFDEnergyBullet {
             return target.hurt(source, (float) this.getDamage());
         }
         int tickRemain = Math.max(0, getDelay() - tickCount);
-        float damage = (float) (this.getDamage() * CHAIN_DAMAGE_RATE);
+        float damage = (float) (this.getDamage() * FINAL_EXPLOSION_DAMAGE_RATE);
         int remainDamageTimes = (int) Math.ceil(tickRemain / (double) CHAIN_DAMAGE_INTERVAL);
-        // 使其提前引爆时造成剩余全额伤害
+        // 提前引爆仍按原规则：每个剩余周期结算 20% 基数。
         return target.hurt(source, remainDamageTimes * damage);
     }
 

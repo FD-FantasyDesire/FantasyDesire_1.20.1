@@ -25,6 +25,7 @@ import tennouboshiuzume.mods.FantasyDesire.items.fantasyslashblade.IFantasySlash
 import tennouboshiuzume.mods.FantasyDesire.items.fantasyslashblade.ItemFantasySlashBlade;
 import tennouboshiuzume.mods.FantasyDesire.utils.AddonSlashUtils;
 import tennouboshiuzume.mods.FantasyDesire.utils.CapabilityUtils;
+import tennouboshiuzume.mods.FantasyDesire.utils.FDDamageCalculator;
 import tennouboshiuzume.mods.FantasyDesire.utils.FDTargetSelector;
 import tennouboshiuzume.mods.FantasyDesire.utils.ParticleUtils;
 
@@ -155,7 +156,7 @@ public class TwinSlash {
             ss.setIsCritical(false);
             ss.setOwner(player);
             ss.setRoll(roll);
-            ss.setDamage(player.getMaxHealth() * MOOD_RUNE_DAMAGE_HEALTH_RATIO);
+            ss.setDamage(FDDamageCalculator.baseDamage(player));
             ss.setSpeed(1);
             ss.setColor(state.getColorCode());
             ss.setStandbyMode(EntityFDPhantomSword.StandbyMode.WORLD);

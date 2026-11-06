@@ -51,7 +51,7 @@ public class EntityRefinedMissile extends EntityFDPhantomSword {
                 null);
         this.playSound(SoundEvents.GENERIC_EXPLODE, 3, 0.75f);
         for (LivingEntity target : enemies) {
-            float damage = (float) this.getDamage() * getExpRadius();
+            float damage = (float) this.getDamage();
             target.hurt(
                     FDDamageSource.entityDamageSource(this.level(), DamageTypes.PLAYER_EXPLOSION, this.getShooter()),
                     damage);

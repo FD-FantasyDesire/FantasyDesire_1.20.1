@@ -60,6 +60,7 @@ public final class PureSnowPrism {
         final UUID[] targets = new UUID[PRISM_COUNT];
         final Vec3[] endpoints = new Vec3[PRISM_COUNT];
         final Vec3[] entryEnds = new Vec3[PRISM_COUNT];
+        final Vec3[] meetings = new Vec3[PRISM_COUNT];
         Vec3 meeting;
         UUID focus;
         long lastDamage = -1, lastScan = -1;
@@ -126,11 +127,10 @@ public final class PureSnowPrism {
 
     private static List<Ray> rays(Session session, ServerPlayer owner, int slot, Vec3 destination) {
         double age = Math.max(0, session.level.getGameTime() - session.start) / 20.0;
-        Vec3 start = source(owner.getBoundingBox().getCenter(), session.castId, slot, age);
-        Vec3 meeting = session.focus == null ? destination
-                : convergence(owner.getBoundingBox().getCenter(), destination);
+        Vec3 start = source(orbitCenter(owner.getBoundingBox()), session.castId, slot, age);
+        Vec3 meeting = session.meetings[slot] == null ? destination : session.meetings[slot];
         Vec3 firstEnd = clip(session, owner, start, meeting);
-        if (session.focus == null || firstEnd.distanceToSqr(meeting) > 1.0E-6)
+        if (session.meetings[slot] == null || firstEnd.distanceToSqr(meeting) > 1.0E-6)
             return List.of(new Ray(start, firstEnd));
         return List.of(new Ray(start, meeting), new Ray(meeting, clip(session, owner, meeting, destination)));
     }
@@ -147,7 +147,7 @@ public final class PureSnowPrism {
         LivingEntity manual = manualTarget(owner); UUID focus = manual == null ? null : manual.getUUID();
         boolean focusChanged = !java.util.Objects.equals(session.focus, focus);
         session.focus = focus;
-        session.meeting = manual == null ? null : convergence(owner.getBoundingBox().getCenter(), manual.getBoundingBox().getCenter());
+        session.meeting = manual == null ? null : convergence(orbitCenter(owner.getBoundingBox()), manual.getBoundingBox().getCenter());
         if (focus != null) {
             for (int slot = 0; slot < PRISM_COUNT; slot++) session.targets[slot] = focus;
         } else {
@@ -173,13 +173,19 @@ public final class PureSnowPrism {
                 }
             }
         }
+        // 自动共目标和手动聚焦按同一规则生成汇聚点。
+        Map<UUID, Integer> counts = new HashMap<>();
+        for (UUID target : session.targets) if (target != null) counts.merge(target, 1, Integer::sum);
         for (int slot = 0; slot < PRISM_COUNT; slot++) {
             Entity target = session.targets[slot] == null ? null : session.level.getEntity(session.targets[slot]);
             if (target instanceof LivingEntity living && validLockTarget(owner, living)) {
+                session.meetings[slot] = counts.getOrDefault(living.getUUID(), 0) < 2 ? null
+                        : convergence(orbitCenter(owner.getBoundingBox()), living.getBoundingBox().getCenter());
                 List<Ray> path = rays(session, owner, slot, living.getBoundingBox().getCenter());
                 session.entryEnds[slot] = path.get(0).end();
                 session.endpoints[slot] = path.get(path.size() - 1).end();
-            } else { session.targets[slot] = null; session.endpoints[slot] = null; session.entryEnds[slot] = null; }
+            } else { session.targets[slot] = null; session.endpoints[slot] = null;
+                session.entryEnds[slot] = null; session.meetings[slot] = null; }
         }
     }
 
@@ -227,12 +233,17 @@ public final class PureSnowPrism {
         for (int i = 1; i < rays.size(); i++) bounds = bounds.minmax(new AABB(rays.get(i).start(), rays.get(i).end()));
         bounds = bounds.inflate(BEAM_RADIUS);
         Map<UUID, Double> distances = new HashMap<>();
+        java.util.Set<UUID> rainbowHits = new java.util.HashSet<>();
+        boolean rainbow = fullyCombined(session, slot);
         List<LivingEntity> hits = session.level.getEntitiesOfClass(LivingEntity.class, bounds,
-                candidate -> validBatchTarget(owner, candidate));
+                candidate -> validBatchTarget(owner, candidate) && (rainbow || candidate == target));
         hits.removeIf(candidate -> {
             double distance = Double.POSITIVE_INFINITY;
             double prefix = 0;
-            for (Ray ray : rays) {
+            for (int segment = 0; segment < rays.size(); segment++) {
+                // 只有完整虹彩公共段可横扫其他敌人；入射段和不足七色的束只命中自己的锁定目标。
+                if (candidate != target && (!rainbow || segment != 1)) continue;
+                Ray ray = rays.get(segment);
                 double length = ray.end().distanceTo(ray.start());
                 if (length < 1E-6) continue;
                 AABB expanded = candidate.getBoundingBox().inflate(BEAM_RADIUS);
@@ -243,8 +254,10 @@ public final class PureSnowPrism {
                     Vec3 surface = new Vec3(Mth.clamp(contact.x, box.minX, box.maxX),
                             Mth.clamp(contact.y, box.minY, box.maxY), Mth.clamp(contact.z, box.minZ, box.maxZ));
                     // 膨胀命中区不能将贴着薄墙另一面的实体算作命中。
-                    if (clip(session, owner, contact, surface).distanceToSqr(surface) < 1E-8)
+                    if (clip(session, owner, contact, surface).distanceToSqr(surface) < 1E-8) {
                         distance = Math.min(distance, prefix + contact.distanceTo(ray.start()));
+                        if (rainbow && segment == 1) rainbowHits.add(candidate.getUUID());
+                    }
                 }
                 prefix += length;
             }
@@ -255,13 +268,25 @@ public final class PureSnowPrism {
         int hitCount = 0;
         for (LivingEntity hit : hits) {
             if (hitCount >= MAX_HITS_PER_PRISM) break;
-            applySlotDamage(session, owner, slot, hit);
+            applySlotDamage(session, owner, slot, hit,
+                    rainbowHits.contains(hit.getUUID()) ? RAINBOW_DAMAGE_RATIO : DAMAGE_RATIO);
             hitCount++;
         }
     }
 
-    private static void applySlotDamage(Session session, ServerPlayer owner, int slot, LivingEntity target) {
-        double amount = AttackHelper.calculateTotalDamage(owner, target, DAMAGE_RATIO, false);
+    /** 七路均抵达交点才增强公共段；被挡通道不凭锁定数量贡献虹彩增幅。 */
+    private static boolean fullyCombined(Session session, int slot) {
+        Vec3 meeting = session.meetings[slot];
+        UUID target = session.targets[slot];
+        if (meeting == null || target == null) return false;
+        for (int i = 0; i < PRISM_COUNT; i++)
+            if (!target.equals(session.targets[i]) || !meeting.equals(session.meetings[i])
+                    || session.entryEnds[i] == null || session.entryEnds[i].distanceToSqr(meeting) > 1E-6) return false;
+        return true;
+    }
+
+    private static void applySlotDamage(Session session, ServerPlayer owner, int slot, LivingEntity target, float ratio) {
+        double amount = AttackHelper.calculateTotalDamage(owner, target, ratio, false);
         if (!Double.isFinite(amount) || amount <= 0) return;
         var holder = session.level.registryAccess().registryOrThrow(Registries.DAMAGE_TYPE).getHolder(SINS.get(slot));
         if (holder.isEmpty()) return;
@@ -279,7 +304,7 @@ public final class PureSnowPrism {
         session.center = owner.position(); session.yaw = Mth.wrapDegrees(owner.getYRot());
         List<PrismTarget> targets = new ArrayList<>(PRISM_COUNT);
         for (int slot = 0; slot < PRISM_COUNT; slot++) targets.add(new PrismTarget(slot, session.targets[slot],
-                session.entryEnds[slot], session.endpoints[slot]));
+                session.meetings[slot], session.entryEnds[slot], session.endpoints[slot]));
         session.latest = new PureSnowPrismMessage(session.level.dimension().location(), session.owner, session.castId,
                 session.order, session.start, session.level.getGameTime(), ++session.revision, false,
                 session.center, session.yaw, session.focus, session.meeting, targets);

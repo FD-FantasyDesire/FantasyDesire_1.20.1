@@ -17,6 +17,7 @@ import tennouboshiuzume.mods.FantasyDesire.init.FDEntitys;
 import tennouboshiuzume.mods.FantasyDesire.init.FDPotionEffects;
 import tennouboshiuzume.mods.FantasyDesire.utils.CapabilityUtils;
 import tennouboshiuzume.mods.FantasyDesire.utils.ColorUtils;
+import tennouboshiuzume.mods.FantasyDesire.utils.FDDamageCalculator;
 import tennouboshiuzume.mods.FantasyDesire.specialeffects.effects.puresnow.PureSnowPrism;
 
 import java.util.Random;
@@ -41,9 +42,8 @@ public class RainbowStar {
                     return;
                 if (!(player instanceof Player))
                     return;
-                float baseModif = state.getBaseAttackModifier();
-                float magicDamage = RAINBOW_STAR.swordDamageBase()
-                        + (baseModif * RAINBOW_STAR.swordDamageAttackRatio());
+                // 普通与联动批次共用施放时的半倍完整基准。
+                float magicDamage = FDDamageCalculator.calculate(player, 0.5D);
                 Random random = new Random();
 
                 // 检查玩家是否潜行
@@ -62,10 +62,12 @@ public class RainbowStar {
                                 .getEntity(tracking.slots().get(i / 3));
                         Vec3 destination = target == null ? player.getEyePosition() : target.getBoundingBox().getCenter();
                         Vec3 direction = destination.subtract(pos).normalize();
-                        yaw = (float) Math.toDegrees(Math.atan2(direction.x, direction.z));
-                        pitch = (float) Math.toDegrees(Math.atan2(direction.y, direction.horizontalDistance()));
+                        // WORLD 待命绑定会把存储角度取反后写入实体旋转；这里存储其逆向角度，
+                        // 让首 tick 和真正发射都沿生成点指向锁定目标，而不是翻到相反象限。
+                        yaw = (float) -Math.toDegrees(Math.atan2(direction.x, direction.z));
+                        pitch = (float) -Math.toDegrees(Math.atan2(direction.y, direction.horizontalDistance()));
                     } else if (!isSneaking) {
-                        // 当不潜行时，保持原始生成位置但朝向玩家视线方向并添加随机偏移
+                        // 非潜行时朝视线落点周围的水平圆盘采样点发射。
                         Vec3 lookVec = player.getLookAngle();
                         Vec3 playerPos = player.position();
 
@@ -79,29 +81,26 @@ public class RainbowStar {
                         Vec3 targetPoint = rayResult.getType() == HitResult.Type.BLOCK ? rayResult.getLocation()
                                 : rayEnd;
 
-                        // 在水平面上添加8格半径内的随机偏移
-                        double offsetX = (random.nextDouble() - 0.5) * 16; // -8到+8
-                        double offsetZ = (random.nextDouble() - 0.5) * 16; // -8到+8
+                        // 水平半径十格圆盘内按面积均匀采样。
+                        double angle = random.nextDouble() * Math.PI * 2.0;
+                        double radius = 10.0 * Math.sqrt(random.nextDouble());
+                        double offsetX = Math.cos(angle) * radius;
+                        double offsetZ = Math.sin(angle) * radius;
                         targetPoint = targetPoint.add(offsetX, 0, offsetZ); // 保持Y高度不变
 
                         // 计算从原始生成点到新目标点的方向
                         Vec3 originalSpawnPos = playerPos.add(new Vec3(0, 24, 0));
-                        Vec3 directionToTarget = targetPoint.subtract(originalSpawnPos).normalize();
+                        pos = originalSpawnPos.add(random.nextGaussian() * 3, random.nextGaussian() * 3,
+                                random.nextGaussian() * 3);
+                        Vec3 directionToTarget = targetPoint.subtract(pos).normalize();
 
                         // 计算朝向新目标的偏航角和俯仰角
-                        yaw = (float) (Math.atan2(directionToTarget.z, directionToTarget.x) * 180.0 / Math.PI) - 90;
+                        yaw = (float) -Math.toDegrees(Math.atan2(directionToTarget.x, directionToTarget.z));
                         double horizontalDistance = Math.sqrt(
                                 directionToTarget.x * directionToTarget.x + directionToTarget.z * directionToTarget.z);
-                        pitch = (float) -(Math.atan2(directionToTarget.y, horizontalDistance) * 180.0 / Math.PI);
+                        pitch = (float) -Math.toDegrees(Math.atan2(directionToTarget.y, horizontalDistance));
 
-                        // 应用与原始逻辑相似的随机变化
-                        yaw += (float) (random.nextGaussian() * 3);
-                        pitch += (float) random.nextGaussian() * 3;
-
-                        // 保持原始生成位置并添加小的随机偏移
-                        pos = originalSpawnPos.add(
-                                new Vec3(random.nextGaussian() * 3, random.nextGaussian() * 3,
-                                        random.nextGaussian() * 3));
+                        // 已按圆盘采样目标点，不再追加角度散射。
                     } else {
                         // 潜行时的原始逻辑
                         yaw = (float) random.nextInt(360);
@@ -119,10 +118,16 @@ public class RainbowStar {
                     ss.setDelayTicks(5 + i);
                     ss.setStandbyMode(EntityFDPhantomSword.StandbyMode.WORLD);
                     ss.setStandbyYawPitch(yaw, pitch);
-                    ss.setYRot(yaw);
-                    ss.setXRot(pitch);
+                    if (tracking != null || !isSneaking) {
+                        // 瞄准分支的 WORLD 绑定会把待命角度取反；先设为真实目标方向。
+                        ss.setYRot(-yaw);
+                        ss.setXRot(-pitch);
+                    } else {
+                        ss.setYRot(yaw);
+                        ss.setXRot(pitch);
+                    }
                     ss.setColor(ColorUtils.getSmoothTransitionColor(i, SWORD_COUNT, true));
-                    ss.setDamage(magicDamage);
+                    ss.setCalculatedDamage(magicDamage);
                     ss.setRoll(random.nextInt(360));
                     ss.setScale(2f);
                     ss.setSpeed(RAINBOW_STAR.speed());

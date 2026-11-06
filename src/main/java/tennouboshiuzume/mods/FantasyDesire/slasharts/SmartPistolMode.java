@@ -20,6 +20,7 @@ import tennouboshiuzume.mods.FantasyDesire.init.FDSlashArtRegistry;
 import tennouboshiuzume.mods.FantasyDesire.init.FDSpecialEffectsRegistry;
 import tennouboshiuzume.mods.FantasyDesire.items.fantasyslashblade.IFantasySlashBladeState;
 import tennouboshiuzume.mods.FantasyDesire.utils.CapabilityUtils;
+import tennouboshiuzume.mods.FantasyDesire.utils.FDDamageCalculator;
 import tennouboshiuzume.mods.FantasyDesire.utils.FDTargetSelector;
 
 public class SmartPistolMode {
@@ -29,18 +30,15 @@ public class SmartPistolMode {
     private static final FDConfig.ExplosiveBullet EXPLOSIVE_BULLET = FDConfig.EXPLOSIVE_BULLET;
     private static final float NORMAL_BULLET_EXPLOSION_RADIUS = 0.0F;
     // 齐发自身的伤害与弹速固定，锁距和爆裂弹头参数继续复用弹种配置。
-    private static final float CHARGE_SHOT_DAMAGE_RATIO = 3.0F;
+    // 普通齐发整轮 0.30 × 弹药数，每点弹药生成三发，按发数均摊。
+    private static final float DUMP_DAMAGE_RATIO_PER_AMMO = 0.30F;
+    private static final float BFG_DAMAGE_RATIO_PER_AMMO = 0.5F;
+    // 爆裂齐发每点弹药生成一枚导弹，每枚 1.5 倍，再计算附魔及爆裂修正。
+    private static final float EXPLOSIVE_DUMP_DAMAGE_RATIO = 0.5F;
     private static final float CHARGE_SHOT_ENCHANT_MULT_PER_LEVEL = 0.10F;
     private static final float CHARGE_SHOT_SPEED = 1.0F;
     private static final float CHARGE_SHOT_EXPLOSIVE_SPEED = 0.33F;
-    private static final float BFG_REFINE_LINEAR = 0.1F;
     private static final float BFG_ENCHANT_MULT_PER_LEVEL = 0.25F;
-    /** 非宙霆模式的额外伤害倍率；宙霆模式保持 1 倍并启用连锁。 */
-    private static final float BFG_NON_THUNDER_DAMAGE_MULT = 1.5F;
-    // 临时验证：普通齐发幻影剑每枚最多命中三个不同目标，转火搜索以命中点为中心。
-    private static final int DUMP_AMMO_PIERCE_HITS = 3;
-    private static final float DUMP_AMMO_RETARGET_RADIUS = 16f;
-    private static final float DUMP_AMMO_INACCURACY = 1f;
 
     public static boolean AntiNTR(LivingEntity entity) {
         return CapabilityUtils.SEConditionMatcher.of(entity)
@@ -61,6 +59,8 @@ public class SmartPistolMode {
     }
 
     public static void BFGShot(LivingEntity entity, ISlashBladeState state, IFantasySlashBladeState fdState) {
+        if (entity.level().isClientSide())
+            return;
         if (!(entity instanceof Player player))
             return;
 
@@ -72,20 +72,18 @@ public class SmartPistolMode {
         boolean thunderOn = CapabilityUtils.SEConditionMatcher.of(blade, player)
                 .requireSE(FDSpecialEffectsRegistry.ThunderBullet)
                 .match() != null;
-        float baseDamage = state.getBaseAttackModifier() + state.getAttackAmplifier();
-        int refine = state.getRefine();
-        float refineBonus = (float) (refine * BFG_REFINE_LINEAR + Math.sqrt(refine) * 1.5f);
+        float baseDamage = FDDamageCalculator.baseDamage(player) * BFG_DAMAGE_RATIO_PER_AMMO;
         int enchantLevel = blade.getEnchantmentLevel(Enchantments.POWER_ARROWS);
         float enchantMultiplier = 1.0f + (enchantLevel * BFG_ENCHANT_MULT_PER_LEVEL);
-        float finalDamage = (float) ((baseDamage + refineBonus) * enchantMultiplier * ammo
-                * (thunderOn ? 1.0f : BFG_NON_THUNDER_DAMAGE_MULT));
+        // 普通与宙霆 BFG 共用 0.5 × 弹药数的统一基数。
+        float finalDamage = baseDamage * enchantMultiplier * ammo;
 
         EntityFDBFG ss = new EntityFDBFG(FDEntitys.FDBFG.get(), player.level());
         ss.setIsCritical(false);
         ss.setOwner(player);
         ss.setColor(state.getColorCode());
         ss.setRoll(0);
-        ss.setDamage(finalDamage);
+        ss.setCalculatedDamage(finalDamage);
         ss.setSpeed(1);
         ss.setStandbyMode(EntityFDPhantomSword.StandbyMode.PLAYER);
         ss.setMovingMode(EntityFDPhantomSword.MovingMode.NORMAL);
@@ -121,14 +119,13 @@ public class SmartPistolMode {
             return;
 
         int volleyCount = explosiveOn ? ammo : ammo * 3;
-        double ratio = CHARGE_SHOT_DAMAGE_RATIO;
+        double ratio = explosiveOn ? EXPLOSIVE_DUMP_DAMAGE_RATIO
+                : DUMP_DAMAGE_RATIO_PER_AMMO * ammo / (double) volleyCount;
 
-        float baseDamage = state.getBaseAttackModifier() + state.getAttackAmplifier();
-        int refine = state.getRefine();
-        float refineBonus = (float) (refine * 0.1f + Math.sqrt(refine) * 1.5f);
+        float baseDamage = FDDamageCalculator.baseDamage(player);
         int enchantLevel = blade.getEnchantmentLevel(Enchantments.POWER_ARROWS);
         float enchantMultiplier = 1.0f + (enchantLevel * CHARGE_SHOT_ENCHANT_MULT_PER_LEVEL);
-        float finalDamage = (float) ((baseDamage + refineBonus) * enchantMultiplier * ratio);
+        float finalDamage = (float) (baseDamage * enchantMultiplier * ratio);
 
         int sweepLevel = blade.getEnchantmentLevel(Enchantments.SWEEPING_EDGE);
         float sweepRangeMult = explosiveOn ? EXPLOSIVE_BULLET.sweepRangeMult()
@@ -162,13 +159,11 @@ public class SmartPistolMode {
             ss.setOwner(player);
             ss.setColor(color);
             ss.setDamage(finalDamage);
+            if (!explosiveOn)
+                ss.setCalculatedDamage(finalDamage);
             ss.setSpeed(speed);
             ss.setStandbyMode(EntityFDPhantomSword.StandbyMode.PLAYER);
             ss.setMovingMode(EntityFDPhantomSword.MovingMode.SEEK);
-            if (!explosiveOn) {
-                ss.setPiercingHoming(DUMP_AMMO_PIERCE_HITS, DUMP_AMMO_RETARGET_RADIUS);
-                ss.setInaccuracy(DUMP_AMMO_INACCURACY);
-            }
             ss.setDelay(100 + i);
             ss.setDelayTicks(0);
             ss.setSeekDelay(10);
@@ -198,14 +193,9 @@ public class SmartPistolMode {
             ss.setStandbyYawPitch(yaw, pitch);
 
             net.minecraft.world.entity.Entity locked = state.getTargetEntity(player.level());
-            if (!explosiveOn && !PiercingHomingFlight.isValidTarget(ss, locked))
-                locked = null;
             if (locked == null && !targets.isEmpty()) {
                 if (!explosiveOn) {
-                    java.util.List<LivingEntity> validTargets = targets.stream()
-                            .filter(target -> PiercingHomingFlight.isValidTarget(ss, target)).toList();
-                    if (!validTargets.isEmpty())
-                        locked = validTargets.get(i % validTargets.size());
+                    locked = targets.get(i % targets.size());
                 } else {
                     locked = targets.stream()
                             .filter(e -> e.getEffect(FDPotionEffects.MISSILE_LOCKED.get()) == null)

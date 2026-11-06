@@ -153,6 +153,8 @@ public class EntityFDPhantomSword extends EntityAbstractSummonedSword implements
     // 本 tick 的查询去重与父类的整段飞行穿透记录分开，取消事件也必须推进查询。
     private final IntOpenHashSet tracedEntities = new IntOpenHashSet();
     private boolean bursting;
+    // 已包含全部倍率的浮点伤害，仅服务端结算使用；旧弹体默认沿用原计算方式。
+    private boolean calculatedDamage;
     // 客户端按同一年龄预测发射；不改写服务端同步的 IT_FIRED。
     private boolean predictedFired;
     @Nullable
@@ -560,11 +562,6 @@ public class EntityFDPhantomSword extends EntityAbstractSummonedSword implements
             if (this.isRemoved())
                 return;
         }
-        int i = Mth.ceil(this.getDamage());
-        if (this.getIsCritical()) {
-            i += this.random.nextInt(i / 2 + 2);
-        }
-
         Entity shooter = this.getShooter();
         DamageSource damagesource;
         String typeStr = this.getDamageType();
@@ -592,13 +589,22 @@ public class EntityFDPhantomSword extends EntityAbstractSummonedSword implements
         }
 
         targetEntity.invulnerableTime = 0;
-        float scale = 1.0F;
-        if (shooter instanceof LivingEntity living) {
-            scale = (float) ((double) AttackManager.getSlashBladeDamageScale(living)
-                    * (Double) SlashBladeConfig.SLASHBLADE_DAMAGE_MULTIPLIER.get());
+        float damageValue;
+        if (calculatedDamage) {
+            double amount = this.getDamage();
+            damageValue = Double.isFinite(amount) && amount > 0 && amount <= Float.MAX_VALUE ? (float) amount : 0;
+        } else {
+            int i = Mth.ceil(this.getDamage());
+            if (this.getIsCritical()) {
+                i += this.random.nextInt(i / 2 + 2);
+            }
+            float scale = 1.0F;
+            if (shooter instanceof LivingEntity living) {
+                scale = (float) ((double) AttackManager.getSlashBladeDamageScale(living)
+                        * (Double) SlashBladeConfig.SLASHBLADE_DAMAGE_MULTIPLIER.get());
+            }
+            damageValue = (float) i * scale;
         }
-
-        float damageValue = (float) i * scale;
         applyDamage(targetEntity, damagesource, damageValue, shooter, fireTime);
         if (this.entityData.get(EXP_RADIUS) > 0) {
             targetEntity.invulnerableTime = 0;
@@ -641,6 +647,7 @@ public class EntityFDPhantomSword extends EntityAbstractSummonedSword implements
     @Override
     public void addAdditionalSaveData(CompoundTag tag) {
         super.addAdditionalSaveData(tag);
+        tag.putBoolean("FDCalculatedDamage", calculatedDamage);
         tag.putInt("FDAge", this.tickCount);
         tag.putInt("DelayTicks", this.entityData.get(DELAY_TICKS));
         tag.putInt("SeekDelay", this.entityData.get(SEEK_DELAY));
@@ -688,6 +695,7 @@ public class EntityFDPhantomSword extends EntityAbstractSummonedSword implements
     @Override
     public void readAdditionalSaveData(CompoundTag tag) {
         super.readAdditionalSaveData(tag);
+        calculatedDamage = tag.getBoolean("FDCalculatedDamage");
         if (tag.contains("FDAge", Tag.TAG_ANY_NUMERIC))
             this.tickCount = Math.max(0, tag.getInt("FDAge"));
         if (tag.contains("DelayTicks", Tag.TAG_ANY_NUMERIC))
@@ -1180,6 +1188,15 @@ public class EntityFDPhantomSword extends EntityAbstractSummonedSword implements
             return new Vector3f();
         Vector3f value = offset.toVector3f();
         return value.isFinite() ? value : new Vector3f();
+    }
+
+    /**
+     * 写入已经计算完成的伤害点数。直击保留小数，不再取整、追加随机暴击或重复乘拔刀倍率。
+     * 爆炸和连锁仍由子类处理。调用后本弹体持续使用此模式，并随 NBT 保存。
+     */
+    public void setCalculatedDamage(double damage) {
+        setDamage(Double.isFinite(damage) && damage >= 0 && damage <= Float.MAX_VALUE ? damage : 0);
+        calculatedDamage = true;
     }
 
     public String getDamageType() {

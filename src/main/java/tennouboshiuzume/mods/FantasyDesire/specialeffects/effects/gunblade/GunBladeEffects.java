@@ -27,6 +27,7 @@ import tennouboshiuzume.mods.FantasyDesire.init.FDSpecialEffectsRegistry;
 import tennouboshiuzume.mods.FantasyDesire.items.fantasyslashblade.IFantasySlashBladeState;
 import tennouboshiuzume.mods.FantasyDesire.items.fantasyslashblade.ItemFantasySlashBlade;
 import tennouboshiuzume.mods.FantasyDesire.utils.CapabilityUtils;
+import tennouboshiuzume.mods.FantasyDesire.utils.FDDamageCalculator;
 import tennouboshiuzume.mods.FantasyDesire.utils.FDTargetSelector;
 
 import java.util.Comparator;
@@ -35,6 +36,9 @@ import java.util.Random;
 
 @Mod.EventBusSubscriber(modid = FantasyDesire.MODID, bus = Mod.EventBusSubscriber.Bus.FORGE)
 public class GunBladeEffects {
+    private static final float TRIPLE_BULLET_DAMAGE_RATIO = 0.2F;
+    private static final float ENERGY_BULLET_DAMAGE_RATIO = 0.75F;
+    private static final float EXPLOSIVE_BULLET_DAMAGE_RATIO = 0.75F;
     // 数值来自 FDConfig（服务端同步配置），使用处实时读取
     private static final FDConfig.TripleBullet TRIPLE_BULLET = FDConfig.TRIPLE_BULLET;
     private static final FDConfig.EnergyBullet ENERGY_BULLET = FDConfig.ENERGY_BULLET;
@@ -128,17 +132,13 @@ public class GunBladeEffects {
         int sweepLevel = blade.getEnchantmentLevel(Enchantments.SWEEPING_EDGE);
         float lockDistance = (explosive ? EXPLOSIVE_BULLET.lockBase() : TRIPLE_BULLET.lockBase())
                 + sweepLevel * sweepRangeMult;
-        // 1. 获取基础数值
-        float baseDamage = state.getBaseAttackModifier() + state.getAttackAmplifier();
-        // 前100次重铸能带来显著提升，之后每次重铸稳定增加 0.1 伤害。
-        int refine = state.getRefine();
-        // 线性保底增长 + 平方根前期收益增长
-        float refineBonus = (float) (refine * TRIPLE_BULLET.refineLinear()
-                + Math.sqrt(refine) * TRIPLE_BULLET.refineSqrt());
-        // 1 + (附魔等级 * 0.1) -> 力量5提供额外50%的总基础伤害乘区
+        // 普通追踪弹与爆裂弹统一从基准换算；后续保留附魔、连段及爆裂修正。
+        float baseDamage = FDDamageCalculator.baseDamage(player)
+                * (explosive ? EXPLOSIVE_BULLET_DAMAGE_RATIO : TRIPLE_BULLET_DAMAGE_RATIO);
+        // 保留配置中的力量附魔乘区，默认每级增加 15%。
         int enchantLevel = blade.getEnchantmentLevel(Enchantments.POWER_ARROWS);
         float enchantMultiplier = 1.0f + (enchantLevel * TRIPLE_BULLET.enchantMultPerLevel());
-        float finalDamage = (float) ((baseDamage + refineBonus) * enchantMultiplier * ratio);
+        float finalDamage = (float) (baseDamage * enchantMultiplier * ratio);
         List<LivingEntity> targets = FDTargetSelector.getTargetsInSight(
                 player, lockDistance, 30, true, null);
 
@@ -156,6 +156,8 @@ public class GunBladeEffects {
             setupSmartBullet(ss, player, state, random,
                     expRadius, color, finalDamage, speed, delay, i,
                     inaccuracy, seekAngle, tailNodes, !explosive);
+            if (!explosive)
+                ss.setCalculatedDamage(finalDamage);
 
             Entity target = selectTarget(player, state, targets, explosive, i);
 
@@ -179,17 +181,12 @@ public class GunBladeEffects {
 
         if (!(player.level() instanceof ServerLevel))
             return;
-        // 1. 获取基础数值
-        float baseDamage = state.getBaseAttackModifier() + state.getAttackAmplifier();
-        // 前100次重铸能带来显著提升，之后每次重铸稳定增加 0.2 伤害。
-        int refine = state.getRefine();
-        // 线性保底增长 + 平方根前期收益增长
-        float refineBonus = (float) (refine * ENERGY_BULLET.refineLinear()
-                + Math.sqrt(refine) * ENERGY_BULLET.refineSqrt());
+        // 普通和宙霆能量弹均为每弹片 0.75 倍；附魔和连段在后续修正。
+        float baseDamage = FDDamageCalculator.baseDamage(player) * ENERGY_BULLET_DAMAGE_RATIO;
         // 1 + (附魔等级 * 0.15) -> 力量5提供额外75%的总基础伤害乘区
         int enchantLevel = blade.getEnchantmentLevel(Enchantments.POWER_ARROWS);
         float enchantMultiplier = 1.0f + (enchantLevel * ENERGY_BULLET.enchantMultPerLevel());
-        float finalDamage = (float) ((baseDamage + refineBonus) * enchantMultiplier * ratio);
+        float finalDamage = (float) (baseDamage * enchantMultiplier * ratio);
         int pelletCount = ENERGY_BULLET.pelletCount();
         for (int i = 0; i < pelletCount; i++) {
             EntityFDEnergyBullet bullet = new EntityFDEnergyBullet(FDEntitys.FDEnergyBullet.get(), player.level());
@@ -197,7 +194,7 @@ public class GunBladeEffects {
             bullet.setOwner(player);
             bullet.setColor(state.getColorCode());
             bullet.setRoll(random.nextInt(180));
-            bullet.setDamage(finalDamage);
+            bullet.setCalculatedDamage(finalDamage);
             // bullet.setNoClip(true);
             bullet.setSpeed(ENERGY_BULLET.speed());
             bullet.setGroundLifespan(5);
