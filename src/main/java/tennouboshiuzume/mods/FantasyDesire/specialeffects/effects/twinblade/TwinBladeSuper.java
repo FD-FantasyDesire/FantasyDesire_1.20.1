@@ -129,10 +129,11 @@ public final class TwinBladeSuper {
 
     private static boolean spawnMirroredSlash(ServerPlayer owner, Vec3 center, EntitySlashEffect source,
             double ratio) {
-        // 复制刀光保持本体相对玩家脚部的起点偏移；只把承载它的玩家位置换成镜像位置。
-        // 直接反射 source.position() 会把“脚部到刀光”的高度偏移再翻一次，导致平地上的虚影刀光下沉。
+        // 虚影绕竖直轴转过 180°，刀光相对脚部的水平偏移也必须同向旋转，才能落在虚影前方。
+        // 保留高度偏移；直接反射 source.position() 会使平地上的虚影刀光下沉。
         Vec3 ghostFeet = TwinBladeMirror.feet(owner, owner.position(), center);
-        Vec3 position = ghostFeet.add(source.position().subtract(owner.position()));
+        Vec3 offset = source.position().subtract(owner.position());
+        Vec3 position = ghostFeet.add(-offset.x, offset.y, -offset.z);
         double damage = ratio * FDConfig.TWIN_SYSTEM_SUPER.damageRatio();
         if (!TwinBladeMirror.valid(position) || !Double.isFinite(damage) || damage < 0 || damage > Float.MAX_VALUE
                 || !Float.isFinite(source.getYRot()) || !Float.isFinite(source.getXRot())

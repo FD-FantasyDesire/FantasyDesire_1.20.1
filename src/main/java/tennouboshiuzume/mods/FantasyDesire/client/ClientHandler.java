@@ -94,6 +94,7 @@ public class ClientHandler {
 
     @SubscribeEvent
     public static void onRegisterRenderers(final EntityRenderersEvent.RegisterRenderers event) {
+        event.registerEntityRenderer(FDEntitys.PhantomGun.get(), PhantomGunRenderer::new);
         event.registerEntityRenderer(FDEntitys.FDPhantomSword.get(), FDPhantomSwordRender::new);
         event.registerEntityRenderer(FDEntitys.FDDriveEx.get(), FDDriveExRender::new);
         event.registerEntityRenderer(FDEntitys.FDRainbowPhantomSword.get(), FDPhantomSwordRender::new);
@@ -143,6 +144,7 @@ public class ClientHandler {
 
     @SubscribeEvent
     public static void onRegisterFactories(RegisterParticleProvidersEvent event) {
+        event.registerSpecial(FDParticles.TECH_EXPLOSION.get(), new TechExplosionParticle.Provider());
         event.registerSpecial(FDParticles.GLOWING_LINE.get(), new GlowingLineParticleProvider());
         event.registerSpecial(FDParticles.SPREADING_RING.get(), new SpreadingRingParticleProvider());
         event.registerSpecial(FDParticles.FLAT_SPREADING_RING.get(), new FlatSpreadingRingParticleProvider());

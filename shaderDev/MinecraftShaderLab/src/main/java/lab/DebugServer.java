@@ -143,6 +143,11 @@ final class DebugServer implements AutoCloseable {
                 lastError = "";
                 result = status();
             }
+            case "POST /v1/procedural" -> {
+                configureProcedural(request.body);
+                lastError = "";
+                result = status();
+            }
             case "POST /v1/render" -> {
                 only(request.body, "width", "height", "time", "attachments");
                 int w = integer(request.body, "width", width, 16, 4096);
@@ -150,7 +155,7 @@ final class DebugServer implements AutoCloseable {
                 if ((long)w * h > 8_388_608) throw new IOException("渲染尺寸最多 8 百万像素");
                 double time = number(request.body, "time", renderer.seconds, 0, 1e7);
                 boolean attachments = bool(request.body, "attachments", false);
-                if (renderer.program == null) throw new IOException("尚无有效 shader，请先 load");
+                if (renderer.program == null && !renderer.procedural.config.enabled()) throw new IOException("尚无有效 shader 或程序式预览，请先 load 或配置 procedural");
                 renderer.seconds = time;
                 renderer.measureGpu = true;
                 try { renderer.render(w, h); } finally { renderer.measureGpu = false; }
@@ -164,6 +169,7 @@ final class DebugServer implements AutoCloseable {
                 result.addProperty("capture", png.toString());
                 result.addProperty("customGpuMs", renderer.gpuTimersAvailable ? renderer.customGpuMs : null);
                 result.addProperty("geometryGpuMs", renderer.gpuTimersAvailable ? renderer.geometryGpuMs : null);
+                result.addProperty("builtinVertexGpuMs", renderer.gpuTimersAvailable ? renderer.proceduralGpuMs : null);
                 result.addProperty("sha256", HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(lastFrame)));
                 if (attachments) {
                     renderer.blocks.capture(folder.resolve("terrain-color.png"));
@@ -203,6 +209,7 @@ final class DebugServer implements AutoCloseable {
         data.addProperty("gpu", glGetString(GL_RENDERER));
         data.addProperty("opengl", glGetString(GL_VERSION));
         data.addProperty("loaded", renderer.program != null);
+        data.addProperty("proceduralOnly",renderer.procedural.config.enabled()&&renderer.procedural.config.mode().equals("only"));
         data.addProperty("requested", renderer.requested == null ? null : renderer.requested.toString());
         data.addProperty("descriptor", renderer.project == null ? null : renderer.project.descriptor.toString());
         data.addProperty("generation", renderer.generation);
@@ -210,6 +217,8 @@ final class DebugServer implements AutoCloseable {
         data.addProperty("volumeScale", renderer.volumeScale);
         data.addProperty("geometryLoaded", renderer.geometryProgram != null);
         data.addProperty("dataPassLoaded", renderer.dataProgram != null);
+        if(renderer.sequence!=null)data.add("sequence",renderer.sequence.status(renderer.seconds));
+        data.add("procedural",renderer.procedural.status(renderer.proceduralGenerationCpuMs,renderer.proceduralUploadCpuMs,renderer.proceduralGpuMs,renderer.proceduralMesh.vertices.size()));
         data.addProperty("entity", renderer.entity);
         data.addProperty("time", renderer.seconds);
         data.addProperty("paused", renderer.paused);
@@ -278,7 +287,7 @@ final class DebugServer implements AutoCloseable {
             JsonObject item = new JsonObject(); item.add("time", times.get(i));
             validated[i] = number(item, "time", 0, 0, 1e7);
         }
-        if (renderer.program == null) throw new IOException("尚无有效 shader，请先 load");
+        if (renderer.program == null && !renderer.procedural.config.enabled()) throw new IOException("尚无有效 shader 或程序式预览，请先 load 或配置 procedural");
         if (!renderer.gpuTimersAvailable) throw new IOException("GPU 不支持 timer query");
         // 不编码截图；每个时间点先热身，再同步读回 GPU draw 耗时。
         JsonArray measurements = new JsonArray();
@@ -286,13 +295,14 @@ final class DebugServer implements AutoCloseable {
         try {
             for (double time : validated) {
                 renderer.seconds = time;
-                JsonArray custom = new JsonArray(), geometry = new JsonArray();
+                JsonArray custom = new JsonArray(), geometry = new JsonArray(), builtin = new JsonArray(), generated = new JsonArray(), uploaded = new JsonArray();
                 for (int n = 0; n < warmup + samples; n++) {
                     renderer.render(w, h);
-                    if (n >= warmup) { custom.add(renderer.customGpuMs); geometry.add(renderer.geometryGpuMs); }
+                    if (n >= warmup) { custom.add(renderer.customGpuMs); geometry.add(renderer.geometryGpuMs); builtin.add(renderer.proceduralGpuMs); generated.add(renderer.proceduralGenerationCpuMs); uploaded.add(renderer.proceduralUploadCpuMs); }
                 }
                 JsonObject item = new JsonObject(); item.addProperty("time", time);
                 item.add("customGpuMs", custom); item.add("geometryGpuMs", geometry);
+                item.add("builtinVertexGpuMs",builtin);item.add("proceduralGenerationCpuMs",generated);item.add("proceduralUploadCpuMs",uploaded);
                 measurements.add(item);
             }
         } finally { renderer.measureGpu = false; }
@@ -303,7 +313,7 @@ final class DebugServer implements AutoCloseable {
     }
 
     private void configure(JsonObject body) throws IOException {
-        only(body, "time", "camera", "target", "entity", "state", "scene", "uniforms", "clearOverrides");
+        only(body, "time", "camera", "target", "entity", "state", "scene", "uniforms", "clearOverrides", "soloLayers", "mutedLayers");
         double time = number(body, "time", renderer.seconds, 0, 1e7);
         String target = Project.string(body, "target", renderer.target);
         String entity = Project.string(body, "entity", renderer.entity);
@@ -330,7 +340,15 @@ final class DebugServer implements AutoCloseable {
             if (u == null) throw new IOException("未知 uniform: " + e.getKey());
             ShaderProgram.values(e.getValue(), u.count());
         }
+        if(renderer.sequence!=null&&!target.equals("quad"))throw new IOException("sequence 宿主 target 必须为 quad");
+        if(renderer.sequence==null&&(body.has("soloLayers")||body.has("mutedLayers")))throw new IOException("当前预览没有 sequence");
+        Set<String> solo=Set.of(),muted=Set.of();
+        if(renderer.sequence!=null){
+            solo=body.has("soloLayers")?renderer.sequence.selection(body.get("soloLayers")):clear?Set.of():renderer.sequence.solo;
+            muted=body.has("mutedLayers")?renderer.sequence.selection(body.get("mutedLayers")):clear?Set.of():renderer.sequence.muted;
+        }
         // 参数全部验证通过后才应用，避免半个请求生效。
+        if(renderer.sequence!=null){renderer.sequence.solo=solo;renderer.sequence.muted=muted;}
         renderer.seconds = time; renderer.paused = true;
         renderer.target = target; renderer.entity = entity;
         renderer.yaw = yaw; renderer.pitch = pitch; renderer.distance = distance; renderer.fov = fov;
@@ -339,6 +357,37 @@ final class DebugServer implements AutoCloseable {
         renderer.showBackground = background;
         if (clear) renderer.overrides.entrySet().clear();
         uniforms.entrySet().forEach(e -> renderer.overrides.add(e.getKey(), e.getValue()));
+    }
+
+    private void configureProcedural(JsonObject body) throws IOException {
+        only(body,"enabled","mode","shape","color","alpha","radius","lifetime","startTime","seed","segments","instances");
+        ProceduralEffect.Config old=renderer.procedural.config;
+        boolean enabled=bool(body,"enabled",old.enabled());
+        String mode=string(body,"mode",old.mode());
+        String shape=string(body,"shape",old.shape());
+        String color=string(body,"color",old.color());
+        if(color.startsWith("#"))color=color.substring(1);
+        color=color.toUpperCase(Locale.ROOT);
+        float alpha=(float)number(body,"alpha",old.alpha(),0,1);
+        float radius=(float)number(body,"radius",old.radius(),.01,128);
+        double lifetime=number(body,"lifetime",old.lifetime(),.001,120);
+        double startTime=number(body,"startTime",old.startTime(),0,1e7);
+        int seed=integer(body,"seed",old.seed(),Integer.MIN_VALUE,Integer.MAX_VALUE);
+        int segments=integer(body,"segments",old.segments(),8,128);
+        int instances=integer(body,"instances",old.instances(),1,64);
+        if(!Set.of("only","overlay").contains(mode))throw new IOException("mode 支持 only / overlay");
+        if(!Set.of("ring","burst","shell").contains(shape))throw new IOException("shape 支持 ring / burst / shell");
+        if(!color.matches("[0-9A-F]{6}"))throw new IOException("color 必须为 RRGGBB 或 #RRGGBB");
+        long perInstance=switch(shape){case "shell"->(long)segments*Math.max(4,segments/2)*6;default->(long)segments*6;};
+        if(perInstance*instances>250_000)throw new IOException("当前形状/segments/instances 组合超过 250000 个顶点");
+        renderer.procedural.config=new ProceduralEffect.Config(enabled,mode,shape,color,alpha,radius,lifetime,startTime,seed,segments,instances);
+    }
+
+    private static String string(JsonObject body,String key,String fallback)throws IOException{
+        if(!body.has(key))return fallback;
+        JsonElement value=body.get(key);
+        if(!value.isJsonPrimitive()||!value.getAsJsonPrimitive().isString())throw new IOException(key+" 必须是字符串");
+        return value.getAsString();
     }
 
     private static void only(JsonObject body, String... names) throws IOException {

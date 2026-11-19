@@ -1,0 +1,289 @@
+{
+  "sourcePackageSha256": "75a15404d7881e5240ac14b51f16e97adcecafb02bbbb40277a794bafba29e25",
+  "fps": 60,
+  "frames": 193,
+  "visualCalibrations": {
+    "Noise17.png": "额外 sRGB 解码以匹配公开截图的球壳阈值，非 Unity 导入器等价保证",
+    "tech-launch-rings": "仅绘制定向沿父弹道，归一化后烘焙；位置仍按源低速，未证明 Unity 定向完全等价",
+    "tech-bloom": "Tech BloomIntensity=0.6，其他套默认=2；有限 Gaussian 不等同 URP mip pyramid"
+  },
+  "presets": [
+    {
+      "preset": "arcane",
+      "components": [
+        {
+          "id": "arcane-subemitter2-8860",
+          "sourceId": 8342075076607658860,
+          "sourceMaterial": "Assets/NamuFX/_CommonAssets/Materials/PointMat/Point 4.mat",
+          "particles": 20,
+          "verticesPerParticle": 6
+        },
+        {
+          "id": "arcane-particle-system-4693",
+          "sourceId": 8342075075153444693,
+          "sourceMaterial": "Assets/NamuFX/_CommonAssets/Materials/PointMat/Point 2_Alp 02.mat",
+          "particles": 400,
+          "verticesPerParticle": 6
+        },
+        {
+          "id": "arcane-wind-3593",
+          "sourceId": 8342075075260153593,
+          "sourceMaterial": "Assets/NamuFX/AoeExplosions/Materials/Others/M_Wind_Flow_Alp.mat",
+          "particles": 20,
+          "verticesPerParticle": 1440
+        },
+        {
+          "id": "arcane-subemitter1-4756",
+          "sourceId": 8342075075998024756,
+          "sourceMaterial": "Assets/NamuFX/_CommonAssets/Materials/Flare/Flare03 1.mat",
+          "particles": 400,
+          "verticesPerParticle": 6
+        },
+        {
+          "id": "arcane-explosion-arcane-6465",
+          "sourceId": 8342075076220486465,
+          "sourceMaterial": "Assets/NamuFX/_CommonAssets/Materials/Flare/Flare03.mat",
+          "particles": 20,
+          "verticesPerParticle": 6
+        },
+        {
+          "id": "arcane-subemitter0-5261",
+          "sourceId": 8342075076383355261,
+          "sourceMaterial": "Assets/NamuFX/_CommonAssets/Materials/Flare/Flare02 2.mat",
+          "particles": 120,
+          "verticesPerParticle": 6
+        },
+        {
+          "id": "arcane-impact01-6584",
+          "sourceId": 8342075076419556584,
+          "sourceMaterial": "Assets/NamuFX/_CommonAssets/Materials/LineMat/M_no-tex-alp.mat",
+          "particles": 20,
+          "verticesPerParticle": 11904
+        }
+      ]
+    },
+    {
+      "preset": "normal",
+      "components": [
+        {
+          "id": "normal-subemitter2-5605",
+          "sourceId": 1715845624117865605,
+          "sourceMaterial": "Assets/NamuFX/_CommonAssets/Materials/PointMat/Point 2.mat",
+          "particles": 200,
+          "verticesPerParticle": 6
+        },
+        {
+          "id": "normal-subemitter0-5996",
+          "sourceId": 1715845624515245996,
+          "sourceMaterial": "Assets/NamuFX/AoeExplosions/Materials/Others/M_Sequence.mat",
+          "particles": 160,
+          "verticesPerParticle": 6
+        },
+        {
+          "id": "normal-explosion-normal-9026",
+          "sourceId": 1715845624619909026,
+          "sourceMaterial": "Assets/NamuFX/_CommonAssets/Materials/Flare/Flare03.mat",
+          "particles": 20,
+          "verticesPerParticle": 6
+        },
+        {
+          "id": "normal-wind-1472",
+          "sourceId": 1715845624782321472,
+          "sourceMaterial": "Assets/NamuFX/AoeExplosions/Materials/Others/M_Wind_Flow_Alp.mat",
+          "particles": 20,
+          "verticesPerParticle": 1440
+        },
+        {
+          "id": "normal-subemitter1-4409",
+          "sourceId": 1715845625602204409,
+          "sourceMaterial": "Assets/NamuFX/_CommonAssets/Materials/PointMat/Point 3.mat",
+          "particles": 679,
+          "verticesPerParticle": 6
+        },
+        {
+          "id": "normal-particle-system-7316",
+          "sourceId": 1715845625917977316,
+          "sourceMaterial": "Assets/NamuFX/AoeExplosions/Materials/Others/M_Smoke.mat",
+          "particles": 160,
+          "verticesPerParticle": 6
+        },
+        {
+          "id": "normal-impact01-1533",
+          "sourceId": 1715845625172431533,
+          "sourceMaterial": "Assets/NamuFX/_CommonAssets/Materials/LineMat/M_no-tex-alp.mat",
+          "particles": 20,
+          "verticesPerParticle": 11904
+        }
+      ]
+    },
+    {
+      "preset": "prism",
+      "components": [
+        {
+          "id": "prism-subemitter2-3502",
+          "sourceId": 5212459432242123502,
+          "sourceMaterial": "Assets/NamuFX/_CommonAssets/Materials/Flare/Flare.mat",
+          "particles": 20,
+          "verticesPerParticle": 6
+        },
+        {
+          "id": "prism-subemitter1-2748",
+          "sourceId": 5212459431767762748,
+          "sourceMaterial": "Assets/NamuFX/_CommonAssets/Materials/PointMat/Point 3.mat",
+          "particles": 266,
+          "verticesPerParticle": 6
+        },
+        {
+          "id": "prism-explosion-prism-4316",
+          "sourceId": 5212459431948984316,
+          "sourceMaterial": "Assets/NamuFX/_CommonAssets/Materials/Flare/FlareSheet01_add.mat",
+          "particles": 20,
+          "verticesPerParticle": 6
+        },
+        {
+          "id": "prism-wind-5968",
+          "sourceId": 5212459432090515968,
+          "sourceMaterial": "Assets/NamuFX/AoeExplosions/Materials/Others/M_Wind_Flow_Alp.mat",
+          "particles": 20,
+          "verticesPerParticle": 1440
+        },
+        {
+          "id": "prism-sparks-2208",
+          "sourceId": 5212459433560442208,
+          "sourceMaterial": "Assets/NamuFX/_CommonAssets/Materials/PointMat/Point 2_Alp 02.mat",
+          "particles": 400,
+          "verticesPerParticle": 6
+        },
+        {
+          "id": "prism-subemitter0-3952",
+          "sourceId": 5212459433642883952,
+          "sourceMaterial": "Assets/NamuFX/_CommonAssets/Materials/Flare/FlareSheet02_add.mat",
+          "particles": 120,
+          "verticesPerParticle": 6
+        },
+        {
+          "id": "prism-impact01-4012",
+          "sourceId": 5212459433142274012,
+          "sourceMaterial": "Assets/NamuFX/_CommonAssets/Materials/Etc/prism01.mat",
+          "particles": 20,
+          "verticesPerParticle": 2976
+        }
+      ]
+    },
+    {
+      "preset": "tech",
+      "components": [
+        {
+          "id": "tech-subemitter1-0216",
+          "sourceId": 4767092632585790216,
+          "sourceMaterial": "Assets/NamuFX/_CommonAssets/Materials/Shapes/square01.mat",
+          "particles": 273,
+          "verticesPerParticle": 6
+        },
+        {
+          "id": "tech-subemitter1-8846",
+          "sourceId": 4767092632895688846,
+          "sourceMaterial": "Assets/NamuFX/_CommonAssets/Materials/PointMat/DA_Point_Alp01.mat",
+          "particles": 20,
+          "verticesPerParticle": 6
+        },
+        {
+          "id": "tech-explosion-tech-8432",
+          "sourceId": 4767092632947958432,
+          "sourceMaterial": "Assets/NamuFX/_CommonAssets/Materials/PointMat/Glow01.mat",
+          "particles": 20,
+          "verticesPerParticle": 6
+        },
+        {
+          "id": "tech-subemitter2-01-8324",
+          "sourceId": 4767092633634138324,
+          "sourceMaterial": "Assets/NamuFX/_CommonAssets/Materials/Shapes/square01.mat",
+          "particles": 500,
+          "verticesPerParticle": 6
+        },
+        {
+          "id": "tech-wind-1884",
+          "sourceId": 4767092633704841884,
+          "sourceMaterial": "Assets/NamuFX/_CommonAssets/Materials/Shapes/scifi.mat",
+          "particles": 63,
+          "verticesPerParticle": 192
+        },
+        {
+          "id": "tech-subemitter2-8170",
+          "sourceId": 4767092634044448170,
+          "sourceMaterial": "Assets/NamuFX/_CommonAssets/Materials/Shapes/square02.mat",
+          "particles": 500,
+          "verticesPerParticle": 6
+        },
+        {
+          "id": "tech-subemitter0-6668",
+          "sourceId": 4767092634117676668,
+          "sourceMaterial": "Assets/NamuFX/_CommonAssets/Materials/Shapes/scifi.mat",
+          "particles": 20,
+          "verticesPerParticle": 192
+        },
+        {
+          "id": "tech-impact01-5210",
+          "sourceId": 4767092633271525210,
+          "sourceMaterial": "Assets/NamuFX/_CommonAssets/Materials/Etc/Scifi.mat",
+          "particles": 20,
+          "verticesPerParticle": 11904
+        }
+      ]
+    },
+    {
+      "preset": "wind",
+      "components": [
+        {
+          "id": "wind-subemitter1-9428",
+          "sourceId": 5056156159608209428,
+          "sourceMaterial": "Assets/NamuFX/_CommonAssets/Materials/PointMat/Point 3.mat",
+          "particles": 133,
+          "verticesPerParticle": 6
+        },
+        {
+          "id": "wind-wind-0647",
+          "sourceId": 5056156159763640647,
+          "sourceMaterial": "Assets/NamuFX/AoeExplosions/Materials/Others/M_Wind_Flow_Alp.mat",
+          "particles": 20,
+          "verticesPerParticle": 1440
+        },
+        {
+          "id": "wind-subemitter3-7635",
+          "sourceId": 5056156160857017635,
+          "sourceMaterial": "Assets/NamuFX/_CommonAssets/Materials/PointMat/Point 2.mat",
+          "particles": 300,
+          "verticesPerParticle": 6
+        },
+        {
+          "id": "wind-explosion-wind-3467",
+          "sourceId": 5056156160947453467,
+          "sourceMaterial": "Assets/NamuFX/_CommonAssets/Materials/PointMat/Glow01.mat",
+          "particles": 20,
+          "verticesPerParticle": 6
+        },
+        {
+          "id": "wind-subemitter0-2142",
+          "sourceId": 5056156161017872142,
+          "sourceMaterial": "Assets/NamuFX/_CommonAssets/Materials/wind/Wind_Flat_Alp.mat",
+          "particles": 60,
+          "verticesPerParticle": 192
+        },
+        {
+          "id": "wind-subemitter1-9199",
+          "sourceId": 5056156161277239199,
+          "sourceMaterial": "Assets/NamuFX/_CommonAssets/Materials/Etc/particles.mat",
+          "particles": 20,
+          "verticesPerParticle": 192
+        },
+        {
+          "id": "wind-impact01-5822",
+          "sourceId": 5056156160963445822,
+          "sourceMaterial": "Assets/NamuFX/AoeExplosions/Materials/Others/M_Wind_Explosion.mat",
+          "particles": 20,
+          "verticesPerParticle": 11904
+        }
+      ]
+    }
+  ]
+}

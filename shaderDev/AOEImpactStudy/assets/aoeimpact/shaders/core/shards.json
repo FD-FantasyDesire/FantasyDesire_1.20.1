@@ -1,0 +1,21 @@
+{
+  "vertex": "aoeimpact:shards",
+  "fragment": "aoeimpact:shards",
+  "attributes": ["Position", "UV0"],
+  "samplers": [],
+  "blend": {
+    "func": "add",
+    "srcrgb": "one",
+    "dstrgb": "one",
+    "srcalpha": "zero",
+    "dstalpha": "one"
+  },
+  "uniforms": [
+    {"name": "ModelViewMat", "type": "matrix4x4", "count": 16, "values": [1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]},
+    {"name": "ProjMat", "type": "matrix4x4", "count": 16, "values": [1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]},
+    {"name": "LayerAge", "type": "float", "count": 1, "values": [0.25]},
+    {"name": "Gain", "type": "float", "count": 1, "values": [1]},
+    {"name": "Seed", "type": "float", "count": 1, "values": [7]},
+    {"name": "Tint", "type": "float", "count": 3, "values": [0.04,0.7,1.0]}
+  ]
+}

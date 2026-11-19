@@ -20,10 +20,15 @@ public class HomingFlight implements SwordFlightBehavior {
     @Nullable
     @Override
     public Vec3 steer(EntityFDPhantomSword sword) {
+        return steer(sword, 1);
+    }
+
+    @Override
+    public Vec3 steer(EntityFDPhantomSword sword, double timeStep) {
         LivingEntity target = sword.getTargetEntity();
         if (target != null && target.isAlive()) {
             return toward(sword, target.position().add(0, target.getEyeHeight() * 0.5, 0),
-                    Math.max(sword.getSpeed(), target.getDeltaMovement().length()));
+                    Math.max(sword.getSpeed(), target.getDeltaMovement().length()), timeStep);
         }
         if (!sword.level().isClientSide() && !sword.hasPendingTarget())
             sword.setTargetId(-1);
@@ -35,16 +40,20 @@ public class HomingFlight implements SwordFlightBehavior {
         Vec3 end = start.add(shooter.getViewVector(1.0F).scale(100));
         HitResult hit = sword.level().clip(new ClipContext(start, end, ClipContext.Block.COLLIDER,
                 ClipContext.Fluid.NONE, shooter));
-        return toward(sword, hit.getLocation(), sword.getSpeed());
+        return toward(sword, hit.getLocation(), sword.getSpeed(), timeStep);
     }
 
     protected Vec3 toward(EntityFDPhantomSword sword, Vec3 target, double speed) {
+        return toward(sword, target, speed, 1);
+    }
+
+    protected Vec3 toward(EntityFDPhantomSword sword, Vec3 target, double speed, double timeStep) {
         Vec3 displacement = target.subtract(sword.position());
         if (displacement.lengthSqr() < 1.0E-12)
             return sword.getDeltaMovement();
         double turn = Math.min(TURN_LIMIT_RADIANS,
                 Math.toRadians(sword.getSeekAngle() * sword.getDeltaMovement().length()));
-        return rotateTowards(sword.getDeltaMovement(), displacement, turn).scale(speed);
+        return rotateTowards(sword.getDeltaMovement(), displacement, turn * timeStep).scale(speed);
     }
 
     /** 严格限制弧度，尤其处理换目标后的反向向量，避免线性混合抵消为零。 */

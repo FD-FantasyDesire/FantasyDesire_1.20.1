@@ -18,8 +18,8 @@ import net.minecraftforge.network.NetworkDirection;
 import java.util.function.Supplier;
 
 public final class FDNetwork {
-    // 七曜棱镜网络状态改版；拒绝沿用旧光束快照格式的客户端。
-    private static final String PROTOCOL_VERSION = "29";
+    // 幻影剑出生数据及权威轨迹同步改版，拒绝使用旧实体数据布局的客户端。
+    private static final String PROTOCOL_VERSION = "34";
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(FantasyDesire.MODID, "main"),
             () -> PROTOCOL_VERSION,
@@ -32,6 +32,9 @@ public final class FDNetwork {
     public static void register() {
         CHANNEL.registerMessage(8, PureSnowPrismMessage.class, PureSnowPrismMessage::encode,
                 PureSnowPrismMessage::decode, PureSnowPrismMessage::handle,
+                Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        CHANNEL.registerMessage(9, GlacierWaveMessages.Wave.class, GlacierWaveMessages.Wave::encode,
+                GlacierWaveMessages.Wave::decode, GlacierWaveMessages.Wave::handle,
                 Optional.of(NetworkDirection.PLAY_TO_CLIENT));
         CHANNEL.registerMessage(6, CrimsonGardenMessages.Snapshot.class, CrimsonGardenMessages.Snapshot::encode,
                 CrimsonGardenMessages.Snapshot::decode, CrimsonGardenMessages.Snapshot::handle,

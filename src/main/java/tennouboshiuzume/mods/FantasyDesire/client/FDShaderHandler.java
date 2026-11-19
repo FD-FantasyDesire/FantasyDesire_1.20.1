@@ -19,6 +19,9 @@ import java.io.IOException;
  */
 @OnlyIn(Dist.CLIENT)
 public class FDShaderHandler {
+    private static final java.util.Map<String, ShaderInstance> techExplosionShaders = new java.util.HashMap<>();
+    public static ShaderInstance getTechExplosionShader(String material) { return techExplosionShaders.get(material); }
+    public static boolean isTechExplosionLoaded() { return techExplosionShaders.size() == 5; }
 
     /** 十字星型闪光的自定义核心着色器实例 */
     private static ShaderInstance crossFlashShader;
@@ -39,6 +42,8 @@ public class FDShaderHandler {
     private static ShaderInstance astraStarShader;
     private static ShaderInstance frostFieldShader;
     private static ShaderInstance frostCrystalShader;
+    private static ShaderInstance glacierWaveShader;
+    private static boolean glacierWaveShaderLoaded;
     private static ShaderInstance voidFlameShader;
     private static ShaderInstance shinShader;
     private static ShaderInstance starlessEffectShader;
@@ -189,6 +194,14 @@ public class FDShaderHandler {
         return frostCrystalShaderLoaded && frostCrystalShader != null;
     }
 
+    public static ShaderInstance getGlacierWaveShader() {
+        return glacierWaveShader;
+    }
+
+    public static boolean isGlacierWaveShaderLoaded() {
+        return glacierWaveShaderLoaded && glacierWaveShader != null;
+    }
+
     public static ShaderInstance getVoidFlameShader() {
         return voidFlameShader;
     }
@@ -228,6 +241,34 @@ public class FDShaderHandler {
     @SubscribeEvent
     public static void onRegisterShaders(RegisterShadersEvent event) {
         FDShaderCompat.resetShaders();
+        techExplosionShaders.clear();
+        tennouboshiuzume.mods.FantasyDesire.client.renderer.TechExplosionRenderer.onShaderReload();
+        for (String material : tennouboshiuzume.mods.FantasyDesire.client.renderer.TechExplosionRenderer.MATERIALS) {
+            try {
+                ShaderInstance shader = new ShaderInstance(event.getResourceProvider(),
+                        FantasyDesire.prefix("fd_tech_explosion_" + material), DefaultVertexFormat.POSITION_COLOR_TEX);
+                FDShaderCompat.registerShader(event, shader, FDShaderCompat.Pass.POST_WORLD,
+                        loaded -> techExplosionShaders.put(material, loaded));
+            } catch (IOException error) {
+                System.err.println("[FantasyDesire] Tech 爆炸材质加载失败 " + material + ": " + error);
+            }
+        }
+        tennouboshiuzume.mods.FantasyDesire.client.renderer.GlacierWaveRenderer.onShaderReload();
+        glacierWaveShader = null;
+        glacierWaveShaderLoaded = false;
+        try {
+            ShaderInstance shader = new ShaderInstance(event.getResourceProvider(),
+                    FantasyDesire.prefix("fd_glacier_wave"), DefaultVertexFormat.POSITION_COLOR_TEX);
+            FDShaderCompat.registerShader(event, shader, FDShaderCompat.Pass.POST_WORLD,
+                    loaded -> {
+                        glacierWaveShader = loaded;
+                        glacierWaveShaderLoaded = true;
+                    });
+        } catch (IOException error) {
+            System.err.println("[FantasyDesire] 冰浪着色器加载失败: " + error.getMessage());
+            glacierWaveShader = null;
+            glacierWaveShaderLoaded = false;
+        }
         pureSnowPrismShader = null;
         tennouboshiuzume.mods.FantasyDesire.client.renderer.PureSnowPrismRenderer.onShaderReload();
         try {

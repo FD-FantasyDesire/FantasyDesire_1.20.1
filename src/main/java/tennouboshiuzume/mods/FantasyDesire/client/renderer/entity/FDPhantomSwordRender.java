@@ -48,6 +48,14 @@ public class FDPhantomSwordRender<T extends EntityFDPhantomSword> extends Entity
         }
 
         matrixStack.pushPose();
+        // 剑头和尾迹从同一服务端路径采样，不能一边预测一边回连权威路径。
+        List<Vec3> flightTrail = entity.getTrailPositions(partialTicks);
+        if (entity.getHasTail() && entity.getFired() && !flightTrail.isEmpty()) {
+            Vec3 head = flightTrail.get(0);
+            matrixStack.translate(head.x - Mth.lerp(partialTicks, entity.xo, entity.getX()),
+                    head.y - Mth.lerp(partialTicks, entity.yo, entity.getY()),
+                    head.z - Mth.lerp(partialTicks, entity.zo, entity.getZ()));
+        }
         Entity shooter = entity.getShooter();
         if (shooter != null && entity.getStandbyMode().equals("PLAYER") && !entity.getFired()) {
             double sX = Mth.lerp(partialTicks, shooter.xo, shooter.getX());
@@ -102,7 +110,7 @@ public class FDPhantomSwordRender<T extends EntityFDPhantomSword> extends Entity
 
     private void renderTrail(T entity, float partialTicks, PoseStack matrixStack, MultiBufferSource bufferIn,
             int packedLightIn) {
-        List<Vec3> trail = entity.getTrailPositions();
+        List<Vec3> trail = entity.getTrailPositions(partialTicks);
         if (trail == null || trail.size() < 2)
             return;
         ResourceLocation tex = getTextureLocation(entity);
@@ -115,15 +123,13 @@ public class FDPhantomSwordRender<T extends EntityFDPhantomSword> extends Entity
         double lerpZ = Mth.lerp(partialTicks, entity.zo, entity.getZ());
         Vec3 entityPos = new Vec3(lerpX, lerpY, lerpZ);
 
-        List<Vec3> points = new java.util.ArrayList<>();
-        points.add(entityPos);
-        if (trail.size() > 1) {
-            points.addAll(trail.subList(1, trail.size()));
-        }
+        List<Vec3> points = trail;
+        if (points.size() < 2) return;
 
         int count = points.size();
         float baseSize = 0.2f * entity.getScale(); // 基础宽度（full width）
-        double offsetDist = 0.5 * entity.getScale();
+        // 路径就是实际枪口、子步和碰撞点，不能再沿切向偏移导致命中处脱离怪物。
+        double offsetDist = 0;
 
         int hexColor = entity.getColor();
         int colorR = (hexColor >> 16) & 0xFF;
@@ -149,6 +155,26 @@ public class FDPhantomSwordRender<T extends EntityFDPhantomSword> extends Entity
             tangents[i] = t.normalize();
         }
 
+        // 每个节点只计算一条侧向，邻段共享端点；保持符号连续，避免近视线方向时翻面。
+        Vec3[] rights = new Vec3[count];
+        Quaternionf camOrient = this.entityRenderDispatcher.cameraOrientation();
+        org.joml.Vector3f cameraRight = new org.joml.Vector3f(1f, 0f, 0f);
+        camOrient.transform(cameraRight);
+        for (int i = 0; i < count; i++) {
+            Vec3 right = camPos.subtract(points.get(i)).cross(tangents[i]);
+            if (right.lengthSqr() < 1e-10) {
+                Vec3 fallback = i > 0 ? rights[i - 1] : new Vec3(cameraRight.x(), cameraRight.y(), cameraRight.z());
+                right = fallback.subtract(tangents[i].scale(fallback.dot(tangents[i])));
+                if (right.lengthSqr() < 1e-10) {
+                    Vec3 axis = Math.abs(tangents[i].y) < 0.9 ? new Vec3(0, 1, 0) : new Vec3(1, 0, 0);
+                    right = axis.cross(tangents[i]);
+                }
+            }
+            right = right.normalize();
+            if (i > 0 && right.dot(rights[i - 1]) < 0) right = right.scale(-1);
+            rights[i] = right;
+        }
+
         // 绘制每段：外层 + 内层高亮
         for (int i = 0; i < count - 1; i++) {
             Vec3 p0 = points.get(i);
@@ -159,27 +185,6 @@ public class FDPhantomSwordRender<T extends EntityFDPhantomSword> extends Entity
 
             Vec3 r0 = p0.subtract(entityPos);
             Vec3 r1 = p1.subtract(entityPos);
-
-            // 使用两端的切向平均以获得段切向（更平滑）
-            Vec3 tan0 = tangents[i];
-            Vec3 tan1 = tangents[i + 1];
-            Vec3 segTan = tan0.add(tan1).scale(0.5);
-            if (segTan.length() <= 1e-6)
-                segTan = p1.subtract(p0).normalize();
-            else
-                segTan = segTan.normalize();
-
-            // 计算右向量 = (cameraPos - point) x tangent
-            Vec3 viewDir = camPos.subtract(entityPos).subtract(r0);
-            Vec3 right = viewDir.cross(segTan);
-            if (right.length() <= 1e-6) {
-                // fallback to camera orientation right vector
-                Quaternionf camOrient = this.entityRenderDispatcher.cameraOrientation();
-                org.joml.Vector3f tmp = new org.joml.Vector3f(1f, 0f, 0f);
-                camOrient.transform(tmp);
-                right = new Vec3(tmp.x(), tmp.y(), tmp.z());
-            }
-            right = right.normalize();
 
             // t along trail (0 newest -> 1 oldest)
             float t0 = (float) i / (float) Math.max(1, count - 1);
@@ -206,15 +211,15 @@ public class FDPhantomSwordRender<T extends EntityFDPhantomSword> extends Entity
             }
 
             // compute vertex positions
-            Vec3 o0a = r0.add(right.scale(outerHalf0));
-            Vec3 o0b = r0.subtract(right.scale(outerHalf0));
-            Vec3 o1a = r1.add(right.scale(outerHalf1));
-            Vec3 o1b = r1.subtract(right.scale(outerHalf1));
+            Vec3 o0a = r0.add(rights[i].scale(outerHalf0));
+            Vec3 o0b = r0.subtract(rights[i].scale(outerHalf0));
+            Vec3 o1a = r1.add(rights[i + 1].scale(outerHalf1));
+            Vec3 o1b = r1.subtract(rights[i + 1].scale(outerHalf1));
 
-            Vec3 c0a = r0.add(right.scale(innerHalf0));
-            Vec3 c0b = r0.subtract(right.scale(innerHalf0));
-            Vec3 c1a = r1.add(right.scale(innerHalf1));
-            Vec3 c1b = r1.subtract(right.scale(innerHalf1));
+            Vec3 c0a = r0.add(rights[i].scale(innerHalf0));
+            Vec3 c0b = r0.subtract(rights[i].scale(innerHalf0));
+            Vec3 c1a = r1.add(rights[i + 1].scale(innerHalf1));
+            Vec3 c1b = r1.subtract(rights[i + 1].scale(innerHalf1));
 
             Matrix4f mat = matrixStack.last().pose();
             Matrix3f normal = matrixStack.last().normal();

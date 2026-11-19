@@ -1,0 +1,25 @@
+{
+  "shader": "../../assets/aoeimpact/shaders/core/imported/wind-subemitter0-2142.json",
+  "resourceRoots": [
+    "../.."
+  ],
+  "target": "quad",
+  "scale": 1,
+  "mesh": {
+    "copies": 60,
+    "model": "../../assets/aoeimpact/meshes/source/shockwave02.obj"
+  },
+  "state": {
+    "depthTest": true,
+    "depthWrite": false,
+    "cull": true
+  },
+  "textures": {
+    "TrackTex": "aoeimpact:textures/source/tracks/wind-subemitter0-2142.png",
+    "TrailTex": "@white",
+    "S0": "@white",
+    "S1": "@white",
+    "S2": "aoeimpact:textures/source/wind_trail01.png",
+    "S3": "aoeimpact:textures/source/noise12.png"
+  }
+}

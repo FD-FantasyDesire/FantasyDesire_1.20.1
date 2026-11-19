@@ -1,0 +1,35 @@
+{
+  "shader": "../assets/aoeimpact/shaders/core/beam.json",
+  "target": "quad",
+  "resourceRoots": [
+    ".."
+  ],
+  "state": {
+    "depthTest": true,
+    "depthWrite": false,
+    "cull": false
+  },
+  "mesh": {
+    "width": 2.7,
+    "height": 5.3,
+    "billboard": true,
+    "billboardMode": "vertical"
+  },
+  "scene": {
+    "terrain": false,
+    "entity": false,
+    "background": true
+  },
+  "uniforms": {
+    "Gain": 1.15,
+    "Spread": 0.88,
+    "LayerAge": 0.25,
+    "LayerProgress": 0.4,
+    "Tint": [
+      0.02,
+      0.58,
+      1.0
+    ]
+  },
+  "scale": 1
+}

@@ -1,0 +1,32 @@
+{
+  "target": "quad",
+  "state": {
+    "depthTest": true,
+    "depthWrite": false,
+    "cull": false
+  },
+  "scene": {
+    "terrain": true,
+    "entity": false,
+    "background": true
+  },
+  "camera": {
+    "yaw": 28,
+    "pitch": 13,
+    "distance": 9.2,
+    "fov": 54
+  },
+  "resourceRoots": [
+    ".."
+  ],
+  "shader": "../assets/cinematicexplosion/shaders/core/flash.json",
+  "scale": 1,
+  "mesh": {
+    "width": 2,
+    "height": 2
+  },
+  "uniforms": {
+    "Radius": 1.2,
+    "Gain": 2
+  }
+}

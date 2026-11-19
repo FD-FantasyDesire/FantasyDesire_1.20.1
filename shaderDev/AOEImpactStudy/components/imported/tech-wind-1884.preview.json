@@ -1,0 +1,25 @@
+{
+  "shader": "../../assets/aoeimpact/shaders/core/imported/tech-wind-1884.json",
+  "resourceRoots": [
+    "../.."
+  ],
+  "target": "quad",
+  "scale": 1,
+  "mesh": {
+    "copies": 63,
+    "model": "../../assets/aoeimpact/meshes/source/shockwave02.obj"
+  },
+  "state": {
+    "depthTest": true,
+    "depthWrite": false,
+    "cull": false
+  },
+  "textures": {
+    "TrackTex": "aoeimpact:textures/source/tracks/tech-wind-1884.png",
+    "TrailTex": "@white",
+    "S0": "@white",
+    "S1": "@white",
+    "S2": "aoeimpact:textures/source/square02.png",
+    "S3": "aoeimpact:textures/source/noise15.png"
+  }
+}

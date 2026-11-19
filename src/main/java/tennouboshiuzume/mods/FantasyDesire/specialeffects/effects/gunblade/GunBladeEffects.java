@@ -107,6 +107,7 @@ public class GunBladeEffects {
                     ThunderOn, random);
             player.getCooldowns().addCooldown(blade.getItem(), ENERGY_BULLET.cooldown());
         }
+        if (TripleOn != EnergyOn) SmartPistolSuper.onPlayerShot(player, ratio);
         event.setCanceled(true);
     }
 
@@ -172,7 +173,7 @@ public class GunBladeEffects {
         }
     }
 
-    private static void shootEnergyBullet(Player player,
+    public static void shootEnergyBullet(Player player,
             ItemStack blade,
             ISlashBladeState state,
             double ratio,
@@ -224,6 +225,8 @@ public class GunBladeEffects {
             sword.setOffset(new Vec3(0, 0, 0.75f));
             sword.tryInit();
         }
+        if (ss instanceof EntityFDPhantomSword sword)
+            GunShotContext.apply(sword);
         player.level().addFreshEntity(ss);
     }
 

@@ -32,18 +32,22 @@ import java.util.List;
 public class EntityFDRainbowPhantomSword extends EntityFDPhantomSword {
     private static final EntityDataAccessor<Boolean> PRISM_TRACKING = SynchedEntityData.defineId(
             EntityFDRainbowPhantomSword.class, EntityDataSerializers.BOOLEAN);
+
     public EntityFDRainbowPhantomSword(EntityType<? extends Projectile> entityTypeIn, Level worldIn) {
         super(entityTypeIn, worldIn);
     }
+
     boolean bursted = false;
 
-    @Override protected void defineSynchedData() {
+    @Override
+    protected void defineSynchedData() {
         super.defineSynchedData();
         entityData.define(PRISM_TRACKING, false);
     }
 
     public void setPrismTracking(TrackingBatch batch, int slot) {
-        if (batch == null || slot < 0 || slot >= batch.slots().size()) return;
+        if (batch == null || slot < 0 || slot >= batch.slots().size())
+            return;
         entityData.set(PRISM_TRACKING, true);
         RainbowStarTrackingFlight flight = new RainbowStarTrackingFlight();
         flight.configure(batch.castId(), batch.batchId(), batch.candidates());
@@ -51,16 +55,25 @@ public class EntityFDRainbowPhantomSword extends EntityFDPhantomSword {
         if (batch.slots().get(slot) != null && level() instanceof ServerLevel server
                 && server.getEntity(batch.slots().get(slot)) instanceof LivingEntity target)
             setTargetId(target.getId());
-        setSeekDelay(0); setSeekAngle(18); setInaccuracy(0);
+        setSeekDelay(0);
+        setSeekAngle(18);
+        setInaccuracy(0);
     }
 
-    public boolean isPrismTracking() { return entityData.get(PRISM_TRACKING); }
-
-    @Override public void addAdditionalSaveData(CompoundTag tag) {
-        super.addAdditionalSaveData(tag); tag.putBoolean("PrismTracking", isPrismTracking());
+    public boolean isPrismTracking() {
+        return entityData.get(PRISM_TRACKING);
     }
-    @Override public void readAdditionalSaveData(CompoundTag tag) {
-        super.readAdditionalSaveData(tag); entityData.set(PRISM_TRACKING, tag.getBoolean("PrismTracking"));
+
+    @Override
+    public void addAdditionalSaveData(CompoundTag tag) {
+        super.addAdditionalSaveData(tag);
+        tag.putBoolean("PrismTracking", isPrismTracking());
+    }
+
+    @Override
+    public void readAdditionalSaveData(CompoundTag tag) {
+        super.readAdditionalSaveData(tag);
+        entityData.set(PRISM_TRACKING, tag.getBoolean("PrismTracking"));
     }
 
     @Override
@@ -71,8 +84,8 @@ public class EntityFDRainbowPhantomSword extends EntityFDPhantomSword {
         super.tick();
         if (getShooter() != null)
             makeSurePierce();
-//        if (!getInGround() && (getPierce() > 0 || getHitEntity() == null))
-//            playRainbowParticle();
+        // if (!getInGround() && (getPierce() > 0 || getHitEntity() == null))
+        // playRainbowParticle();
     }
 
     private void playRainbowParticle() {
@@ -112,7 +125,8 @@ public class EntityFDRainbowPhantomSword extends EntityFDPhantomSword {
                     0.05);
         }
     }
-//    天降类技能防止被洞穴挡住
+
+    // 天降类技能防止被洞穴挡住
     private void makeSurePierce() {
         if (getShooter().position().y + this.getDeltaMovement().length() <= this.position().y) {
             this.setNoClip(true);
@@ -124,7 +138,7 @@ public class EntityFDRainbowPhantomSword extends EntityFDPhantomSword {
     @Override
     protected void onHitEntity(EntityHitResult entityHitResult) {
         super.onHitEntity(entityHitResult);
-        if (!bursted){
+        if (!bursted) {
             RainbowShockwave(entityHitResult.getLocation());
         }
     }
@@ -132,7 +146,7 @@ public class EntityFDRainbowPhantomSword extends EntityFDPhantomSword {
     @Override
     protected void onHitBlock(BlockHitResult blockraytraceresult) {
         super.onHitBlock(blockraytraceresult);
-        if (!bursted){
+        if (!bursted) {
             RainbowShockwave(blockraytraceresult.getLocation());
         }
     }
@@ -143,7 +157,8 @@ public class EntityFDRainbowPhantomSword extends EntityFDPhantomSword {
     }
 
     private void RainbowShockwave(Vec3 centerPosition) {
-        if (level().isClientSide() || bursted || !(getShooter() instanceof LivingEntity player)) return;
+        if (level().isClientSide() || bursted || !(getShooter() instanceof LivingEntity player))
+            return;
         bursted = true;
         for (int i = 0; i < 7; i++) {
             int cl = ColorUtils.getSmoothTransitionColor(i, 7, true);
@@ -158,7 +173,7 @@ public class EntityFDRainbowPhantomSword extends EntityFDPhantomSword {
             jc.setRotationRoll(0f);
             jc.setMute(true);
             jc.setIsCritical(false);
-            jc.setDamage(0.5);
+            jc.setDamage(0);
             jc.setKnockBack(KnockBacks.cancel);
             jc.setDisableSLevelCritParticles(true); // Disable S.Level crit particles
             if (player != null) {

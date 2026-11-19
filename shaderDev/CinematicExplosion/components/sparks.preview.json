@@ -1,0 +1,36 @@
+{
+  "target": "quad",
+  "state": {
+    "depthTest": true,
+    "depthWrite": false,
+    "cull": false
+  },
+  "scene": {
+    "terrain": true,
+    "entity": false,
+    "background": true
+  },
+  "camera": {
+    "yaw": 28,
+    "pitch": 13,
+    "distance": 9.2,
+    "fov": 54
+  },
+  "resourceRoots": [
+    ".."
+  ],
+  "shader": "../assets/cinematicexplosion/shaders/core/sparks.json",
+  "scale": 1,
+  "mesh": {
+    "width": 2,
+    "height": 2,
+    "copies": 72
+  },
+  "bindings": {
+    "Time": "seconds"
+  },
+  "uniforms": {
+    "Gain": 2.6,
+    "Seed": 29
+  }
+}

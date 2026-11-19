@@ -1,51 +1,31 @@
 # 项目开发约定
 
-本项目是 Minecraft Forge 1.20.1 模组（`fantasydesire`），作为 **SlashBlade Resharped** 的附属模组。使用 Forge 47.4.0、Java 17 和 Mojang 官方映射。仓库中的注释、设计文档与开发约定统一使用中文；类名、接口名、命令和资源标识符保持原样。
+本项目为 Minecraft Forge 1.20.1 模组 `fantasydesire`，是 SlashBlade Resharped 的附属模组。使用 Forge 47.4.0、Java 17、Mojang 官方映射和 Gradle Wrapper 8.8。注释、设计说明与开发约定使用中文；代码标识符保持原样。
 
-## 构建与运行
+## 按任务读取
 
-Gradle Wrapper 版本为 8.8。`gradle.properties` 设置了 `org.gradle.daemon=false`，每次调用都会冷启动 JVM，构建较慢。首次解析 CurseMaven 开发依赖（JEI、SlashBlade 等）时需要联网。
+从 [项目文档](docs/README.md) 选择当前改动涉及的系统或功能。当前用户需求确定范围；核对当前源码后使用文档。历史方案、审查建议、原型参数与旧验收不是默认待办，不为迎合旧文档回退实现。`docs/archive/` 仅在追溯历史时读取。
 
-- `.\gradlew.bat runClient`：在开发环境运行模组，工作目录为 `run/`。
-- `.\gradlew.bat runData`：执行数据生成，输出到 `src/generated/resources`。
-- `.\gradlew.bat build` / `compileJava`：构建或编译。
-- 存在 `gameTestServer` 运行配置，但**没有测试、游戏测试或持续集成配置**，无需查找。
+约束分三类：正确性契约必须满足；默认做法可按实际需求调整；原理和历史材料供选择。调整默认做法时简述理由，不自动增加审批。单一功能的选敌、数量、范围、视觉风格等规则不推广为全项目要求。
 
-## 数据生成产物
+## 构建与数据
 
-`src/generated/resources`（包括 `.cache/`）由 Git 跟踪。修改 `data/DataGen.java`、`data/builtin/FantasySlashBladeBuiltInRegistry.java`、配方或伤害类型后，重新运行 `gradlew runData`，并提交重新生成的产物。`FantasySlashBladeDefinition` 是通过数据生成填充的**数据包注册表**。
+- `.\gradlew.bat runClient`：开发客户端，工作目录 `run/`。
+- `.\gradlew.bat compileJava` / `build`：编译或构建；`org.gradle.daemon=false`，冷启动较慢，首次 CurseMaven 依赖需要联网。
+- `.\gradlew.bat runData`：数据生成到 `src/generated/resources`。修改 DataGen、数据包注册表、配方或伤害类型时再运行；正式生成资源由 Git 跟踪，`.cache/` 按 `.gitignore` 保留本地。
+- 无项目自有 GameTest/CI；已有本地专项检查和 ShaderLab 独立回归，按变更范围选实际存在的检查，不从历史报告推断命令可用。
+- 特效与着色器按[按改动选择校验](docs/systems/rendering/README.md#6-按改动选择校验)执行最小充分检查，通过即停止；完整验收项目不是每次微调的默认任务。`build` 已含编译，计划构建或运行专项客户端/服务端时不额外先跑一次 `compileJava`。
 
-## 自定义核心着色器
+## 代码正确性
 
-着色器位于 `src/main/resources/assets/fantasydesire/shaders/core/fd_*.{json,vsh,fsh}`，由 `client/FDShaderHandler.onRegisterShaders` 通过 `RegisterShadersEvent` 注册。每个着色器必须显式指定 `DefaultVertexFormat` 来创建 `ShaderInstance`，顶点格式须匹配 JSON 的 `attributes`；同时提供静态获取方法和 `isXxxShaderLoaded()` 加载保护。每帧通过获取方法取得最新实例，因为 `F3+T` 资源重载会创建新的 `ShaderInstance`。
+服务端负责资格、战斗、伤害与可信状态；客户端负责表现。校验输入的空值、范围、有限数值和反序列化边界。新增注册沿 `FantasyDesire.java` 与 `init/`，功能通常位于 `specialeffects/effects/<name>/`。SlashBlade 接口行为可查本地 `deplib/SlashBlade_Resharped-master/`。
 
-- 正式 `.fsh` 使用 `#version 150` 与 `in`/`out`，不使用 `gl_FragColor`。时间单位以实际上传端和着色器换算为准：原版内建 `GameTime` 是按 24000 游戏刻周期归一化的值，乘以 24000 后才得到周期内游戏刻（如 `fd_cross_flash.fsh`），再除以 20 得到游戏秒；自定义时间统一变量可以直接使用游戏刻、秒或生命周期进度，必须注明单位。
-- `.json` 声明混合模式、采样器和统一变量的默认值；`matrix4x4` 统一变量默认使用单位矩阵。
-- 新增或修改正式特效着色器时遵守 [`SHADER_COMPATIBILITY.md`](docs/plans/SHADER_COMPATIBILITY.md)。通过 `FDShaderCompat.registerShader` 显式选择 `DEFERRED_WORLD` 或 `POST_WORLD`，并按规格验证光影开启/关闭、资源重载和渲染状态恢复。
+修改核心 shader 注册或正式渲染路径时读 [渲染契约](docs/systems/rendering/README.md)；修改播放生命周期时读 [运行时视觉](docs/systems/rendering/runtime-vfx.md)。正式 shader 使用 GLSL 150，顶点格式与 JSON 一致，时间/坐标单位明确，重载后不持有失效 GPU 对象，独立 pass 恢复渲染状态。现有渲染诊断沿用 `System.out/err.println`，不为小改动新增日志依赖。
 
-## 着色器原型开发
+特效制作按 [组件、层和 Sequence 工作流](docs/vfx/README.md) 按需执行；允许纹理、模型、Particle、Entity 与程序化材质组合，不预设单 shader 或单 pass。`shaderDev/` 中的 Minecraft 原型默认用公共 ShaderLab 验证；素材创作可使用合适工具，缺少预览能力时评估最小扩展或直接运行端验证，不自动扩建工具。独立工具不加入模组源码集或发布包。
 
-`shaderDev/` 是独立的效果原型目录。后续开发统一使用 [`shaderDev/MinecraftShaderLab`](docs/shaderDev/MinecraftShaderLab/README.md) 验证，调用与作品规范见 [`docs/shaderDev/README.md`](docs/shaderDev/README.md)，作用域约定见 [`shaderDev/AGENTS.md`](shaderDev/AGENTS.md)。
+## 维护与交付
 
-- 直接维护 Minecraft 核心着色器 `.fsh`、`.vsh`、`.json` 三件套（桌面 GLSL 150），在作品目录提供 `.preview.json` 描述场景、纹理、统一变量、时间单位与渲染状态。主项目根目录启动：`.\shaderDev\MinecraftShaderLab\run.cmd -Shader .\shaderDev\<作品>\main.preview.json`。
-- 所有效果统一使用 MinecraftShaderLab，不新建或恢复独立 HTML/WebGL 预览、浏览器服务和作品级验证脚本。启动、调试客户端和公共回归脚本仅放在 `shaderDev/MinecraftShaderLab/`；作品目录只维护效果资源、预览配置和必要参考数据。旧 `.frag` 源码保留作历史参考，继续开发时补齐核心着色器三件套与 `.preview.json`，再由统一工具验收。
-- 智能体验收默认使用隐藏调试接口，按 [`DEBUG_API.md`](docs/shaderDev/MinecraftShaderLab/DEBUG_API.md) 加载、定时绘制、导出画面和深度数据，不控制用户桌面。工具缺少所需网格、输入或渲染通道时扩展公共工具，再验证效果。
-- 工具回归命令：`.\shaderDev\MinecraftShaderLab\run.cmd -SmokeTest`、`-Verify`；API 回归：`powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\shaderDev\MinecraftShaderLab\tests\debug-api.ps1`。这些是独立工具检查，不需要 Forge/Gradle 构建。
-- 循环应有可控上限、数组访问应合法；几何边界和生命周期按效果语义定义。避免除零、意外路径、可见网格截断与阶段残留，性能根据覆盖面积、并发数量和实际测量评估，不以“无纹理”或“单通道渲染”代替判断。
+普通文档放 `docs/`，作用域约定保留在对应 `AGENTS.md`，避免多处复制规则。文档按系统职责归类，功能页合并玩法与视觉入口。被替换内容归档，证据注明对应版本、环境和未覆盖边界。
 
-本目录不由 Minecraft 自动加载，也不自动接入 `src/main/resources`。MinecraftShaderLab 的 Java 代码、依赖与构建产物不加入模组的 Gradle 源码集或发布包。正式迁移时对齐坐标、时间单位、采样资源、着色器 JSON、顶点格式、混合与深度状态，并遵守上方的注册和资源重载约定。
-
-## 参考资料
-
-普通 Markdown 文档统一放在 `docs/`，总索引见 [项目文档](docs/README.md)。仓库中现有的 `AGENTS.md` 与 `.opencode/skills/` 技能文档保留原位，供工具自动发现；新增约束应同步更新对应文件。
-
-- `deplib/SlashBlade_Resharped-master/`：已由 Git 忽略的必要依赖源码（`mods.flammpfeil.slashblade`）。查阅此目录以确认 SlashBlade 接口行为；`mods.toml` 仅声明 `forge`、`minecraft`、`slashblade` 为必需依赖。
-- `docs/plans/`：设计文档与审查记录，例如 `SHADER_COMPATIBILITY.md`、`CODE_REVIEW.md`。实现相关功能前先阅读对应方案；新增设计文档应纳入 Git。
-
-## 架构说明
-
-- 入口 `FantasyDesire.java` 接入 `init/` 下的所有 `DeferredRegister`，包括实体、粒子、连段状态、拔刀技、特殊效果、药水、创造模式物品栏、配方和物品，并通过 `DistExecutor` 在客户端注册着色器。
-- 客户端初始化、实体渲染器、粒子提供器和玩家渲染层位于 `client/ClientHandler`；着色器管理位于 `client/FDShaderHandler`。
-- 刀的特殊效果按名称分目录，位于 `specialeffects/effects/<name>/`。
-- 新增实体及附加数据使用自定义 NBT 字段。现有多处代码缺少空值或范围保护，详见 `docs/plans/CODE_REVIEW.md` 的高/中风险问题；新增逻辑必须校验输入。
-- 渲染与着色器代码的日志统一使用 `System.out/err.println`，不使用 SLF4J。
+当前 `.gitignore` 忽略 `docs/` 等本地内容；不使用 `git add -f` 恢复追踪。保留与本次任务无关的工作区与暂存修改。按改动检查实际行为；ShaderLab 通过不等于游戏内或任意光影包通过，无需每次微调重复全部测试。

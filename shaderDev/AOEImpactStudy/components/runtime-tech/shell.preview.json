@@ -1,0 +1,44 @@
+{
+  "shader": "../../../../src/main/resources/assets/fantasydesire/shaders/core/fd_tech_explosion_shell.json",
+  "resourceRoots": [
+    "../../../../src/main/resources"
+  ],
+  "target": "quad",
+  "scale": 1,
+  "mesh": {
+    "copies": 1,
+    "model": "../../../../src/main/resources/assets/fantasydesire/models/vfx/tech/shell.obj"
+  },
+  "textures": {
+    "TrackTex": "fantasydesire:textures/vfx/tech/shell-track.png",
+    "S0": "fantasydesire:textures/vfx/tech/white.png",
+    "S1": "fantasydesire:textures/vfx/tech/white.png",
+    "S2": "fantasydesire:textures/vfx/tech/noise15.png",
+    "S3": "fantasydesire:textures/vfx/tech/noise15.png"
+  },
+  "state": {
+    "depthTest": true,
+    "depthWrite": false,
+    "cull": false
+  },
+  "uniforms": {
+    "CenterPoint": [
+      0,
+      0,
+      0
+    ],
+    "EffectScale": 2.2725748995538737,
+    "Variation": [
+      0,
+      1,
+      0,
+      0
+    ],
+    "Tint": [
+      0.25,
+      0.85,
+      1,
+      1
+    ]
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "shader": "../assets/aoeimpact/shaders/core/source-ground.json",
+  "resourceRoots": [
+    ".."
+  ],
+  "target": "quad",
+  "scale": 1,
+  "state": {
+    "depthTest": true,
+    "depthWrite": true,
+    "cull": false
+  },
+  "mesh": {
+    "model": "../assets/aoeimpact/meshes/preview-ground.obj"
+  },
+  "scene": {
+    "terrain": false,
+    "entity": false,
+    "background": false
+  },
+  "camera": {
+    "yaw": 32,
+    "pitch": 28,
+    "distance": 9.2,
+    "fov": 60
+  },
+  "textures": {
+    "MainTex": "minecraft:textures/block/stone_bricks.png"
+  }
+}

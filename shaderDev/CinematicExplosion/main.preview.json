@@ -1,0 +1,351 @@
+{
+  "shader": "assets/cinematicexplosion/shaders/core/flash.json",
+  "target": "quad",
+  "state": {
+    "depthTest": false,
+    "depthWrite": false,
+    "cull": false
+  },
+  "scene": {
+    "terrain": true,
+    "entity": false,
+    "background": true
+  },
+  "camera": {
+    "yaw": 28,
+    "pitch": 13,
+    "distance": 9.2,
+    "fov": 54
+  },
+  "sequence": {
+    "duration": 4.02,
+    "loop": false,
+    "layers": [
+      {
+        "id": "light",
+        "preview": "components/light.preview.json",
+        "start": 0,
+        "duration": 0.95,
+        "curves": {
+          "Gain": {
+            "interpolation": "smooth",
+            "keys": [
+              {
+                "time": 0,
+                "value": 0
+              },
+              {
+                "time": 0.03,
+                "value": 4
+              },
+              {
+                "time": 0.15,
+                "value": 2.4
+              },
+              {
+                "time": 0.4,
+                "value": 0.85
+              },
+              {
+                "time": 0.95,
+                "value": 0
+              }
+            ]
+          },
+          "Radius": {
+            "interpolation": "smooth",
+            "keys": [
+              {
+                "time": 0,
+                "value": 1
+              },
+              {
+                "time": 0.09,
+                "value": 5.2
+              },
+              {
+                "time": 0.95,
+                "value": 3.8
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "flash",
+        "preview": "components/flash.preview.json",
+        "start": 0,
+        "duration": 0.24,
+        "curves": {
+          "Gain": {
+            "interpolation": "smooth",
+            "keys": [
+              {
+                "time": 0,
+                "value": 0
+              },
+              {
+                "time": 0.025,
+                "value": 3.2
+              },
+              {
+                "time": 0.075,
+                "value": 1.4
+              },
+              {
+                "time": 0.24,
+                "value": 0
+              }
+            ]
+          },
+          "Radius": {
+            "interpolation": "smooth",
+            "keys": [
+              {
+                "time": 0,
+                "value": 0.28
+              },
+              {
+                "time": 0.055,
+                "value": 1.7
+              },
+              {
+                "time": 0.24,
+                "value": 2
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "dust",
+        "preview": "components/dust.preview.json",
+        "start": 0.04,
+        "duration": 1.9,
+        "curves": {
+          "Opacity": {
+            "interpolation": "smooth",
+            "keys": [
+              {
+                "time": 0,
+                "value": 0
+              },
+              {
+                "time": 0.16,
+                "value": 0.55
+              },
+              {
+                "time": 0.8,
+                "value": 0.34
+              },
+              {
+                "time": 1.9,
+                "value": 0
+              }
+            ]
+          },
+          "Size": {
+            "interpolation": "smooth",
+            "keys": [
+              {
+                "time": 0,
+                "value": 0.6
+              },
+              {
+                "time": 0.3,
+                "value": 1.6
+              },
+              {
+                "time": 1.9,
+                "value": 2.3
+              }
+            ]
+          },
+          "LightGain": {
+            "interpolation": "smooth",
+            "keys": [
+              {
+                "time": 0,
+                "value": 0.3
+              },
+              {
+                "time": 0.3,
+                "value": 0.16
+              },
+              {
+                "time": 0.9,
+                "value": 0
+              },
+              {
+                "time": 1.9,
+                "value": 0
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "fire-smoke",
+        "preview": "components/plume.preview.json",
+        "start": 0.02,
+        "duration": 4.0,
+        "curves": {
+          "Emission": {
+            "interpolation": "smooth",
+            "keys": [
+              {
+                "time": 0,
+                "value": 0.3
+              },
+              {
+                "time": 0.12,
+                "value": 1.7
+              },
+              {
+                "time": 0.36,
+                "value": 1.35
+              },
+              {
+                "time": 0.7,
+                "value": 0.66
+              },
+              {
+                "time": 1.25,
+                "value": 0
+              },
+              {
+                "time": 4.0,
+                "value": 0
+              }
+            ]
+          },
+          "LightGain": {
+            "interpolation": "smooth",
+            "keys": [
+              {
+                "time": 0,
+                "value": 0.9
+              },
+              {
+                "time": 0.25,
+                "value": 1
+              },
+              {
+                "time": 0.8,
+                "value": 0.26
+              },
+              {
+                "time": 1.55,
+                "value": 0
+              },
+              {
+                "time": 4.0,
+                "value": 0
+              }
+            ]
+          },
+          "Size": {
+            "interpolation": "smooth",
+            "keys": [
+              {
+                "time": 0,
+                "value": 0.5
+              },
+              {
+                "time": 0.2,
+                "value": 1.15
+              },
+              {
+                "time": 1.7,
+                "value": 1.45
+              },
+              {
+                "time": 4.0,
+                "value": 1.65
+              }
+            ]
+          },
+          "Opacity": {
+            "interpolation": "smooth",
+            "keys": [
+              {
+                "time": 0,
+                "value": 0
+              },
+              {
+                "time": 0.095,
+                "value": 0.94
+              },
+              {
+                "time": 2.5,
+                "value": 0.8
+              },
+              {
+                "time": 3.6,
+                "value": 0.3
+              },
+              {
+                "time": 4.0,
+                "value": 0
+              }
+            ]
+          },
+          "Spread": {
+            "interpolation": "smooth",
+            "keys": [
+              {
+                "time": 0,
+                "value": 0.55
+              },
+              {
+                "time": 0.25,
+                "value": 1
+              },
+              {
+                "time": 1.5,
+                "value": 1.1
+              },
+              {
+                "time": 4.0,
+                "value": 1.12
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "sparks",
+        "preview": "components/sparks.preview.json",
+        "start": 0.035,
+        "duration": 2.4,
+        "curves": {
+          "Gain": {
+            "interpolation": "smooth",
+            "keys": [
+              {
+                "time": 0,
+                "value": 0
+              },
+              {
+                "time": 0.055,
+                "value": 3.5
+              },
+              {
+                "time": 0.3,
+                "value": 2.6
+              },
+              {
+                "time": 1.2,
+                "value": 1.3
+              },
+              {
+                "time": 2.4,
+                "value": 0
+              }
+            ]
+          }
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,91 @@
+{
+  "name": "cinematic-explosion",
+  "width": 800,
+  "height": 600,
+  "columns": 4,
+  "camera": {
+    "yaw": 28,
+    "pitch": 13,
+    "distance": 9.2,
+    "fov": 54
+  },
+  "scene": {
+    "terrain": true,
+    "entity": false,
+    "background": true
+  },
+  "frames": [
+    {
+      "name": "ignition",
+      "time": 0.045
+    },
+    {
+      "name": "fire-peak",
+      "time": 0.28
+    },
+    {
+      "name": "cooling",
+      "time": 0.65
+    },
+    {
+      "name": "smoke",
+      "time": 1.4
+    },
+    {
+      "name": "plume-solo",
+      "time": 0.4,
+      "soloLayers": [
+        "fire-smoke"
+      ]
+    },
+    {
+      "name": "dust-solo",
+      "time": 0.48,
+      "soloLayers": [
+        "dust"
+      ]
+    },
+    {
+      "name": "sparks-solo",
+      "time": 0.28,
+      "soloLayers": [
+        "sparks"
+      ]
+    },
+    {
+      "name": "without-smoke",
+      "time": 0.4,
+      "mutedLayers": [
+        "fire-smoke"
+      ]
+    },
+    {
+      "name": "reverse-view",
+      "time": 0.65,
+      "camera": {
+        "yaw": 208,
+        "pitch": 17,
+        "distance": 9.2,
+        "fov": 54
+      }
+    },
+    {
+      "name": "high-view",
+      "time": 0.65,
+      "camera": {
+        "yaw": 65,
+        "pitch": 55,
+        "distance": 9.2,
+        "fov": 54
+      }
+    },
+    {
+      "name": "late-dissolve",
+      "time": 3.4
+    },
+    {
+      "name": "finished",
+      "time": 4.02
+    }
+  ]
+}

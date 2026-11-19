@@ -1,0 +1,39 @@
+{
+  "shader": "../assets/aoeimpact/shaders/core/source-material.json",
+  "resourceRoots": [
+    ".."
+  ],
+  "target": "quad",
+  "scale": 1,
+  "state": {
+    "depthTest": true,
+    "depthWrite": false,
+    "cull": false
+  },
+  "mesh": {
+    "model": "../assets/aoeimpact/meshes/source/Shockwave02.obj",
+    "copies": 20
+  },
+  "scene": {
+    "terrain": false,
+    "terrainRadius": 8,
+    "entity": false,
+    "background": true
+  },
+  "camera": {
+    "yaw": 32,
+    "pitch": 28,
+    "distance": 9.2,
+    "fov": 60
+  },
+  "uniforms": {
+    "LayerAge": 0.85,
+    "Mode": 2,
+    "Kind": 2,
+    "VerticesPerCopy": 192
+  },
+  "textures": {
+    "MainTex": "aoeimpact:textures/source/square02.png",
+    "DissolveTex": "aoeimpact:textures/source/noise15.png"
+  }
+}

@@ -863,7 +863,7 @@ public class FDBFGRender<T extends EntityFDBFG> extends EntityRenderer<T> {
 
         private void renderTrail(T entity, float partialTicks, PoseStack matrixStack, MultiBufferSource bufferIn,
                         int packedLightIn) {
-                List<Vec3> trail = entity.getTrailPositions();
+                List<Vec3> trail = entity.getTrailPositions(partialTicks);
                 if (trail == null || trail.size() < 2)
                         return;
 

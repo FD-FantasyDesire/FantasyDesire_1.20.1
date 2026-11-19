@@ -1,12 +1,12 @@
-# 着色器开发与验证约定
+# 特效原型开发约定
 
-本目录后续统一使用 [MinecraftShaderLab](../docs/shaderDev/MinecraftShaderLab/README.md)。执行细节见 [README](../docs/shaderDev/README.md)，隐藏调试协议见 [DEBUG_API](../docs/shaderDev/MinecraftShaderLab/DEBUG_API.md)。
+制作方法见 [特效工作流](../docs/vfx/README.md)，组件规范见 [COMPONENTS](../docs/vfx/COMPONENTS.md)，工具入口见 [ShaderLab](../docs/tools/MinecraftShaderLab/README.md)。只读取与当前任务相关的功能说明；历史材料不作为当前实施清单。
 
-- 新效果直接制作桌面 GLSL 150 的 `.vsh` / `.fsh` 和 Minecraft 核心着色器 `.json`，配套一个作品内的 `main.preview.json`。优先使用标准 `assets/<namespace>/shaders/{core,include}` 布局；JSON 默认值和预览实验参数分开。
-- 所有效果统一通过 MinecraftShaderLab 启动与验收，不新建或恢复独立 HTML、WebGL、GLSL Canvas、预览服务器或作品级 PowerShell/批处理脚本。公共启动器、调试客户端和回归脚本统一维护在 `MinecraftShaderLab/`。当前工具缺少必需的几何、纹理输入或渲染通道时，扩展公共能力，并记录输入契约和兼容边界。
-- 历史 `.frag` 源码仅作参考；缺少核心着色器 JSON 或 `.preview.json` 的作品明确标记为待迁移，不把存档当作可运行入口。修改旧效果时补齐统一工具入口，不批量改写无关效果。
-- 从主项目根目录启动：`.\shaderDev\MinecraftShaderLab\run.cmd -Shader .\shaderDev\<作品>\main.preview.json`。实际路径包含空格时用引号。
-- 智能体默认运行自己的隐藏 `-DebugServer` 会话，使用 API 调整时间、相机和参数，读取截图、深度及 GPU 错误；不控制用户桌面，不接管用户的图形界面实例。结束时调用 `shutdown`。
-- 只改效果时加载其配置并检查实际画面、关键生命周期、视角和遮挡；改公共工具时执行所需的 `-SmokeTest`、`-Verify`、`tests/debug-api.ps1` 回归。不能以仅编译通过代替视觉验收。
-- 每个作品 README 放在 `docs/shaderDev/` 中与作品对应的子目录，写明可直接复制的启动命令、资源、时间单位、坐标、纹理绑定、混合与深度状态、已验证场景及游戏内最终接入步骤。公共约定链接集中后的文档，避免复制一套宿主实现。
-- 预览工具不由模组加载。正式接入仍需 Java 数据绑定、着色器注册、资源重载与真实 Minecraft 世界验收。
+- Minecraft 材质以 GLSL 150 `.vsh/.fsh` 与 core JSON 为运行契约，提供组件独立 `.preview.json`；需要组合时添加实际 sequence。允许纹理、flipbook、网格和程序化计算混用，按用途决定载体。
+- 默认复用 MinecraftShaderLab，公共启动/API/取样脚本集中在 `MinecraftShaderLab/`。素材可使用外部创作工具；不为每个作品复制预览服务。能力不足时先判断公共扩展、简化预览或游戏内验证的成本，并说明覆盖边界。
+- 原型只维护效果资源、预览/编排配置与必要参考；说明放 `docs/features/` 或 `docs/vfx/prototypes/`。旧 `.frag` 的历史状态明确标记，不批量迁移无关作品。
+- 智能体默认用自己的隐藏 `-DebugServer` 和 API 验证，不接管用户 GUI，不控制用户桌面，结束时 `shutdown`。跨时刻与机位可用 `render-sequence.ps1`；该脚本取样，实际编排在 `.preview.json` 的 sequence 中。
+- 按[改动范围选择校验](../docs/systems/rendering/README.md#6-按改动选择校验)；组件微调默认热重载并看代表帧，修改公共工具才运行其适用回归。新渲染能力需实际 GPU 验证，编译不能替代画面检查；通过即停止，GIF、游戏启动与全量构建按需执行。
+- 正式迁移核对时间、坐标、顶点格式、blend/alpha、深度及资源生命周期。原型通过不代表 Forge/Oculus 通过，工具代码和依赖不进入模组构建。
+
+主项目根目录启动示例：`.\shaderDev\MinecraftShaderLab\run.cmd -Shader .\shaderDev\MinecraftShaderLab\examples\layered-impact\main.preview.json`。工具作用域见 [AGENTS](MinecraftShaderLab/AGENTS.md)。

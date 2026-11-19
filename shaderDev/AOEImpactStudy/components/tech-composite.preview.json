@@ -1,0 +1,22 @@
+{
+  "shader": "../assets/aoeimpact/shaders/core/source-composite.json",
+  "resourceRoots": [
+    ".."
+  ],
+  "target": "screen",
+  "state": {
+    "depthTest": false,
+    "depthWrite": false,
+    "cull": false
+  },
+  "textures": {
+    "SceneColor": "@scene_color"
+  },
+  "bindings": {
+    "InverseCamera": "inverse_view_projection_rotation",
+    "Eye": "camera_position"
+  },
+  "uniforms": {
+    "BloomIntensity": 0.6
+  }
+}

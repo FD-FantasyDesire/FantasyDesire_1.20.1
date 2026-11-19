@@ -1,0 +1,16 @@
+{
+  "name": "effect-review",
+  "width": 800,
+  "height": 600,
+  "columns": 3,
+  "camera": {"yaw": 35, "pitch": 25, "distance": 9, "fov": 60},
+  "scene": {"terrain": true, "entity": true, "background": true},
+  "frames": [
+    {"name": "birth", "time": 0.2},
+    {"name": "growth", "time": 0.8},
+    {"name": "midpoint", "time": 1.6},
+    {"name": "mature", "time": 2.4},
+    {"name": "fade", "time": 3.8},
+    {"name": "ended", "time": 5.0, "scene": {"terrain": false, "entity": true, "background": true}}
+  ]
+}

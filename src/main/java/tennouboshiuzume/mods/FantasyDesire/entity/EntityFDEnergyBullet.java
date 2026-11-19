@@ -100,6 +100,6 @@ public class EntityFDEnergyBullet extends EntityFDPhantomSword {
     }
 
     protected boolean doExplosiveDamage(LivingEntity target, DamageSource source) {
-        return target.hurt(source, (float) this.getDamage());
+        return target.hurt(source, scaleOutputDamage(this.getDamage() * 0.2f));
     }
 }

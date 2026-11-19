@@ -1,0 +1,95 @@
+{
+  "name": "cinematic-boundaries",
+  "width": 640,
+  "height": 480,
+  "columns": 4,
+  "camera": {
+    "yaw": 28,
+    "pitch": 13,
+    "distance": 9.2,
+    "fov": 54
+  },
+  "scene": {
+    "terrain": true,
+    "entity": false,
+    "background": true
+  },
+  "frames": [
+    {
+      "name": "empty-start",
+      "time": 0
+    },
+    {
+      "name": "flash-before-end",
+      "time": 0.239
+    },
+    {
+      "name": "flash-after-end",
+      "time": 0.241
+    },
+    {
+      "name": "light-solo",
+      "time": 0.12,
+      "soloLayers": [
+        "light"
+      ]
+    },
+    {
+      "name": "no-ground-light",
+      "time": 0.12,
+      "mutedLayers": [
+        "light"
+      ]
+    },
+    {
+      "name": "dust-before-end",
+      "time": 1.939
+    },
+    {
+      "name": "dust-after-end",
+      "time": 1.941
+    },
+    {
+      "name": "low-occlusion",
+      "time": 0.7,
+      "camera": {
+        "yaw": -30,
+        "pitch": 3,
+        "distance": 7.8,
+        "fov": 60
+      },
+      "scene": {
+        "terrain": true,
+        "entity": true,
+        "background": true
+      }
+    },
+    {
+      "name": "inside",
+      "time": 0.7,
+      "camera": {
+        "yaw": 20,
+        "pitch": 10,
+        "distance": 1.5,
+        "fov": 78
+      }
+    },
+    {
+      "name": "black-isolation",
+      "time": 0.4,
+      "scene": {
+        "terrain": false,
+        "entity": false,
+        "background": false
+      }
+    },
+    {
+      "name": "plume-final-visible",
+      "time": 3.8
+    },
+    {
+      "name": "plume-after-end",
+      "time": 4.021
+    }
+  ]
+}

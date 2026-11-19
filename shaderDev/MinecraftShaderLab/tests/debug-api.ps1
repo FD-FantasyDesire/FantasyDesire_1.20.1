@@ -48,6 +48,19 @@ try {
     $noFrame = Invoke-Lab '/v1/frame.png' $null 404
     Assert-Lab ($noFrame.error.kind -eq 'no_frame') 'PNG endpoint reports no frame before render'
 
+    $procedural = (Invoke-Lab '/v1/procedural' @{enabled=$true;mode='only';shape='ring';color='#43D9D0';alpha=0.65;radius=2.4;lifetime=1.2;startTime=0;seed=73;segments=48;instances=1}).result
+    $proceduralA = (Invoke-Lab '/v1/render' @{width=320;height=240;time=0.45}).result
+    $proceduralB = (Invoke-Lab '/v1/render' @{width=320;height=240;time=0.45}).result
+    Assert-Lab ($procedural.procedural.customShaderRequired -eq $false -and $procedural.procedural.builtinShaderUsed -and $procedural.proceduralOnly) 'Procedural API selects the built-in vertex-color path without a user effect shader'
+    Assert-Lab ($proceduralA.sha256 -eq $proceduralB.sha256 -and $proceduralB.procedural.vertices -eq 48*6 -and $proceduralB.builtinVertexGpuMs -ge 0) 'Seeded ring is deterministic and reports generated geometry and GPU draw time'
+    $proceduralInvalid = Invoke-Lab '/v1/procedural' @{segments=3} 400
+    Assert-Lab (!$proceduralInvalid.ok -and (Invoke-Lab '/v1/status').result.procedural.segments -eq 48) 'Invalid procedural settings preserve the prior configuration'
+    $proceduralBadColor = Invoke-Lab '/v1/procedural' @{color='##43D9D0'} 400
+    Assert-Lab (!$proceduralBadColor.ok -and (Invoke-Lab '/v1/status').result.procedural.color -eq '43D9D0') 'Procedural color accepts exactly six hex digits with at most one prefix'
+    $proceduralBenchmark = (Invoke-Lab '/v1/benchmark' @{width=320;height=240;times=@(0.45);samples=2;warmup=1}).result.measurements[0]
+    Assert-Lab ($proceduralBenchmark.builtinVertexGpuMs.Count -eq 2 -and $proceduralBenchmark.proceduralGenerationCpuMs.Count -eq 2 -and $proceduralBenchmark.proceduralUploadCpuMs.Count -eq 2) 'Benchmark separates procedural generation, upload and GPU samples'
+    Invoke-Lab '/v1/procedural' @{enabled=$false} | Out-Null
+
     foreach ($name in @('surface','entity','sky','depth','fantasy-rift','fantasy-void','fantasy-frost')) {
         $loaded = (Invoke-Lab '/v1/load' @{path="examples/$name.preview.json"}).result
         $rendered = (Invoke-Lab '/v1/render' @{width=640;height=480;time=2.75;attachments=($name -eq 'depth')}).result
@@ -169,6 +182,34 @@ void main(){
     Invoke-Lab '/v1/load' @{path='examples/surface.preview.json'} | Out-Null
     $normalAgain=(Invoke-Lab '/v1/render' @{width=320;height=240;time=1.25}).result
     Assert-Lab ($normalAgain.sha256 -eq $first.sha256 -and $normalAgain.volumeScale -eq 1) 'Switching away from reduced volume restores ordinary rendering'
+    $sequenceManifestPath=Join-Path $labTestRoot 'sequence manifest.json'
+    $sequenceOutputPath=Join-Path $labTestRoot 'sequence output'
+    $sequenceManifest=@{
+        name='api-review'
+        width=320
+        height=240
+        columns=2
+        camera=@{yaw=35;pitch=25;distance=9;fov=60}
+        uniforms=@{Pulse=0.25}
+        frames=@(
+            @{name='pulse-low';time=0.4},
+            @{name='pulse-high';time=1.6;uniforms=@{Pulse=1.0}}
+        )
+    }
+    [IO.File]::WriteAllText($sequenceManifestPath,($sequenceManifest|ConvertTo-Json -Depth 12),$utf8)
+    $sequenceOutput=& "$Root/render-sequence.ps1" -Session $labSessionPath -Manifest $sequenceManifestPath -Output $sequenceOutputPath
+    $sequenceReport=$sequenceOutput|ConvertFrom-Json
+    $sequenceLowUniform=@($sequenceReport.frames[0].uniforms|Where-Object name -eq 'Pulse')[0]
+    $sequenceHighUniform=@($sequenceReport.frames[1].uniforms|Where-Object name -eq 'Pulse')[0]
+    $sequenceFirst=[Drawing.Bitmap]::new((Join-Path $sequenceOutputPath 'pulse-low.png'))
+    $sequenceSecond=[Drawing.Bitmap]::new((Join-Path $sequenceOutputPath 'pulse-high.png'))
+    $sequenceOverview=[Drawing.Image]::FromFile((Join-Path $sequenceOutputPath 'overview.png'))
+    try {
+        $differentPixels=0
+        for($y=20;$y -lt 220;$y+=20){for($x=20;$x -lt 300;$x+=20){if($sequenceFirst.GetPixel($x,$y).ToArgb() -ne $sequenceSecond.GetPixel($x,$y).ToArgb()){$differentPixels++}}}
+        Assert-Lab ($sequenceReport.frames.Count -eq 2 -and $sequenceReport.frames[0].timeSeconds -eq 0.4 -and $sequenceLowUniform.uploaded[0] -eq 0.25 -and $sequenceHighUniform.uploaded[0] -eq 1.0 -and $differentPixels -gt 0) 'Render sequence applies per-frame time and uniform overrides to real GPU captures'
+        Assert-Lab ($sequenceOverview.Width -eq 640 -and $sequenceOverview.Height -eq 276 -and (Test-Path -LiteralPath (Join-Path $sequenceOutputPath 'report.json'))) 'Render sequence exports a labeled comparison sheet and machine-readable report'
+    } finally {$sequenceFirst.Dispose();$sequenceSecond.Dispose();$sequenceOverview.Dispose()}
     # 有限几何先写浮点附件；检查共享默认值、实例前缀、重载与资源清空。
     $geometryVertex=@'
 #version 150
@@ -325,6 +366,128 @@ void main(){fragColor=vec4(4096.125+Gain+Offset,Clock,gl_FragCoord.x,1);}
     Invoke-Lab '/v1/configure' @{scene=@{background=$true}} | Out-Null
     $opaqueObj=(Invoke-Lab '/v1/render' @{width=320;height=240;time=0}).result
     Assert-Lab ($opaqueObj.scene.background -and $opaqueObj.sha256 -ne $objRepair.sha256) 'API restores the ordinary background after transparent export'
+    # 原生分层编排：GPU 像素、局部时间、隔离、无状态拖动、事务重载。
+    $layerDir = Join-Path $fixture 'layered-impact'
+    Copy-Item -LiteralPath "$Root/examples/layered-impact" -Destination $layerDir -Recurse
+    $layerPath = Join-Path $layerDir 'main.preview.json'
+    $layerOriginal = [IO.File]::ReadAllText($layerPath)
+    $layers = (Invoke-Lab '/v1/load' @{path=$layerPath}).result
+    Assert-Lab ($layers.sequence.layers.Count -eq 4) 'Sequence loads independent reusable component clips'
+    Invoke-Lab '/v1/configure' @{scene=@{background=$false};clearOverrides=$true} | Out-Null
+    $composite = (Invoke-Lab '/v1/render' @{width=320;height=240;time=0.75}).result
+    $repeatComposite = (Invoke-Lab '/v1/render' @{width=320;height=240;time=0.75}).result
+    Assert-Lab ($composite.sha256 -eq $repeatComposite.sha256) 'Composite is deterministic at fixed timeline time'
+    foreach($id in @('flash','shock','sparks')) {
+        Invoke-Lab '/v1/configure' @{clearOverrides=$true;soloLayers=@($id)} | Out-Null
+        $isolated = (Invoke-Lab '/v1/render' @{width=320;height=240;time=0.75}).result
+        Assert-Lab ($isolated.sha256 -ne $composite.sha256 -and @($isolated.sequence.layers | Where-Object active).Count -eq 1) "Solo isolates actual pixels: $id"
+    }
+    Invoke-Lab '/v1/configure' @{soloLayers=@('missing');time=20} 400 | Out-Null
+    $retainedSelection=(Invoke-Lab '/v1/status').result
+    Assert-Lab ($retainedSelection.time -eq 0.75 -and ($retainedSelection.sequence.layers | Where-Object id -eq 'sparks').solo) 'Invalid layer selection leaves time and selection unchanged'
+    Invoke-Lab '/v1/configure' @{clearOverrides=$true;mutedLayers=@('flash','charge','shock','sparks')} | Out-Null
+    $empty=(Invoke-Lab '/v1/render' @{width=320;height=240;time=0.75}).result
+    Invoke-Lab '/v1/configure' @{clearOverrides=$true} | Out-Null
+    $ended=(Invoke-Lab '/v1/render' @{width=320;height=240;time=1.8}).result
+    Assert-Lab ($ended.sha256 -eq $empty.sha256 -and $ended.sha256 -ne $composite.sha256) 'Ended clips leave no residual pixels; mute suppresses every layer'
+    $scrubbed=(Invoke-Lab '/v1/render' @{width=320;height=240;time=0.75}).result
+    Assert-Lab ($scrubbed.sha256 -eq $composite.sha256) 'Backward scrubbing restores identical component motion and curves'
+    $layerObject=$layerOriginal | ConvertFrom-Json
+    $layerObject.sequence.loop=$true
+    [IO.File]::WriteAllText($layerPath,($layerObject | ConvertTo-Json -Depth 20),$utf8)
+    Invoke-Lab '/v1/reload' @{} | Out-Null
+    Invoke-Lab '/v1/configure' @{scene=@{background=$false}} | Out-Null
+    $looped=(Invoke-Lab '/v1/render' @{width=320;height=240;time=2.55}).result
+    Assert-Lab ($looped.sha256 -eq $composite.sha256) 'Loop maps global time to the same local clip ages'
+    $componentPath=Join-Path $layerDir 'ring.fsh'
+    $componentOriginal=[IO.File]::ReadAllText($componentPath)
+    [IO.File]::WriteAllText($componentPath,$componentOriginal+' BROKEN_SHADER',$utf8)
+    Invoke-Lab '/v1/reload' @{} 422 | Out-Null
+    $failedLayers=(Invoke-Lab '/v1/render' @{width=320;height=240;time=2.55}).result
+    Assert-Lab ($failedLayers.sha256 -eq $looped.sha256 -and $failedLayers.generation -eq $looped.generation) 'Failed child compile retains the entire previous composition'
+    [IO.File]::WriteAllText($componentPath,$componentOriginal.Replace('mask*Gain','mask*Gain*0.25'),$utf8)
+    Invoke-Lab '/v1/reload' @{} | Out-Null
+    Invoke-Lab '/v1/configure' @{scene=@{background=$false}} | Out-Null
+    $fixedLayers=(Invoke-Lab '/v1/render' @{width=320;height=240;time=2.55}).result
+    Assert-Lab ($fixedLayers.sha256 -ne $looped.sha256) 'Repaired component replaces its pixels without modifying other materials'
+    foreach($invalid in @('nested','badcurve','unknown','overflow')) {
+        $bad=$layerOriginal | ConvertFrom-Json
+        if($invalid -eq 'nested'){$bad.sequence.layers[0].preview='main.preview.json'}
+        if($invalid -eq 'badcurve'){$bad.sequence.layers[0].curves.Radius.keys[1].time=0}
+        if($invalid -eq 'unknown'){$bad.sequence | Add-Member NoteProperty surprise 1}
+        if($invalid -eq 'overflow'){$bad.sequence.layers[0].duration=2}
+        [IO.File]::WriteAllText($layerPath,($bad | ConvertTo-Json -Depth 20),$utf8)
+        Invoke-Lab '/v1/reload' @{} 422 | Out-Null
+        $invalidRetained=(Invoke-Lab '/v1/render' @{width=320;height=240;time=2.55}).result
+        Assert-Lab ($invalidRetained.sha256 -eq $fixedLayers.sha256) "Invalid sequence retains all previous resources: $invalid"
+    }
+    # 核实列表顺序确实影响 alpha 叠加，而非把各层分别截图后冒充合成。
+    [IO.File]::WriteAllText("$layerDir/flat.fsh", "#version 150`nuniform vec3 Tint;out vec4 fragColor;void main(){fragColor=vec4(Tint,0.5);}", $utf8)
+    $flatDescriptor=[IO.File]::ReadAllText("$layerDir/core.json") | ConvertFrom-Json
+    $flatDescriptor.fragment='flat';$flatDescriptor.blend.srcrgb='srcalpha';$flatDescriptor.blend.dstrgb='1-srcalpha'
+    [IO.File]::WriteAllText("$layerDir/flat.json",($flatDescriptor|ConvertTo-Json -Depth 12),$utf8)
+    [IO.File]::WriteAllText("$layerDir/flat.preview.json",'{"shader":"flat.json","target":"screen","state":{"depthTest":false,"depthWrite":false,"cull":false}}',$utf8)
+    $flat=$layerOriginal | ConvertFrom-Json
+    $flat.sequence.loop=$false
+    $flat.sequence.layers=@(@{id='red';preview='flat.preview.json';start=0;duration=1;uniforms=@{Tint=@(1,0,0)}},@{id='blue';preview='flat.preview.json';start=0;duration=1;uniforms=@{Tint=@(0,0,1)}})
+    [IO.File]::WriteAllText($layerPath,($flat|ConvertTo-Json -Depth 16),$utf8)
+    Invoke-Lab '/v1/reload' @{} | Out-Null
+    Invoke-Lab '/v1/configure' @{scene=@{background=$false}} | Out-Null
+    $ordered=(Invoke-Lab '/v1/render' @{width=320;height=240;time=0.5}).result
+    $flatImage=[Drawing.Bitmap]::new($ordered.capture)
+    try { $pixel=$flatImage.GetPixel(160,120);Assert-Lab ($pixel.B -gt $pixel.R+50 -and $pixel.R -gt 50) 'Alpha layers share the same output in authored order' } finally {$flatImage.Dispose()}
+    [Array]::Reverse($flat.sequence.layers)
+    [IO.File]::WriteAllText($layerPath,($flat|ConvertTo-Json -Depth 16),$utf8)
+    Invoke-Lab '/v1/reload' @{} | Out-Null
+    Invoke-Lab '/v1/configure' @{scene=@{background=$false}} | Out-Null
+    $reversed=(Invoke-Lab '/v1/render' @{width=320;height=240;time=0.5}).result
+    Assert-Lab ($reversed.sha256 -ne $ordered.sha256) 'Reordering alpha layers changes real composite pixels'
+    # 最终合成读取独立 HDR 累积附件；验证 >1 的真实数值、回滚、resize 与资源切换。
+    [IO.File]::WriteAllText("$layerDir/hdr.fsh", "#version 150`nout vec4 fragColor;void main(){fragColor=vec4(2.0,0.25,0.0,1.0);}", $utf8)
+    $hdrDescriptor=[IO.File]::ReadAllText("$layerDir/flat.json") | ConvertFrom-Json
+    $hdrDescriptor.fragment='hdr';$hdrDescriptor.blend.srcrgb='one';$hdrDescriptor.blend.dstrgb='one'
+    [IO.File]::WriteAllText("$layerDir/hdr.json",($hdrDescriptor|ConvertTo-Json -Depth 12),$utf8)
+    [IO.File]::WriteAllText("$layerDir/hdr.preview.json",'{"shader":"hdr.json","target":"screen","state":{"depthTest":false,"depthWrite":false,"cull":false}}',$utf8)
+    $finishSource="#version 150`nuniform sampler2D Scene;out vec4 fragColor;void main(){vec3 c=texelFetch(Scene,ivec2(gl_FragCoord.xy),0).rgb;fragColor=vec4((c.r-1.0)/4.0,c.g*0.5,0,1);}`n"
+    [IO.File]::WriteAllText("$layerDir/finish.fsh",$finishSource,$utf8)
+    $finishDescriptor=[IO.File]::ReadAllText("$layerDir/core.json")|ConvertFrom-Json
+    $finishDescriptor.fragment='finish';$finishDescriptor.samplers=@(@{name='Scene'});$finishDescriptor.blend.srcrgb='one';$finishDescriptor.blend.dstrgb='zero'
+    [IO.File]::WriteAllText("$layerDir/finish.json",($finishDescriptor|ConvertTo-Json -Depth 16),$utf8)
+    $finishPreview='{"shader":"finish.json","target":"screen","state":{"depthTest":false,"depthWrite":false,"cull":false},"textures":{"Scene":"@scene_color"}}'
+    [IO.File]::WriteAllText("$layerDir/finish.preview.json",$finishPreview,$utf8)
+    $hdr=$layerOriginal|ConvertFrom-Json
+    $hdr.sequence.loop=$false
+    $hdr.sequence|Add-Member NoteProperty postprocess 'finish.preview.json'
+    $hdr.sequence.layers=@(@{id='one';preview='hdr.preview.json';start=0;duration=1},@{id='two';preview='hdr.preview.json';start=0;duration=1})
+    [IO.File]::WriteAllText($layerPath,($hdr|ConvertTo-Json -Depth 16),$utf8)
+    $hdrLoaded=(Invoke-Lab '/v1/reload' @{}).result
+    Invoke-Lab '/v1/configure' @{scene=@{background=$false};clearOverrides=$true}|Out-Null
+    $hdrFrame=(Invoke-Lab '/v1/render' @{width=320;height=240;time=0.5}).result
+    $hdrImage=[Drawing.Bitmap]::new($hdrFrame.capture)
+    try {$pixel=$hdrImage.GetPixel(160,120);Assert-Lab ($pixel.R -ge 185 -and $pixel.R -le 195 -and $pixel.G -ge 60 -and $pixel.G -le 68 -and $hdrFrame.sequence.postprocess) 'Final pass sees unclamped HDR sum 4.0 and independent color channels'} finally {$hdrImage.Dispose()}
+    [IO.File]::WriteAllText("$layerDir/finish.fsh",$finishSource+' BROKEN',$utf8)
+    Invoke-Lab '/v1/reload' @{} 422|Out-Null
+    $hdrRetained=(Invoke-Lab '/v1/render' @{width=320;height=240;time=0.5}).result
+    Assert-Lab ($hdrRetained.sha256 -eq $hdrFrame.sha256 -and $hdrRetained.generation -eq $hdrLoaded.generation) 'Invalid final shader retains previous layers, HDR target and final pixels'
+    [IO.File]::WriteAllText("$layerDir/finish.fsh",$finishSource,$utf8)
+    [IO.File]::WriteAllText("$layerDir/finish.preview.json",$finishPreview.Replace('"depthWrite":false','"depthWrite":true'),$utf8)
+    Invoke-Lab '/v1/reload' @{} 422|Out-Null
+    Assert-Lab ((Invoke-Lab '/v1/render' @{width=320;height=240;time=0.5}).result.sha256 -eq $hdrFrame.sha256) 'Invalid final depth state preserves previous composition transactionally'
+    [IO.File]::WriteAllText("$layerDir/finish.preview.json",$finishPreview,$utf8)
+    Invoke-Lab '/v1/reload' @{}|Out-Null
+    Invoke-Lab '/v1/configure' @{scene=@{background=$false}}|Out-Null
+    Invoke-Lab '/v1/render' @{width=480;height=270;time=0.5}|Out-Null
+    $hdrResized=(Invoke-Lab '/v1/render' @{width=320;height=240;time=0.5}).result
+    Assert-Lab ($hdrResized.sha256 -eq $hdrFrame.sha256) 'HDR composition resize reallocates independent targets and restores identical pixels'
+    Invoke-Lab '/v1/load' @{path='examples/surface.preview.json'}|Out-Null
+    $plainAfterHdr=(Invoke-Lab '/v1/render' @{width=320;height=240;time=0.5}).result
+    Assert-Lab ($null -eq $plainAfterHdr.sequence -and $plainAfterHdr.sha256 -ne $hdrFrame.sha256) 'Leaving HDR composition releases children and returns to ordinary preview'
+
+    Invoke-Lab '/v1/load' @{path='examples/layered-impact/main.preview.json'} | Out-Null
+    $reviewDir=Join-Path $labTestRoot 'layered-review'
+    & "$Root/render-sequence.ps1" -Session $labSessionPath -Manifest "$Root/examples/layered-impact/review.json" -Output $reviewDir | Out-Null
+    $layerReview=[IO.File]::ReadAllText("$reviewDir/report.json") | ConvertFrom-Json
+    Assert-Lab ($layerReview.frames.Count -eq 9 -and (Test-Path "$reviewDir/overview.png")) 'Review exporter captures timeline and isolated layers in one contact sheet'
     Invoke-Lab '/v1/shutdown' @{} | Out-Null
     Assert-Lab ($labHelper.WaitForExit(10000)) 'Shutdown exits the hidden helper'
     $stopped = [IO.File]::ReadAllText($labSessionPath) | ConvertFrom-Json

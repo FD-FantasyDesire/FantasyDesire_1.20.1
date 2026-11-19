@@ -1,0 +1,87 @@
+{
+  "name": "aoe-imported-wind",
+  "width": 800,
+  "height": 600,
+  "columns": 4,
+  "camera": {
+    "yaw": 4,
+    "pitch": 8,
+    "distance": 9.2,
+    "fov": 60
+  },
+  "scene": {
+    "terrain": false,
+    "entity": false,
+    "background": false
+  },
+  "frames": [
+    {
+      "name": "birth",
+      "time": 0.08
+    },
+    {
+      "name": "fall",
+      "time": 0.32
+    },
+    {
+      "name": "first-contact",
+      "time": 0.57
+    },
+    {
+      "name": "impact-peak",
+      "time": 0.85
+    },
+    {
+      "name": "barrage",
+      "time": 1.1
+    },
+    {
+      "name": "last-contact",
+      "time": 1.55
+    },
+    {
+      "name": "decay",
+      "time": 2.0
+    },
+    {
+      "name": "finished",
+      "time": 3.2
+    },
+    {
+      "name": "shells-only",
+      "time": 0.85,
+      "soloLayers": [
+        "wind-wind-0647",
+        "wind-explosion-wind-3467",
+        "wind-trails"
+      ]
+    },
+    {
+      "name": "impacts-only",
+      "time": 1.1,
+      "soloLayers": [
+        "wind-impact01-5822",
+        "wind-subemitter0-2142",
+        "wind-subemitter1-9199"
+      ]
+    },
+    {
+      "name": "fragments-only",
+      "time": 1.1,
+      "soloLayers": [
+        "wind-subemitter1-9428",
+        "wind-subemitter3-7635"
+      ]
+    },
+    {
+      "name": "high-angle",
+      "time": 1.1,
+      "camera": {
+        "yaw": 32,
+        "pitch": 28,
+        "distance": 9.2,
+        "fov": 60
+      }
+    }
+  ]
+}

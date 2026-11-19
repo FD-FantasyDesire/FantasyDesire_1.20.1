@@ -1,0 +1,22 @@
+{
+  "vertex": "aoeimpact:ground",
+  "fragment": "aoeimpact:ring",
+  "attributes": ["Position", "UV0"],
+  "samplers": [],
+  "blend": {
+    "func": "add",
+    "srcrgb": "one",
+    "dstrgb": "one",
+    "srcalpha": "zero",
+    "dstalpha": "one"
+  },
+  "uniforms": [
+    {"name": "ModelViewMat", "type": "matrix4x4", "count": 16, "values": [1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]},
+    {"name": "ProjMat", "type": "matrix4x4", "count": 16, "values": [1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]},
+    {"name": "Radius", "type": "float", "count": 1, "values": [2.5]},
+    {"name": "Gain", "type": "float", "count": 1, "values": [1]},
+    {"name": "LayerAge", "type": "float", "count": 1, "values": [0.4]},
+    {"name": "LayerProgress", "type": "float", "count": 1, "values": [0.35]},
+    {"name": "Tint", "type": "float", "count": 3, "values": [0.03,0.72,1.0]}
+  ]
+}

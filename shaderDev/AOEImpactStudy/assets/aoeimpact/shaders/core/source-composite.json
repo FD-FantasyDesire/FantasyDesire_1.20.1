@@ -1,0 +1,11 @@
+{
+  "vertex":"aoeimpact:source-composite","fragment":"aoeimpact:source-composite",
+  "attributes":["Position","UV0"],"samplers":[{"name":"SceneColor"}],
+  "blend":{"func":"add","srcrgb":"one","dstrgb":"zero","srcalpha":"one","dstalpha":"zero"},
+  "uniforms":[
+    {"name":"BloomIntensity","type":"float","count":1,"values":[2]},
+    {"name":"ScreenSize","type":"float","count":2,"values":[960,540]},
+    {"name":"Eye","type":"float","count":3,"values":[0,4,8]},
+    {"name":"InverseCamera","type":"matrix4x4","count":16,"values":[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]}
+  ]
+}

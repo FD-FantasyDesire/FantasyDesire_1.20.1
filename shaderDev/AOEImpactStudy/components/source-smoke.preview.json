@@ -1,0 +1,39 @@
+{
+  "shader": "../assets/aoeimpact/shaders/core/source-smoke.json",
+  "resourceRoots": [
+    ".."
+  ],
+  "target": "quad",
+  "scale": 1,
+  "state": {
+    "depthTest": true,
+    "depthWrite": false,
+    "cull": false
+  },
+  "mesh": {
+    "width": 1,
+    "height": 1,
+    "copies": 160
+  },
+  "scene": {
+    "terrain": false,
+    "terrainRadius": 8,
+    "entity": false,
+    "background": true
+  },
+  "camera": {
+    "yaw": 32,
+    "pitch": 28,
+    "distance": 9.2,
+    "fov": 60
+  },
+  "uniforms": {
+    "LayerAge": 0.85,
+    "Mode": 2,
+    "Kind": 5
+  },
+  "textures": {
+    "MainTex": "aoeimpact:textures/source/toonsmoke02.png",
+    "DissolveTex": "aoeimpact:textures/source/toonsmoke02_dissolve.png"
+  }
+}

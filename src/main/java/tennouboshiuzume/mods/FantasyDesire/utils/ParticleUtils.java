@@ -10,10 +10,21 @@ import tennouboshiuzume.mods.FantasyDesire.particle.CosmicCleaveParticleOptions;
 import tennouboshiuzume.mods.FantasyDesire.particle.GlowingLineParticleOptions;
 import tennouboshiuzume.mods.FantasyDesire.particle.AstraLightningParticleOptions;
 import tennouboshiuzume.mods.FantasyDesire.particle.AstraStarParticleOptions;
+import tennouboshiuzume.mods.FantasyDesire.particle.TechExplosionParticleOptions;
 
 import java.util.Random;
 
 public class ParticleUtils {
+    /** 一个参数包对应一个完整 Tech 冲击；只在调用方选定的一侧生成。范围单位为格半径。 */
+    public static void spawnTechExplosion(Level level, Vec3 center, TechExplosionParticleOptions options) {
+        if (level == null || center == null || options == null || !Double.isFinite(center.x) || !Double.isFinite(center.y)
+                || !Double.isFinite(center.z) || Math.abs(center.x) > 3.0E7 || Math.abs(center.y) > 3.0E7
+                || Math.abs(center.z) > 3.0E7) throw new IllegalArgumentException("无效的 Tech 爆炸中心");
+        if (level instanceof ServerLevel server) {
+            sendForceParticles(server, options, center.x, center.y, center.z, 1, 0, 0, 0, 0, 64 + options.radius());
+        } else if (level.isClientSide()) level.addParticle(options, true, center.x, center.y, center.z, 0, 0, 0);
+    }
+
     /** 生成一颗有精确初速度的星芒，速度单位为格/tick；调用方选择服务端或客户端其中一侧。 */
     public static void spawnAstraStar(Level level, Vec3 position, Vec3 velocity, AstraStarParticleOptions options,
             float speed) {

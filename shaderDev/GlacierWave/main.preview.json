@@ -1,0 +1,52 @@
+{
+  "shader": "../../src/main/resources/assets/fantasydesire/shaders/core/fd_glacier_wave.json",
+  "target": "quad",
+  "mesh": {
+    "width": 12,
+    "height": 4,
+    "depth": 3,
+    "copies": 1208
+  },
+  "quadStage": "before_entities",
+  "scale": 1.0,
+  "state": {
+    "depthTest": true,
+    "depthWrite": false,
+    "cull": false
+  },
+  "scene": {
+    "terrain": true,
+    "entity": true,
+    "background": true,
+    "terrainRadius": 17
+  },
+  "camera": {
+    "yaw": 75,
+    "pitch": 30,
+    "distance": 38,
+    "fov": 58
+  },
+  "bindings": {
+    "Age": "seconds",
+    "CameraPosition": "camera_position"
+  },
+  "uniforms": {
+    "Age": 1.55,
+    "PropagationTime": 0.85,
+    "GrowthTime": 0.3,
+    "DisappearanceStart": 3.8,
+    "DisappearanceDuration": 1.2,
+    "Seed": 924553,
+    "Mode": 0,
+    "CenterPoint": [
+      0.0,
+      0.04,
+      0.0
+    ],
+    "Direction": [
+      1.0,
+      0.0,
+      0.0
+    ]
+  }
+}

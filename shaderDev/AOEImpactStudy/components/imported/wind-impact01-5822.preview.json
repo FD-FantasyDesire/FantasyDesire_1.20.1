@@ -1,0 +1,22 @@
+{
+  "shader": "../../assets/aoeimpact/shaders/core/imported/wind-impact01-5822.json",
+  "resourceRoots": [
+    "../.."
+  ],
+  "target": "quad",
+  "scale": 1,
+  "mesh": {
+    "copies": 20,
+    "model": "../../assets/aoeimpact/meshes/impact-sphere.obj"
+  },
+  "state": {
+    "depthTest": true,
+    "depthWrite": false,
+    "cull": true
+  },
+  "textures": {
+    "TrackTex": "aoeimpact:textures/source/tracks/wind-impact01-5822.png",
+    "TrailTex": "@white",
+    "S0": "aoeimpact:textures/source/noise17.png"
+  }
+}

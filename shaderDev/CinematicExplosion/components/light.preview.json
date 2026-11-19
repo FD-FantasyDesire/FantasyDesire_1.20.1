@@ -1,0 +1,34 @@
+{
+  "target": "screen",
+  "state": {
+    "depthTest": false,
+    "depthWrite": false,
+    "cull": false
+  },
+  "scene": {
+    "terrain": true,
+    "entity": false,
+    "background": true
+  },
+  "camera": {
+    "yaw": 28,
+    "pitch": 13,
+    "distance": 9.2,
+    "fov": 54
+  },
+  "resourceRoots": [
+    ".."
+  ],
+  "shader": "../assets/cinematicexplosion/shaders/core/light.json",
+  "textures": {
+    "DepthSampler": "@scene_depth",
+    "SceneSampler": "@scene_color"
+  },
+  "bindings": {
+    "InvViewProj": "inverse_view_projection"
+  },
+  "uniforms": {
+    "Gain": 3,
+    "Radius": 4.8
+  }
+}

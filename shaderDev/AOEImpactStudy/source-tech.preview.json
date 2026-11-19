@@ -1,0 +1,85 @@
+{
+  "shader": "assets/aoeimpact/shaders/core/source-particles.json",
+  "resourceRoots": [
+    "."
+  ],
+  "target": "quad",
+  "scale": 1,
+  "state": {
+    "depthTest": true,
+    "depthWrite": false,
+    "cull": false
+  },
+  "scene": {
+    "terrain": false,
+    "entity": false,
+    "background": true
+  },
+  "camera": {
+    "yaw": 32,
+    "pitch": 28,
+    "distance": 9.2,
+    "fov": 60
+  },
+  "sequence": {
+    "duration": 3.2,
+    "loop": false,
+    "layers": [
+      {
+        "id": "ground",
+        "preview": "components/source-ground.preview.json",
+        "start": 0,
+        "duration": 3.2
+      },
+      {
+        "id": "trails",
+        "preview": "components/source-trails.preview.json",
+        "start": 0,
+        "duration": 3.2,
+        "uniforms": {
+          "Mode": 3
+        }
+      },
+      {
+        "id": "projectiles",
+        "preview": "components/source-projectiles.preview.json",
+        "start": 0,
+        "duration": 3.2,
+        "uniforms": {
+          "Mode": 3
+        }
+      },
+      {
+        "id": "ground-rings",
+        "preview": "components/source-tech-rings.preview.json",
+        "start": 0,
+        "duration": 3.2,
+        "uniforms": {
+          "Mode": 3
+        }
+      },
+      {
+        "id": "impact",
+        "preview": "components/source-tech-impact.preview.json",
+        "start": 0,
+        "duration": 3.2,
+        "uniforms": {
+          "Mode": 3
+        }
+      },
+      {
+        "id": "fragments",
+        "preview": "components/source-squares.preview.json",
+        "start": 0,
+        "duration": 3.2,
+        "uniforms": {
+          "Mode": 3
+        }
+      }
+    ]
+  },
+  "textures": {
+    "MainTex": "aoeimpact:textures/source/glow01.png",
+    "DissolveTex": "aoeimpact:textures/source/noise11.png"
+  }
+}

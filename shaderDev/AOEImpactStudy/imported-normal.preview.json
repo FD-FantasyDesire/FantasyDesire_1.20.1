@@ -1,0 +1,84 @@
+{
+  "shader": "assets/aoeimpact/shaders/core/source-particles.json",
+  "resourceRoots": [
+    "."
+  ],
+  "target": "quad",
+  "scale": 1,
+  "textures": {
+    "MainTex": "@white",
+    "DissolveTex": "@white"
+  },
+  "scene": {
+    "terrain": false,
+    "entity": false,
+    "background": false
+  },
+  "camera": {
+    "yaw": 4,
+    "pitch": 8,
+    "distance": 9.2,
+    "fov": 60
+  },
+  "sequence": {
+    "duration": 3.2,
+    "loop": false,
+    "postprocess": "components/source-composite.preview.json",
+    "layers": [
+      {
+        "id": "ground",
+        "preview": "components/source-ground.preview.json",
+        "start": 0,
+        "duration": 3.2
+      },
+      {
+        "id": "normal-subemitter2-5605",
+        "preview": "components/imported/normal-subemitter2-5605.preview.json",
+        "start": 0,
+        "duration": 3.2
+      },
+      {
+        "id": "normal-subemitter0-5996",
+        "preview": "components/imported/normal-subemitter0-5996.preview.json",
+        "start": 0,
+        "duration": 3.2
+      },
+      {
+        "id": "normal-trails",
+        "preview": "components/imported/normal-trails.preview.json",
+        "start": 0,
+        "duration": 3.2
+      },
+      {
+        "id": "normal-explosion-normal-9026",
+        "preview": "components/imported/normal-explosion-normal-9026.preview.json",
+        "start": 0,
+        "duration": 3.2
+      },
+      {
+        "id": "normal-wind-1472",
+        "preview": "components/imported/normal-wind-1472.preview.json",
+        "start": 0,
+        "duration": 3.2
+      },
+      {
+        "id": "normal-subemitter1-4409",
+        "preview": "components/imported/normal-subemitter1-4409.preview.json",
+        "start": 0,
+        "duration": 3.2
+      },
+      {
+        "id": "normal-particle-system-7316",
+        "preview": "components/imported/normal-particle-system-7316.preview.json",
+        "start": 0,
+        "duration": 3.2
+      },
+      {
+        "id": "normal-impact01-1533",
+        "preview": "components/imported/normal-impact01-1533.preview.json",
+        "start": 0,
+        "duration": 3.2
+      }
+    ]
+  }
+}

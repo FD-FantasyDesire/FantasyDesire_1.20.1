@@ -19,20 +19,27 @@ public class FDSlashArtRegistry {
                                         .setComboStateSuper((e) -> FDCombo.ETERNAL_GARDEN.getId()));
         public static final RegistryObject<SlashArts> TWIN_SYSTEM_L = FD_SLASH_ARTS.register("twin_system_l",
                         () -> new FDSlashArts((e) -> FDCombo.MOOD_SLASH.getId())
+                                        .setSuperDescriptionId("twin_system")
                                         .setComboStateSuper((e) -> FDCombo.MIRROR_TWIN_SLASH.getId()));
         public static final RegistryObject<SlashArts> TWIN_SYSTEM_R = FD_SLASH_ARTS.register("twin_system_r",
                         () -> new FDSlashArts((e) -> FDCombo.DOOM_SLASH.getId())
+                                        .setSuperDescriptionId("twin_system")
                                         .setComboStateSuper((e) -> FDCombo.MIRROR_TWIN_SLASH.getId()));
         public static final RegistryObject<SlashArts> CHARGE_SHOT = FD_SLASH_ARTS.register("charge_shot",
-                        () -> new FDSlashArts((e) -> FDCombo.CHARGE_SHOT.getId()));
+                        () -> new FDSlashArts((e) -> FDCombo.CHARGE_SHOT.getId())
+                                        .setSuperDescriptionId("smart_pistol")
+                                        .setComboStateSuper(e -> FDCombo.SMART_PISTOL_PHANTOM_ARSENAL.getId()));
         public static final RegistryObject<SlashArts> OVER_CHARGE = FD_SLASH_ARTS.register("over_charge",
-                        () -> new FDSlashArts((e) -> FDCombo.OVER_CHARGE.getId()));
+                        () -> new FDSlashArts((e) -> FDCombo.OVER_CHARGE.getId())
+                                        .setSuperDescriptionId("smart_pistol")
+                                        .setComboStateSuper(e -> FDCombo.SMART_PISTOL_PHANTOM_ARSENAL.getId()));
         public static final RegistryObject<SlashArts> ECHOING_VOID = FD_SLASH_ARTS.register("echoing_void",
                         () -> new FDSlashArts((e) -> FDCombo.ECHOING_VOID.getId())
                                         .setComboStateSuper((e) -> FDCombo.STARLESS_CONSTELLATION.getId()));
         public static final RegistryObject<SlashArts> FREEZE_ZERO = FD_SLASH_ARTS.register("freeze_zero",
                         () -> new FDSlashArts((e) -> FDCombo.FREEZE_ZERO.getId())
-                                        .setComboStateJust((e) -> FDCombo.FREEZE_ZERO_JUST.getId()));
+                                        .setComboStateJust((e) -> FDCombo.FREEZE_ZERO_JUST.getId())
+                                        .setComboStateSuper((e) -> FDCombo.GLACIER_WAVE.getId()));
         // 已废弃
         // public static final RegistryObject<SlashArts> CHROMITE_COMET =
         // FD_SLASH_ARTS.register("chromite_comet",

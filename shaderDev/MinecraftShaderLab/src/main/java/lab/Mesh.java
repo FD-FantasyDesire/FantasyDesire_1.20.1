@@ -18,6 +18,58 @@ final class Mesh implements AutoCloseable {
         Vector3f n=pose.transformDirection(new Vector3f(normal)).normalize();
         for(int i:new int[]{0,1,2,2,3,0}){Vector3f pos=pose.transformPosition(new Vector3f(p[i]));vertices.add(new Vertex(pos.x,pos.y,pos.z,uv[i][0],uv[i][1],n.x,n.y,n.z,color));}
     }
+    void triangle(Vector3f a,Vector3f b,Vector3f c,int colorA,int colorB,int colorC,Matrix4f pose){
+        Vector3f normal=new Vector3f(b).sub(a).cross(new Vector3f(c).sub(a)).normalize();
+        Vector3f[] points={a,b,c};int[] colors={colorA,colorB,colorC};
+        for(int i=0;i<3;i++){Vector3f p=pose.transformPosition(new Vector3f(points[i])),n=pose.transformDirection(new Vector3f(normal)).normalize();vertices.add(new Vertex(p.x,p.y,p.z,0,0,n.x,n.y,n.z,colors[i]));}
+    }
+    void procedural(String shape,float progress,float radius,int segments,int color,int seed,int instances){
+        vertices.clear();
+        if(progress<0||progress>=1)return;
+        float fade=1-smoothstep(.72f,1,progress),scale=.15f+.85f*progress;
+        Random random=new Random(seed);
+        for(int copy=0;copy<instances;copy++){
+            Matrix4f pose=new Matrix4f().translation(
+                (random.nextFloat()-.5f)*radius*.16f,
+                (random.nextFloat()-.5f)*radius*.05f,
+                (random.nextFloat()-.5f)*radius*.16f);
+            if(shape.equals("ring")){
+                float outer=radius*scale,inner=Math.max(.001f,outer-radius*(.035f+.025f*(1-progress)));
+                int innerColor=withOpacity(color,fade*.28f),outerColor=withOpacity(color,fade);
+                for(int i=0;i<segments;i++){
+                    float a0=(float)(Math.PI*2*i/segments),a1=(float)(Math.PI*2*(i+1)/segments);
+                    Vector3f i0=new Vector3f((float)Math.cos(a0)*inner,0,(float)Math.sin(a0)*inner),i1=new Vector3f((float)Math.cos(a1)*inner,0,(float)Math.sin(a1)*inner);
+                    Vector3f o0=new Vector3f((float)Math.cos(a0)*outer,0,(float)Math.sin(a0)*outer),o1=new Vector3f((float)Math.cos(a1)*outer,0,(float)Math.sin(a1)*outer);
+                    triangle(i0,i1,o1,innerColor,innerColor,outerColor,pose);triangle(o1,o0,i0,outerColor,outerColor,innerColor,pose);
+                }
+            }else if(shape.equals("burst")){
+                float outer=radius*scale;
+                for(int i=0;i<segments;i++){
+                    float angle=(float)(Math.PI*2*i/segments)+(random.nextFloat()-.5f)*.12f;
+                    float length=outer*(.55f+random.nextFloat()*.45f),width=radius*(.008f+random.nextFloat()*.018f);
+                    float y=(random.nextFloat()-.5f)*radius*.12f;
+                    Vector3f direction=new Vector3f((float)Math.cos(angle),0,(float)Math.sin(angle));
+                    Vector3f side=new Vector3f(-direction.z,0,direction.x).mul(width);
+                    Vector3f start=new Vector3f(direction).mul(radius*.06f);
+                    Vector3f tip=new Vector3f(direction).mul(length).add(0,y,0);
+                    Vector3f left=new Vector3f(start).sub(side),right=new Vector3f(start).add(side);
+                    int rayColor=withOpacity(color,fade*(.45f+random.nextFloat()*.55f));
+                    triangle(left,right,tip,rayColor,rayColor,withOpacity(rayColor,.5f),pose);
+                }
+            }else if(shape.equals("shell")){
+                float shellRadius=radius*(.2f+.8f*progress);int latitude=Math.max(4,segments/2);
+                for(int y=0;y<latitude;y++)for(int x=0;x<segments;x++){
+                    float u0=(float)x/segments,u1=(float)(x+1)/segments,v0=(float)y/latitude,v1=(float)(y+1)/latitude;
+                    Vector3f a=sphere(u0,v0,shellRadius),b=sphere(u1,v0,shellRadius),c=sphere(u1,v1,shellRadius),d=sphere(u0,v1,shellRadius);
+                    int light=withOpacity(color,fade*(.72f+.28f*(float)Math.cos((u0+v0)*Math.PI*4)));
+                    triangle(a,b,c,light,light,light,pose);triangle(c,d,a,light,light,light,pose);
+                }
+            }
+        }
+    }
+    private static Vector3f sphere(float u,float v,float radius){double longitude=u*Math.PI*2,latitude=(v-.5)*Math.PI;float horizontal=(float)Math.cos(latitude);return new Vector3f((float)Math.cos(longitude)*horizontal,(float)Math.sin(latitude),(float)Math.sin(longitude)*horizontal).mul(radius);}
+    private static int withOpacity(int color,float opacity){int alpha=Math.max(0,Math.min(255,Math.round(((color>>>24)&255)*Math.max(0,Math.min(1,opacity)))));return (color&0x00ffffff)|(alpha<<24);}
+    private static float smoothstep(float a,float b,float x){float t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);}
     void box(float x,float y,float z,float w,float h,float d,int color,Matrix4f pose){box(x,y,z,w,h,d,color,pose,null);}
     void box(float x,float y,float z,float w,float h,float d,int color,Matrix4f pose,float[][] uv){
         float X=x+w,Y=y+h,Z=z+d;

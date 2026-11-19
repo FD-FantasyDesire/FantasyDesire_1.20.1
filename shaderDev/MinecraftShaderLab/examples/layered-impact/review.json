@@ -1,0 +1,56 @@
+{
+  "name": "layered-impact",
+  "width": 640,
+  "height": 480,
+  "columns": 3,
+  "frames": [
+    {
+      "name": "anticipation",
+      "time": 0.35
+    },
+    {
+      "name": "release",
+      "time": 0.61
+    },
+    {
+      "name": "impact",
+      "time": 0.75
+    },
+    {
+      "name": "flash-solo",
+      "time": 0.75,
+      "soloLayers": [
+        "flash"
+      ]
+    },
+    {
+      "name": "ring-solo",
+      "time": 0.75,
+      "soloLayers": [
+        "shock"
+      ]
+    },
+    {
+      "name": "sparks-solo",
+      "time": 0.75,
+      "soloLayers": [
+        "sparks"
+      ]
+    },
+    {
+      "name": "decay",
+      "time": 1.15
+    },
+    {
+      "name": "without-core",
+      "time": 0.75,
+      "mutedLayers": [
+        "flash"
+      ]
+    },
+    {
+      "name": "finished",
+      "time": 1.8
+    }
+  ]
+}

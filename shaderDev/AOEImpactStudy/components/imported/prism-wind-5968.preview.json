@@ -1,0 +1,26 @@
+{
+  "shader": "../../assets/aoeimpact/shaders/core/imported/prism-wind-5968.json",
+  "resourceRoots": [
+    "../.."
+  ],
+  "target": "quad",
+  "scale": 1,
+  "mesh": {
+    "copies": 20,
+    "model": "../../assets/aoeimpact/meshes/source/projectile-hemisphere.obj"
+  },
+  "state": {
+    "depthTest": true,
+    "depthWrite": false,
+    "cull": true
+  },
+  "textures": {
+    "TrackTex": "aoeimpact:textures/source/tracks/prism-wind-5968.png",
+    "TrailTex": "@white",
+    "S0": "aoeimpact:textures/source/gradient01.png",
+    "S1": "@white",
+    "S2": "aoeimpact:textures/source/noise06.png",
+    "S3": "aoeimpact:textures/source/noise06.png",
+    "S4": "aoeimpact:textures/source/gradient01.png"
+  }
+}

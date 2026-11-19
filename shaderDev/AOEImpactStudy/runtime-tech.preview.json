@@ -1,0 +1,61 @@
+{
+  "shader": "../../src/main/resources/assets/fantasydesire/shaders/core/fd_tech_explosion_shell.json",
+  "textures": {
+    "TrackTex": "fantasydesire:textures/vfx/tech/shell-track.png",
+    "S0": "fantasydesire:textures/vfx/tech/white.png",
+    "S1": "fantasydesire:textures/vfx/tech/white.png",
+    "S2": "fantasydesire:textures/vfx/tech/noise15.png",
+    "S3": "fantasydesire:textures/vfx/tech/noise15.png"
+  },
+  "resourceRoots": [
+    "../../src/main/resources"
+  ],
+  "target": "quad",
+  "scene": {
+    "terrain": true,
+    "entity": true,
+    "background": true
+  },
+  "camera": {
+    "yaw": 25,
+    "pitch": 20,
+    "distance": 11,
+    "fov": 60
+  },
+  "sequence": {
+    "duration": 1.0,
+    "loop": false,
+    "layers": [
+      {
+        "id": "flash",
+        "preview": "components/runtime-tech/flash.preview.json",
+        "start": 0,
+        "duration": 1.0
+      },
+      {
+        "id": "filled",
+        "preview": "components/runtime-tech/filled.preview.json",
+        "start": 0,
+        "duration": 1.0
+      },
+      {
+        "id": "outline",
+        "preview": "components/runtime-tech/outline.preview.json",
+        "start": 0,
+        "duration": 1.0
+      },
+      {
+        "id": "ring",
+        "preview": "components/runtime-tech/ring.preview.json",
+        "start": 0,
+        "duration": 1.0
+      },
+      {
+        "id": "shell",
+        "preview": "components/runtime-tech/shell.preview.json",
+        "start": 0,
+        "duration": 1.0
+      }
+    ]
+  }
+}

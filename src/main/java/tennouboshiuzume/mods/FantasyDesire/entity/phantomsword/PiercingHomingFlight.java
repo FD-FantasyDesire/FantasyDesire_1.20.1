@@ -19,8 +19,6 @@ import java.util.Comparator;
 /* 穿刺追踪 */
 public final class PiercingHomingFlight extends HomingFlight {
     private static final double CHAIN_SPEED_MULTIPLIER = 1.5;
-    private static final double CHAIN_TURN_MULTIPLIER = 3;
-    private static final double CHAIN_MAX_TURN = Math.toRadians(90);
     private final boolean chaining;
 
     private static final class TargetRules {
@@ -32,6 +30,7 @@ public final class PiercingHomingFlight extends HomingFlight {
     private PiercingHitBudget budget = new PiercingHitBudget(3);
     private float searchRadius = 16f;
     private int pendingTargetTicks;
+    private int lastPendingAge = -1;
 
     private final SwordImpactPolicy impacts = new SwordImpactPolicy() {
         @Override
@@ -57,13 +56,23 @@ public final class PiercingHomingFlight extends HomingFlight {
                 sword.setSeekDelay(0);
                 if (!chaining)
                     sword.setFlightBehavior(PhantomSwordBehaviors.PIERCING_CHAIN, save());
+                // 选定弹射目标立即同时校正速度与模型朝向，不从旧方向缓慢转过去。
+                Vec3 displacement = next.position().add(0, next.getEyeHeight() * 0.5, 0).subtract(sword.position());
+                Vec3 velocity = chainVelocity(sword.getDeltaMovement(), displacement,
+                        next.getDeltaMovement().length(), sword.getSpeed(), sword.getSeekAngle());
+                if (velocity.lengthSqr() > 1e-12) {
+                    sword.setDeltaMovement(velocity);
+                    sword.setYRot((float) Math.toDegrees(Math.atan2(velocity.x, velocity.z)));
+                    sword.setXRot((float) Math.toDegrees(Math.atan2(velocity.y, velocity.horizontalDistance())));
+                    sword.yRotO = sword.getYRot();
+                    sword.xRotO = sword.getXRot();
+                    sword.hasImpulse = true;
+                }
             } else {
-                // 无候选或次数耗尽都转入普通插入；死亡目标无法承载幻影剑。
-                Entity hit = rootTarget(target);
-                if (hit.isAlive())
-                    sword.setHitEntity(hit);
-                else
-                    sword.burst();
+                // 连锁结束后沿命中时的速度穿出，最多再保留 5 tick，不延长原硬截止。
+                sword.setTargetId(-1);
+                sword.setFlightBehavior(PhantomSwordBehaviors.PIERCING_EXIT, new CompoundTag());
+                sword.limitRemainingLifetime(5);
             }
         }
 
@@ -99,10 +108,17 @@ public final class PiercingHomingFlight extends HomingFlight {
 
     @Override
     public Vec3 steer(EntityFDPhantomSword sword) {
+        return steer(sword, 1);
+    }
+
+    @Override
+    public Vec3 steer(EntityFDPhantomSword sword, double timeStep) {
         LivingEntity target = sword.getTargetEntity();
         if (!sword.level().isClientSide()) {
-            if (sword.hasPendingTarget() && ++pendingTargetTicks <= 20)
-                return null;
+            if (sword.hasPendingTarget()) {
+                if (lastPendingAge != sword.tickCount) { pendingTargetTicks++; lastPendingAge = sword.tickCount; }
+                if (pendingTargetTicks <= 20) return null;
+            }
             if (budget.remaining() == 0 || target == null || !isValidTarget(sword, target)
                     || budget.hasHit(target.getUUID())) {
                 sword.burst();
@@ -112,23 +128,26 @@ public final class PiercingHomingFlight extends HomingFlight {
         if (chaining && target != null && target.isAlive()) {
             Vec3 displacement = target.position().add(0, target.getEyeHeight() * 0.5, 0).subtract(sword.position());
             return chainVelocity(sword.getDeltaMovement(), displacement, target.getDeltaMovement().length(),
-                    sword.getSpeed(), sword.getSeekAngle());
+                    sword.getSpeed(), sword.getSeekAngle(), timeStep);
         }
-        return super.steer(sword);
+        return super.steer(sword, timeStep);
     }
 
-    /** 连锁段提高转向与追赶速度，大角度转弯时减速，接近目标时限制步长，避免绕圈。 */
+    /** 连锁段直接指向目标，保留追赶速度及接近目标时的步长限制。 */
     public static Vec3 chainVelocity(Vec3 currentMotion, Vec3 displacement, double targetSpeed,
             double baseSpeed, float seekAngle) {
+        return chainVelocity(currentMotion, displacement, targetSpeed, baseSpeed, seekAngle, 1);
+    }
+
+    public static Vec3 chainVelocity(Vec3 currentMotion, Vec3 displacement, double targetSpeed,
+            double baseSpeed, float seekAngle, double timeStep) {
+        if (!Double.isFinite(timeStep) || timeStep <= 0) return currentMotion;
         double distance = displacement.length();
         if (distance < 1.0E-6 || baseSpeed <= 0)
             return Vec3.ZERO;
-        double turn = Math.min(CHAIN_MAX_TURN,
-                Math.toRadians(seekAngle * CHAIN_TURN_MULTIPLIER * Math.max(1, currentMotion.length())));
-        Vec3 direction = rotateTowards(currentMotion, displacement, turn);
+        Vec3 direction = displacement.normalize();
         double speed = Math.max(baseSpeed * CHAIN_SPEED_MULTIPLIER, targetSpeed + baseSpeed * 0.5);
-        double alignment = Mth.clamp(direction.dot(displacement.normalize()), 0.2, 1);
-        return direction.scale(Math.min(distance, speed) * alignment);
+        return direction.scale(Math.min(distance / timeStep, speed));
     }
 
     private static Entity rootTarget(Entity target) {
@@ -138,7 +157,12 @@ public final class PiercingHomingFlight extends HomingFlight {
     public static boolean isValidTarget(EntityFDPhantomSword sword, Entity target) {
         return target instanceof LivingEntity living && living.isAlive() && living.isAttackable()
                 && !living.isSpectator() && sword.getShooter() instanceof LivingEntity shooter
-                && living != shooter && TargetRules.ATTACKABLE.test(shooter, living);
+                && living != shooter && !shooter.isAlliedTo(living) && !living.isAlliedTo(shooter)
+                && (!(living instanceof net.minecraft.world.entity.TamableAnimal pet)
+                        || !shooter.getUUID().equals(pet.getOwnerUUID()))
+                && (!(shooter instanceof net.minecraft.world.entity.player.Player player)
+                        || !(living instanceof net.minecraft.world.entity.player.Player other) || player.canHarmPlayer(other))
+                && TargetRules.ATTACKABLE.test(shooter, living);
     }
 
     private LivingEntity findNextTarget(EntityFDPhantomSword sword) {
@@ -199,5 +223,6 @@ public final class PiercingHomingFlight extends HomingFlight {
                 budget.restoreTarget(hit.getUUID("Target"));
         }
         pendingTargetTicks = 0;
+        lastPendingAge = -1;
     }
 }

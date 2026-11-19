@@ -52,9 +52,7 @@ import tennouboshiuzume.mods.FantasyDesire.utils.FDTargetSelector;
 
 import javax.annotation.Nullable;
 import java.lang.reflect.Field;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Deque;
 import java.util.List;
 import java.util.UUID;
 
@@ -63,6 +61,16 @@ public class EntityFDPhantomSword extends EntityAbstractSummonedSword implements
     private static final int MAX_COLLISIONS_PER_TICK = 128;
     private static final int MAX_PARTICLE_STEPS = 64;
     private static final int MAX_TAIL_NODES = 256;
+    private static final int MAX_FLIGHT_STEPS = 32;
+    private static final EntityDataAccessor<CompoundTag> TRAIL_FRAME = SynchedEntityData.defineId(
+            EntityFDPhantomSword.class, EntityDataSerializers.COMPOUND_TAG);
+    private final SwordTrailPath trailPath = new SwordTrailPath();
+    private final List<Vec3> flightPoints = new ArrayList<>();
+    private double flightTimeStep = 1;
+    private boolean stopFlightStep;
+    private boolean firstFlightStep;
+    private int trailSequence;
+    private int trailReceivedAge;
 
     public enum StandbyMode {
         NONE, PLAYER, WORLD
@@ -155,6 +163,24 @@ public class EntityFDPhantomSword extends EntityAbstractSummonedSword implements
     private boolean bursting;
     // 已包含全部倍率的浮点伤害，仅服务端结算使用；旧弹体默认沿用原计算方式。
     private boolean calculatedDamage;
+    private float outputDamageScale = 1f;
+    private long hardDeadline = -1;
+
+    public void setOutputDamageScale(float scale) {
+        outputDamageScale = Float.isFinite(scale) ? Mth.clamp(scale, 0, 1) : 1;
+    }
+
+    public float scaleOutputDamage(double damage) {
+        return Double.isFinite(damage) && damage > 0 ? (float) Math.min(Float.MAX_VALUE, damage * outputDamageScale) : 0;
+    }
+
+    public void setHardDeadline(long deadline) { hardDeadline = deadline; }
+
+    /** 缩短剩余寿命，不延长已有的技能硬截止。 */
+    public void limitRemainingLifetime(int ticks) {
+        long deadline = level().getGameTime() + Math.max(0, ticks);
+        hardDeadline = hardDeadline < 0 ? deadline : Math.min(hardDeadline, deadline);
+    }
     // 客户端按同一年龄预测发射；不改写服务端同步的 IT_FIRED。
     private boolean predictedFired;
     @Nullable
@@ -165,9 +191,6 @@ public class EntityFDPhantomSword extends EntityAbstractSummonedSword implements
     private ResourceLocation activeFlightType;
     private String loadedFlightId;
     private SwordFlightBehavior flightBehavior;
-
-    @OnlyIn(Dist.CLIENT)
-    private final Deque<Vec3> trailPositions = new ArrayDeque<>();
 
     public EntityFDPhantomSword(EntityType<? extends Projectile> entityTypeIn, Level worldIn) {
         super(entityTypeIn, worldIn);
@@ -201,12 +224,24 @@ public class EntityFDPhantomSword extends EntityAbstractSummonedSword implements
         this.entityData.define(BINDING_TYPE, PhantomSwordBehaviors.WORLD.toString());
         this.entityData.define(FLIGHT_TYPE, PhantomSwordBehaviors.STRAIGHT.toString());
         this.entityData.define(INACCURACY, 0f);
+        this.entityData.define(TRAIL_FRAME, new CompoundTag());
+    }
+
+    @Override
+    @OnlyIn(Dist.CLIENT)
+    public void lerpTo(double x, double y, double z, float yaw, float pitch, int increments, boolean teleport) {
+        // 运动校正与服务端历史路径分离，不能修改已经发布的轨迹。
+        super.lerpTo(x, y, z, yaw, pitch, increments, teleport);
     }
 
     @Override
     public void tick() {
         // 本类替换父类飞行流程，仅补齐 Entity 基础更新，避免 super.tick() 重复移动、碰撞。
         // tickCount 和旧坐标由 Level 更新；这里不能再递增年龄。
+        if (!level().isClientSide() && hardDeadline >= 0 && level().getGameTime() >= hardDeadline) {
+            discard();
+            return;
+        }
         this.baseTick();
         if (this.isRemoved())
             return;
@@ -230,6 +265,11 @@ public class EntityFDPhantomSword extends EntityAbstractSummonedSword implements
         // 每种绑定都先更新当 tick 姿态，再检查是否发射，零延迟也走同一入口。
         if (!getFired()) {
             updateStandby(false);
+            if (getForceTail()) {
+                flightPoints.clear();
+                recordFlightPoint(position());
+                publishTrailFrame();
+            }
             if (getStandbyBinding().autoLaunch() && getOwner() != null
                     && tickCount >= getDelayTicks()) {
                 fire();
@@ -240,31 +280,32 @@ public class EntityFDPhantomSword extends EntityAbstractSummonedSword implements
             customEffectFired();
             if (this.isRemoved())
                 return;
-            isSeeking = false;
-            if (!launchedThisTick && tickCount > getSeekDelay() && !getInGround() && getHitEntity() == null) {
-                Vec3 velocity = getFlightBehavior().steer(this);
-                if (this.isRemoved())
-                    return;
-                if (velocity != null) {
-                    setDeltaMovement(velocity);
-                    setYRot((float) Math.toDegrees(Math.atan2(velocity.x, velocity.z)));
-                    setXRot((float) Math.toDegrees(Math.atan2(velocity.y, velocity.horizontalDistance())));
-                    isSeeking = true;
+            flightPoints.clear();
+            recordFlightPoint(position());
+            int steps = !launchedThisTick && tickCount > getSeekDelay() && getFlightBehavior() instanceof HomingFlight
+                    ? Mth.clamp((int) Math.ceil(Math.max(getSpeed() * 1.5, getDeltaMovement().length()) / 0.5), 1, MAX_FLIGHT_STEPS) : 1;
+            stopFlightStep = false;
+            for (int step = 0; step < steps; step++) {
+                flightTimeStep = 1.0 / steps;
+                firstFlightStep = step == 0;
+                isSeeking = false;
+                if (!launchedThisTick && tickCount > getSeekDelay() && !getInGround() && getHitEntity() == null) {
+                    Vec3 velocity = getFlightBehavior().steer(this, flightTimeStep);
+                    if (this.isRemoved()) return;
+                    if (velocity != null) {
+                        setDeltaMovement(velocity);
+                        setYRot((float) Math.toDegrees(Math.atan2(velocity.x, velocity.z)));
+                        setXRot((float) Math.toDegrees(Math.atan2(velocity.y, velocity.horizontalDistance())));
+                        isSeeking = true;
+                    }
                 }
+                flyticking();
+                recordFlightPoint(position());
+                if (this.isRemoved() || stopFlightStep || getHitEntity() != null || getInGround()) break;
             }
-            flyticking();
-            if (this.isRemoved())
-                return;
-        }
-        // 客户端渲染尾迹记录
-        if (this.level().isClientSide() && getHitEntity() == null && getHasTail() && (getFired() || getForceTail())) {
-            Vec3 pos = this.position();
-            trailPositions.addFirst(pos);
-            while (trailPositions.size() > getTailNodes()) {
-                trailPositions.removeLast();
-            }
-        } else if (this.level().isClientSide()) {
-            trailPositions.clear();
+            flightTimeStep = 1;
+            publishTrailFrame();
+            if (this.isRemoved()) return;
         }
         // 常驻播放粒子
         if (!getInGround() && (getPierce() > 0 || getHitEntity() == null))
@@ -403,9 +444,9 @@ public class EntityFDPhantomSword extends EntityAbstractSummonedSword implements
                 }
 
                 // process inAir
-                this.setTicksInAir(getTicksInAir() + 1);
+                if (firstFlightStep) this.setTicksInAir(getTicksInAir() + 1);
                 Vec3 positionVec = this.position();
-                Vec3 movedVec = positionVec.add(motionVec);
+                Vec3 movedVec = positionVec.add(motionVec.scale(flightTimeStep));
                 BlockHitResult blockHit = this.level().clip(
                         new ClipContext(positionVec, movedVec, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE,
                                 this));
@@ -431,8 +472,10 @@ public class EntityFDPhantomSword extends EntityAbstractSummonedSword implements
                     if (this.isRemoved() || this.getHitEntity() != null)
                         return;
                     // 换目标后留在接触点，下 tick 再沿新轨迹飞行，不能继续扫描旧线段。
-                    if (getFlightBehavior().impacts().stopAtContact())
+                    if (getFlightBehavior().impacts().stopAtContact()) {
+                        stopFlightStep = true;
                         return;
+                    }
                     if (!getFlightBehavior().impacts().continueSweep(this)) {
                         break;
                     }
@@ -457,7 +500,7 @@ public class EntityFDPhantomSword extends EntityAbstractSummonedSword implements
                 }
 
                 // 插墙回调调整了起点和位移；穿透命中后仍只推进原始飞行距离。
-                this.setPos((getInGround() ? this.position() : positionVec).add(motionVec));
+                this.setPos((getInGround() ? this.position() : positionVec).add(motionVec.scale(flightTimeStep)));
                 float f4 = Mth.sqrt((float) motionVec.horizontalDistanceSqr());
                 // if (disallowedHitBlock) {
                 // this.setYRot((float) (Mth.atan2(-mx, -mz) * (double) (180F / (float)
@@ -494,10 +537,10 @@ public class EntityFDPhantomSword extends EntityAbstractSummonedSword implements
                     }
                 }
 
-                this.setDeltaMovement(motionVec.scale(f1));
+                this.setDeltaMovement(motionVec.scale(Math.pow(f1, flightTimeStep)));
                 if (!this.isNoGravity() && !disallowedHitBlock) {
                     Vec3 vec3d3 = this.getDeltaMovement();
-                    this.setDeltaMovement(vec3d3.x, vec3d3.y - (double) 0.05F, vec3d3.z);
+                    this.setDeltaMovement(vec3d3.x, vec3d3.y - 0.05 * flightTimeStep, vec3d3.z);
                 }
 
                 // this.setPosition(this.getPosX(), this.getPosY(), this.getPosZ());
@@ -514,6 +557,7 @@ public class EntityFDPhantomSword extends EntityAbstractSummonedSword implements
             return false;
         if (this.isRemoved())
             return false;
+        recordFlightPoint(hit.getLocation());
         if (!this.level().isClientSide()) {
             if (hit instanceof EntityHitResult)
                 this.setPos(hit.getLocation());
@@ -562,6 +606,8 @@ public class EntityFDPhantomSword extends EntityAbstractSummonedSword implements
             if (this.isRemoved())
                 return;
         }
+        if (handleAreaImpact(targetEntity))
+            return;
         Entity shooter = this.getShooter();
         DamageSource damagesource;
         String typeStr = this.getDamageType();
@@ -589,10 +635,29 @@ public class EntityFDPhantomSword extends EntityAbstractSummonedSword implements
         }
 
         targetEntity.invulnerableTime = 0;
-        float damageValue;
+        float damageValue = getImpactDamage();
+        applyDamage(targetEntity, damagesource, damageValue, shooter, fireTime);
+        if (this.entityData.get(EXP_RADIUS) > 0) {
+            targetEntity.invulnerableTime = 0;
+            doExplosive();
+            this.burst();
+            targetEntity.invulnerableTime = 0;
+        }
+        if (!this.isRemoved())
+            impactPolicy.afterHit(this, targetEntity);
+    }
+
+    /** 范围型子类可在直击清免疫、点火等副作用之前接管已接受的碰撞。 */
+    protected boolean handleAreaImpact(Entity target) {
+        return false;
+    }
+
+    /** 直击与子类范围结算共用相同伤害口径；最终输出缩放仍由 doHurt 执行一次。 */
+    protected float getImpactDamage() {
+        Entity shooter = getShooter();
         if (calculatedDamage) {
             double amount = this.getDamage();
-            damageValue = Double.isFinite(amount) && amount > 0 && amount <= Float.MAX_VALUE ? (float) amount : 0;
+            return Double.isFinite(amount) && amount > 0 && amount <= Float.MAX_VALUE ? (float) amount : 0;
         } else {
             int i = Mth.ceil(this.getDamage());
             if (this.getIsCritical()) {
@@ -603,17 +668,8 @@ public class EntityFDPhantomSword extends EntityAbstractSummonedSword implements
                 scale = (float) ((double) AttackManager.getSlashBladeDamageScale(living)
                         * (Double) SlashBladeConfig.SLASHBLADE_DAMAGE_MULTIPLIER.get());
             }
-            damageValue = (float) i * scale;
+            return (float) i * scale;
         }
-        applyDamage(targetEntity, damagesource, damageValue, shooter, fireTime);
-        if (this.entityData.get(EXP_RADIUS) > 0) {
-            targetEntity.invulnerableTime = 0;
-            doExplosive();
-            this.burst();
-            targetEntity.invulnerableTime = 0;
-        }
-        if (!this.isRemoved())
-            impactPolicy.afterHit(this, targetEntity);
     }
 
     protected void doExplosive() {
@@ -647,6 +703,8 @@ public class EntityFDPhantomSword extends EntityAbstractSummonedSword implements
     @Override
     public void addAdditionalSaveData(CompoundTag tag) {
         super.addAdditionalSaveData(tag);
+        tag.putFloat("FDOutputDamageScale", outputDamageScale);
+        tag.putLong("FDHardDeadline", hardDeadline);
         tag.putBoolean("FDCalculatedDamage", calculatedDamage);
         tag.putInt("FDAge", this.tickCount);
         tag.putInt("DelayTicks", this.entityData.get(DELAY_TICKS));
@@ -695,6 +753,8 @@ public class EntityFDPhantomSword extends EntityAbstractSummonedSword implements
     @Override
     public void readAdditionalSaveData(CompoundTag tag) {
         super.readAdditionalSaveData(tag);
+        if (tag.contains("FDOutputDamageScale")) setOutputDamageScale(tag.getFloat("FDOutputDamageScale"));
+        hardDeadline = tag.contains("FDHardDeadline") ? tag.getLong("FDHardDeadline") : -1;
         calculatedDamage = tag.getBoolean("FDCalculatedDamage");
         if (tag.contains("FDAge", Tag.TAG_ANY_NUMERIC))
             this.tickCount = Math.max(0, tag.getInt("FDAge"));
@@ -810,7 +870,17 @@ public class EntityFDPhantomSword extends EntityAbstractSummonedSword implements
         }
     }
 
+    public void launchImmediately() {
+        if (!getFired()) { tryInit(); fire(); }
+    }
+
     private void fire() {
+        // 发射原点在移动之前保存，立即发射和延迟发射使用同一入口。
+        if (!level().isClientSide()) {
+            flightPoints.clear();
+            recordFlightPoint(position());
+            publishTrailFrame();
+        }
         Vec3 dir = Vec3.directionFromRotation(-this.getXRot(), -this.getYRot());
         Vec3 velocity = SwordLaunch.velocity(getUUID(), dir, getSpeed(), getInaccuracy());
         // 与父类 shoot() 一样初始化朝向和落地计时，散布由两端共享的种子计算。
@@ -1244,7 +1314,7 @@ public class EntityFDPhantomSword extends EntityAbstractSummonedSword implements
     }
 
     protected boolean doHurt(Entity target, DamageSource damagesource, float damageValue) {
-        return target.hurt(damagesource, damageValue);
+        return target.hurt(damagesource, scaleOutputDamage(damageValue));
     }
 
     @Override
@@ -1252,6 +1322,7 @@ public class EntityFDPhantomSword extends EntityAbstractSummonedSword implements
         Entity owner = this.getOwner();
         buffer.writeInt(owner != null ? owner.getId() : -1);
         buffer.writeInt(this.tickCount);
+        buffer.writeNbt(entityData.get(TRAIL_FRAME));
     }
 
     @Override
@@ -1264,6 +1335,8 @@ public class EntityFDPhantomSword extends EntityAbstractSummonedSword implements
             }
         }
         this.tickCount = additionalData.readInt();
+        CompoundTag frame = additionalData.readNbt();
+        if (frame != null) entityData.set(TRAIL_FRAME, frame);
     }
 
     //////////////////////////
@@ -1379,6 +1452,53 @@ public class EntityFDPhantomSword extends EntityAbstractSummonedSword implements
 
     @OnlyIn(Dist.CLIENT)
     public List<Vec3> getTrailPositions() {
-        return new ArrayList<>(this.trailPositions);
+        return trailPath.sample(1);
+    }
+
+    public List<Vec3> getTrailPositions(float partial) {
+        return trailPath.sample(Math.min(1, Math.max(0, tickCount - trailReceivedAge) + partial));
+    }
+
+    private void recordFlightPoint(Vec3 point) {
+        if (level().isClientSide() || !getHasTail()) return;
+        if (!flightPoints.isEmpty() && flightPoints.get(flightPoints.size() - 1).distanceToSqr(point) <= 1e-12) return;
+        // 同向直线只传首尾，真正转弯与接触点保留，避免高速直射制造大量冗余网络节点。
+        int size = flightPoints.size();
+        if (size >= 2) {
+            Vec3 before = flightPoints.get(size - 1).subtract(flightPoints.get(size - 2));
+            Vec3 after = point.subtract(flightPoints.get(size - 1));
+            if (before.dot(after) > 0 && before.cross(after).lengthSqr() < 1e-12 * before.lengthSqr() * after.lengthSqr())
+                flightPoints.remove(size - 1);
+        }
+        flightPoints.add(point);
+    }
+
+    private void publishTrailFrame() {
+        if (level().isClientSide() || !getHasTail() || flightPoints.isEmpty()) return;
+        CompoundTag frame = new CompoundTag();
+        frame.putInt("Sequence", ++trailSequence);
+        net.minecraft.nbt.ListTag points = new net.minecraft.nbt.ListTag();
+        for (Vec3 point : flightPoints) {
+            CompoundTag entry = new CompoundTag();
+            entry.putDouble("X", point.x); entry.putDouble("Y", point.y); entry.putDouble("Z", point.z);
+            points.add(entry);
+        }
+        frame.put("Points", points);
+        entityData.set(TRAIL_FRAME, frame);
+    }
+
+    @Override
+    public void onSyncedDataUpdated(EntityDataAccessor<?> key) {
+        super.onSyncedDataUpdated(key);
+        if (!TRAIL_FRAME.equals(key) || !level().isClientSide()) return;
+        CompoundTag frame = entityData.get(TRAIL_FRAME);
+        net.minecraft.nbt.ListTag entries = frame.getList("Points", Tag.TAG_COMPOUND);
+        List<Vec3> points = new ArrayList<>();
+        for (int i = 0; i < Math.min(entries.size(), MAX_FLIGHT_STEPS + MAX_COLLISIONS_PER_TICK + 2); i++) {
+            CompoundTag entry = entries.getCompound(i);
+            Vec3 point = new Vec3(entry.getDouble("X"), entry.getDouble("Y"), entry.getDouble("Z"));
+            if (Double.isFinite(point.x) && Double.isFinite(point.y) && Double.isFinite(point.z)) points.add(point);
+        }
+        if (trailPath.append(frame.getInt("Sequence"), points, getTailNodes())) trailReceivedAge = tickCount;
     }
 }

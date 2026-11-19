@@ -1,0 +1,42 @@
+{
+  "shader": "../../../../src/main/resources/assets/fantasydesire/shaders/core/fd_tech_explosion_outline.json",
+  "resourceRoots": [
+    "../../../../src/main/resources"
+  ],
+  "target": "quad",
+  "scale": 1,
+  "mesh": {
+    "copies": 25
+  },
+  "textures": {
+    "TrackTex": "fantasydesire:textures/vfx/tech/outline-track.png",
+    "S0": "fantasydesire:textures/vfx/tech/white.png",
+    "S1": "fantasydesire:textures/vfx/tech/white.png",
+    "S2": "fantasydesire:textures/vfx/tech/square01.png"
+  },
+  "state": {
+    "depthTest": true,
+    "depthWrite": false,
+    "cull": false
+  },
+  "uniforms": {
+    "CenterPoint": [
+      0,
+      0,
+      0
+    ],
+    "EffectScale": 2.2725748995538737,
+    "Variation": [
+      0,
+      1,
+      0,
+      0
+    ],
+    "Tint": [
+      0.25,
+      0.85,
+      1,
+      1
+    ]
+  }
+}

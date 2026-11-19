@@ -1,0 +1,91 @@
+{
+  "sourceAuthor": "Namu",
+  "sourceAssetUrl": "https://assetstore.unity.com/packages/vfx/particles/fire-explosions/aoe-explosions-pack-1-242246",
+  "sourcePackageSha256": "75a15404d7881e5240ac14b51f16e97adcecafb02bbbb40277a794bafba29e25",
+  "sourcePrefab": "explosion_tech/impact01",
+  "sourceDuration": 1.0,
+  "referenceRadius": 1.320088504272808,
+  "radiusMeaning": "主球壳完整展开半径与参数一致；全部组件共用主球壳缩放，保留源尺寸和扩散距离比例",
+  "frames": 193,
+  "fps": 60,
+  "layers": [
+    {
+      "id": "flash",
+      "copies": 1,
+      "model": null,
+      "textures": {
+        "TrackTex": "fantasydesire:textures/vfx/tech/flash-track.png",
+        "S0": "fantasydesire:textures/vfx/tech/white.png",
+        "S1": "fantasydesire:textures/vfx/tech/white.png",
+        "S2": "fantasydesire:textures/vfx/tech/point.png"
+      },
+      "referenceRadius": 4.2340749296101325,
+      "sourceId": 4767092632895688846,
+      "sourceMaterial": "Assets/NamuFX/_CommonAssets/Materials/PointMat/DA_Point_Alp01.mat"
+    },
+    {
+      "id": "filled",
+      "copies": 25,
+      "model": null,
+      "textures": {
+        "TrackTex": "fantasydesire:textures/vfx/tech/filled-track.png",
+        "S0": "fantasydesire:textures/vfx/tech/white.png",
+        "S1": "fantasydesire:textures/vfx/tech/white.png",
+        "S2": "fantasydesire:textures/vfx/tech/square02.png"
+      },
+      "referenceRadius": 2.4112535999023645,
+      "sourceId": 4767092633634138324,
+      "sourceMaterial": "Assets/NamuFX/_CommonAssets/Materials/Shapes/square01.mat"
+    },
+    {
+      "id": "outline",
+      "copies": 25,
+      "model": null,
+      "textures": {
+        "TrackTex": "fantasydesire:textures/vfx/tech/outline-track.png",
+        "S0": "fantasydesire:textures/vfx/tech/white.png",
+        "S1": "fantasydesire:textures/vfx/tech/white.png",
+        "S2": "fantasydesire:textures/vfx/tech/square01.png"
+      },
+      "referenceRadius": 2.343541226647949,
+      "sourceId": 4767092634044448170,
+      "sourceMaterial": "Assets/NamuFX/_CommonAssets/Materials/Shapes/square02.mat"
+    },
+    {
+      "id": "ring",
+      "copies": 1,
+      "model": "fantasydesire:models/vfx/tech/ring.obj",
+      "textures": {
+        "TrackTex": "fantasydesire:textures/vfx/tech/ring-track.png",
+        "S0": "fantasydesire:textures/vfx/tech/white.png",
+        "S1": "fantasydesire:textures/vfx/tech/white.png",
+        "S2": "fantasydesire:textures/vfx/tech/square02.png",
+        "S3": "fantasydesire:textures/vfx/tech/noise15.png"
+      },
+      "referenceRadius": 2.410427503617874,
+      "sourceId": 4767092634117676668,
+      "sourceMaterial": "Assets/NamuFX/_CommonAssets/Materials/Shapes/scifi.mat"
+    },
+    {
+      "id": "shell",
+      "copies": 1,
+      "model": "fantasydesire:models/vfx/tech/shell.obj",
+      "textures": {
+        "TrackTex": "fantasydesire:textures/vfx/tech/shell-track.png",
+        "S0": "fantasydesire:textures/vfx/tech/white.png",
+        "S1": "fantasydesire:textures/vfx/tech/white.png",
+        "S2": "fantasydesire:textures/vfx/tech/noise15.png",
+        "S3": "fantasydesire:textures/vfx/tech/noise15.png"
+      },
+      "referenceRadius": 1.320088504272808,
+      "sourceId": 4767092633271525210,
+      "sourceMaterial": "Assets/NamuFX/_CommonAssets/Materials/Etc/Scifi.mat"
+    }
+  ],
+  "corrections": [
+    "各层启用场景深度测试，关闭深度写入和背面剔除",
+    "Point 改短促加色闪光，去除黄黑核心",
+    "颜色统一由 RRGGBB 指定；不包含飞行母发射器及发射环",
+    "五层以主球壳为基准统一缩放，保留外环与碎片的源比例；固定种子控制水平旋转与碎片，不添加倾斜"
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "vertex": "aoeimpact:component",
+  "fragment": "aoeimpact:beam",
+  "attributes": ["Position", "UV0"],
+  "samplers": [],
+  "blend": {
+    "func": "add",
+    "srcrgb": "one",
+    "dstrgb": "one",
+    "srcalpha": "zero",
+    "dstalpha": "one"
+  },
+  "uniforms": [
+    {"name": "ModelViewMat", "type": "matrix4x4", "count": 16, "values": [1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]},
+    {"name": "ProjMat", "type": "matrix4x4", "count": 16, "values": [1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]},
+    {"name": "Gain", "type": "float", "count": 1, "values": [1]},
+    {"name": "Spread", "type": "float", "count": 1, "values": [0.7]},
+    {"name": "LayerAge", "type": "float", "count": 1, "values": [0.3]},
+    {"name": "LayerProgress", "type": "float", "count": 1, "values": [0.5]},
+    {"name": "Tint", "type": "float", "count": 3, "values": [0.02,0.62,1.0]}
+  ]
+}

@@ -1,0 +1,103 @@
+{
+  "shader": "assets/aoeimpact/shaders/core/source-particles.json",
+  "resourceRoots": [
+    "."
+  ],
+  "target": "quad",
+  "scale": 1,
+  "state": {
+    "depthTest": true,
+    "depthWrite": false,
+    "cull": false
+  },
+  "scene": {
+    "terrain": false,
+    "entity": false,
+    "background": true
+  },
+  "camera": {
+    "yaw": 32,
+    "pitch": 28,
+    "distance": 9.2,
+    "fov": 60
+  },
+  "sequence": {
+    "duration": 3.2,
+    "loop": false,
+    "layers": [
+      {
+        "id": "ground",
+        "preview": "components/source-ground.preview.json",
+        "start": 0,
+        "duration": 3.2
+      },
+      {
+        "id": "smoke",
+        "preview": "components/source-smoke.preview.json",
+        "start": 0,
+        "duration": 3.2,
+        "uniforms": {
+          "Mode": 0
+        }
+      },
+      {
+        "id": "trails",
+        "preview": "components/source-arcane-trails.preview.json",
+        "start": 0,
+        "duration": 3.2,
+        "uniforms": {
+          "Mode": 0
+        }
+      },
+      {
+        "id": "projectiles",
+        "preview": "components/source-star-projectiles.preview.json",
+        "start": 0,
+        "duration": 3.2,
+        "uniforms": {
+          "Mode": 0
+        }
+      },
+      {
+        "id": "projectile-shells",
+        "preview": "components/source-sleeve.preview.json",
+        "start": 0,
+        "duration": 3.2,
+        "uniforms": {
+          "Mode": 0
+        }
+      },
+      {
+        "id": "impact",
+        "preview": "components/source-arcane-impact.preview.json",
+        "start": 0,
+        "duration": 3.2,
+        "uniforms": {
+          "Mode": 0
+        }
+      },
+      {
+        "id": "fire",
+        "preview": "components/source-fire.preview.json",
+        "start": 0,
+        "duration": 3.2,
+        "uniforms": {
+          "Mode": 0
+        }
+      },
+      {
+        "id": "fragments",
+        "preview": "components/source-sparks.preview.json",
+        "start": 0,
+        "duration": 3.2,
+        "uniforms": {
+          "Mode": 0
+        }
+      }
+    ]
+  },
+  "textures": {
+    "MainTex": "aoeimpact:textures/source/glow01.png",
+    "DissolveTex": "aoeimpact:textures/source/noise11.png"
+  }
+}

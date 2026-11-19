@@ -1,0 +1,25 @@
+{
+  "shader": "../../assets/aoeimpact/shaders/core/imported/tech-impact01-5210.json",
+  "resourceRoots": [
+    "../.."
+  ],
+  "target": "quad",
+  "scale": 1,
+  "mesh": {
+    "copies": 20,
+    "model": "../../assets/aoeimpact/meshes/impact-sphere.obj"
+  },
+  "state": {
+    "depthTest": true,
+    "depthWrite": false,
+    "cull": false
+  },
+  "textures": {
+    "TrackTex": "aoeimpact:textures/source/tracks/tech-impact01-5210.png",
+    "TrailTex": "@white",
+    "S0": "@white",
+    "S1": "@white",
+    "S2": "aoeimpact:textures/source/noise15.png",
+    "S3": "aoeimpact:textures/source/noise15.png"
+  }
+}

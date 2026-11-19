@@ -1,0 +1,33 @@
+{
+  "shader": "../assets/aoeimpact/shaders/core/shards.json",
+  "target": "quad",
+  "resourceRoots": [
+    ".."
+  ],
+  "state": {
+    "depthTest": true,
+    "depthWrite": false,
+    "cull": false
+  },
+  "mesh": {
+    "width": 2,
+    "height": 2,
+    "copies": 36
+  },
+  "scene": {
+    "terrain": false,
+    "entity": false,
+    "background": true
+  },
+  "uniforms": {
+    "LayerAge": 0.2,
+    "Gain": 1.5,
+    "Seed": 7,
+    "Tint": [
+      0.04,
+      0.68,
+      1.0
+    ]
+  },
+  "scale": 1
+}

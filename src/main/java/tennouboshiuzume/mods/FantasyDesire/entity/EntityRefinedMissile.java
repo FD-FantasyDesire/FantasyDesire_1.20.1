@@ -54,13 +54,13 @@ public class EntityRefinedMissile extends EntityFDPhantomSword {
             float damage = (float) this.getDamage();
             target.hurt(
                     FDDamageSource.entityDamageSource(this.level(), DamageTypes.PLAYER_EXPLOSION, this.getShooter()),
-                    damage);
+                    scaleOutputDamage(damage));
         }
     }
 
     @Override
     protected boolean doHurt(Entity target, DamageSource damagesource, float damageValue) {
-        return target.hurt(damagesource, 1);
+        return target.hurt(damagesource, scaleOutputDamage(1));
     }
 
     @Override

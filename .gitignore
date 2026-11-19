@@ -24,22 +24,13 @@ run2
 net
 run-data
 deplib
-/plans/
+plans
 .vscode
-artwork/
+artwork
 motionDev
 docs
 DPSCalculator
 tools
-
-# PureSnow shader verification materials live with the shared ShaderLab.
-!docs/
-docs/*
-!docs/shaderDev/
-docs/shaderDev/*
-!docs/shaderDev/PureSnowPrism/
-!docs/shaderDev/PureSnowPrism/README.md
-!docs/shaderDev/PureSnowPrism/validation.md
 
 logs
 *.log
@@ -61,4 +52,7 @@ forge*changelog.txt
 # some shader else 
 shaderDev/Shaders/SuperNovaConvergence
 shaderDev/SomeShaderPacks 
+
+# shader validation captures
+/shaderDev/**/captures/
 

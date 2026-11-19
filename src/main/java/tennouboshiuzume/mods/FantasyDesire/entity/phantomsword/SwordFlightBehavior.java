@@ -11,6 +11,10 @@ public interface SwordFlightBehavior {
     @Nullable
     Vec3 steer(EntityFDPhantomSword sword);
 
+    /** 分步积分的时间比例；返回值仍为每 tick 速度，避免重复放大转向。 */
+    @Nullable
+    default Vec3 steer(EntityFDPhantomSword sword, double timeStep) { return steer(sword); }
+
     default SwordImpactPolicy impacts() {
         return SwordImpactPolicy.LEGACY;
     }

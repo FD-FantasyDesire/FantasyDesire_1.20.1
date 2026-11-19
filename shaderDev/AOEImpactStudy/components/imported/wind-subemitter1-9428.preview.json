@@ -1,0 +1,23 @@
+{
+  "shader": "../../assets/aoeimpact/shaders/core/imported/wind-subemitter1-9428.json",
+  "resourceRoots": [
+    "../.."
+  ],
+  "target": "quad",
+  "scale": 1,
+  "mesh": {
+    "copies": 133
+  },
+  "state": {
+    "depthTest": true,
+    "depthWrite": false,
+    "cull": false
+  },
+  "textures": {
+    "TrackTex": "aoeimpact:textures/source/tracks/wind-subemitter1-9428.png",
+    "TrailTex": "@white",
+    "S0": "@white",
+    "S1": "@white",
+    "S2": "aoeimpact:textures/source/point03.png"
+  }
+}

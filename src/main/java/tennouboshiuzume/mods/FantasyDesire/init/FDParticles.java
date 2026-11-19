@@ -15,10 +15,16 @@ import tennouboshiuzume.mods.FantasyDesire.particle.CosmicCleaveParticleOptions;
 import tennouboshiuzume.mods.FantasyDesire.particle.FlatSpreadingRingParticleOptions;
 import tennouboshiuzume.mods.FantasyDesire.particle.GlowingLineParticleOptions;
 import tennouboshiuzume.mods.FantasyDesire.particle.SpreadingRingParticleOptions;
+import tennouboshiuzume.mods.FantasyDesire.particle.TechExplosionParticleOptions;
 
 public class FDParticles {
     public static final DeferredRegister<ParticleType<?>> PARTICLES = DeferredRegister
             .create(ForgeRegistries.PARTICLE_TYPES, FantasyDesire.MODID);
+
+    public static final RegistryObject<ParticleType<TechExplosionParticleOptions>> TECH_EXPLOSION = PARTICLES
+            .register("tech_explosion", () -> new ParticleType<>(false, TechExplosionParticleOptions.DESERIALIZER) {
+                @Override public Codec<TechExplosionParticleOptions> codec() { return TechExplosionParticleOptions.CODEC; }
+            });
 
     public static final RegistryObject<ParticleType<CosmicCleaveParticleOptions>> COSMIC_CLEAVE = PARTICLES
             .register("cosmic_cleave", () -> new ParticleType<>(false, CosmicCleaveParticleOptions.DESERIALIZER) {

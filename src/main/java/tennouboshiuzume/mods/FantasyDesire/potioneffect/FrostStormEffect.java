@@ -16,10 +16,12 @@ import tennouboshiuzume.mods.FantasyDesire.init.FDAttributes;
 import tennouboshiuzume.mods.FantasyDesire.init.FDEntitys;
 import tennouboshiuzume.mods.FantasyDesire.init.FDPotionEffects;
 import tennouboshiuzume.mods.FantasyDesire.specialeffects.effects.overcold.OverColdEffects;
+import tennouboshiuzume.mods.FantasyDesire.specialeffects.effects.overcold.GlacierWaveSuper;
 import tennouboshiuzume.mods.FantasyDesire.utils.CapabilityUtils;
 import tennouboshiuzume.mods.FantasyDesire.utils.FDDamageCalculator;
 import tennouboshiuzume.mods.FantasyDesire.utils.FDTargetSelector;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -99,9 +101,23 @@ public class FrostStormEffect extends MobEffect {
                     entity.removeEffect(this);
                     return;
                 }
+                List<LivingEntity> waveTargets = GlacierWaveSuper.getCoveredTargets(entity);
                 double range = r;
                 List<LivingEntity> enemies = FDTargetSelector.getNearbyLivingEntities(
-                        entity, getFieldCenter(entity, 1.0F), range, true, null);
+                        entity, getFieldCenter(entity, 1.0F), range, true, new ArrayList<>(waveTargets));
+                // 每批刷新一次范围内所有敌人的寒霜咬噬，选敌池只供本批无放回抽取。
+                for (LivingEntity enemy : enemies) {
+                    enemy.addEffect(new MobEffectInstance(FDPotionEffects.FROST_BITE.get(),
+                            FROST_STORM.biteDuration(), evolutionTier, true, false, true));
+                }
+                // 覆盖目标已从普通搜索排除，避免重复消费本体临时选敌标签；仍保留领域内咬噬。
+                for (LivingEntity enemy : waveTargets) {
+                    if (enemy.getBoundingBox().getCenter().distanceToSqr(getFieldCenter(entity, 1.0F)) <= r * r
+                            && FDTargetSelector.canSee(entity, enemy))
+                        enemy.addEffect(new MobEffectInstance(FDPotionEffects.FROST_BITE.get(),
+                                FROST_STORM.biteDuration(), evolutionTier, true, false, true));
+                }
+                List<LivingEntity> remainingTargets = new ArrayList<>(enemies);
                 // 每秒十批，每批一至四发；剑数只分摊每秒预算，不额外放大伤害。
                 int swordCount = Math.min(4, 1 + amplifier / 3);
                 double effectiveStrength = FDAttributes.getStormStrength(entity);
@@ -113,24 +129,21 @@ public class FrostStormEffect extends MobEffect {
                     Vec3 spawnPos;
                     LivingEntity target = null;
 
-                    if (!enemies.isEmpty()) {
-                        for (LivingEntity tarEntity : enemies) {
-                            tarEntity.addEffect(
-                                    new MobEffectInstance(FDPotionEffects.FROST_BITE.get(),
-                                            FROST_STORM.biteDuration(), evolutionTier,
-                                            true, false, true));
-                        }
-                        // 从总范围r内的敌人中随机选择一个
-                        target = enemies.get(entity.getRandom().nextInt(enemies.size()));
+                    if (!waveTargets.isEmpty() || !remainingTargets.isEmpty()) {
+                        // 冰刺覆盖目标优先且有放回；普通目标仍保持本批无放回。
+                        target = !waveTargets.isEmpty()
+                                ? waveTargets.get(entity.getRandom().nextInt(waveTargets.size()))
+                                : remainingTargets.remove(entity.getRandom().nextInt(remainingTargets.size()));
                         // 在敌人头顶r/4范围内随机选取生成位置
                         double quarterRange = r / 4.0;
                         double spawnAngle = entity.getRandom().nextDouble() * 2 * Math.PI;
                         double spawnDist = entity.getRandom().nextDouble() * quarterRange;
                         double spawnX = target.getX() + spawnDist * Math.cos(spawnAngle);
                         double spawnZ = target.getZ() + spawnDist * Math.sin(spawnAngle);
-                        spawnPos = new Vec3(spawnX, yPos, spawnZ);
+                        spawnPos = new Vec3(spawnX, target.getY() + target.getBbHeight()
+                                + Math.min(4 + amplifier, 8), spawnZ);
                     } else {
-                        // 没有敌人：在光环范围内随机选取生成位置
+                        // 没有剩余目标：保留默认随机落雨，不复用已分配的目标。
                         double spawnAngle = entity.getRandom().nextDouble() * 2 * Math.PI;
                         double spawnDist = entity.getRandom().nextDouble() * r;
                         double spawnX = entity.getX() + spawnDist * Math.cos(spawnAngle);
@@ -178,7 +191,7 @@ public class FrostStormEffect extends MobEffect {
                         double angle = 2 * Math.PI * i / particles;
                         double x = spawnPos.x + 0.5 * Math.cos(angle);
                         double z = spawnPos.z + 0.5 * Math.sin(angle);
-                        serverLevel.sendParticles(ParticleTypes.CLOUD, x, yPos, z, 1, 0, 0, 0, 0);
+                        serverLevel.sendParticles(ParticleTypes.CLOUD, x, spawnPos.y, z, 1, 0, 0, 0, 0);
                     }
                 }
             }

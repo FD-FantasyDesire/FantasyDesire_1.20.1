@@ -1,0 +1,31 @@
+{
+  "shader": "../assets/aoeimpact/shaders/core/disc.json",
+  "target": "quad",
+  "resourceRoots": [
+    ".."
+  ],
+  "state": {
+    "depthTest": true,
+    "depthWrite": false,
+    "cull": false
+  },
+  "mesh": {
+    "model": "../assets/aoeimpact/meshes/impact-disc.obj"
+  },
+  "scene": {
+    "terrain": false,
+    "entity": false,
+    "background": true
+  },
+  "uniforms": {
+    "Radius": 0.8,
+    "Gain": 1.6,
+    "LayerProgress": 0.2,
+    "Tint": [
+      0.05,
+      0.62,
+      1.0
+    ]
+  },
+  "scale": 1
+}

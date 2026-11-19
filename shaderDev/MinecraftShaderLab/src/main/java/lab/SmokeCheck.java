@@ -39,6 +39,17 @@ final class SmokeCheck {
             } catch (java.io.IOException e) { throw new java.io.UncheckedIOException(e); }
             finally { graphics.dispose(); }
         });
+        // 沿实际 GUI 保存链路另存组合，重定位所有组件路径后仍得到相同 GPU 帧。
+        renderer.load(renderer.root.resolve("examples/layered-impact/main.preview.json"));
+        renderer.seconds=.75;renderer.render(640,480);renderer.output.capture(output.resolve("layers-before.png"));
+        controls.refresh();
+        SwingUtilities.invokeAndWait(()->{
+            if(controls.target.isEnabled()||controls.depth.isEnabled()||controls.uniformModel.isCellEditable(0,2))throw new IllegalStateException("组合不应暴露无效根材质编辑");
+        });
+        Path saved=output.resolve("saved-sequence.preview.json");controls.save(saved);renderer.load(saved);
+        renderer.render(640,480);renderer.output.capture(output.resolve("layers-saved.png"));
+        if(Files.mismatch(output.resolve("layers-before.png"),output.resolve("layers-saved.png"))!=-1)throw new IllegalStateException("组合另存改变了组件或画面");
+        report.addProperty("sequenceSaveRoundTrip",true);
         Files.writeString(output.resolve("report.json"), Project.JSON.toJson(report));
         System.out.println("SMOKE PASS: hidden GUI + OpenGL frame -> " + output);
     }

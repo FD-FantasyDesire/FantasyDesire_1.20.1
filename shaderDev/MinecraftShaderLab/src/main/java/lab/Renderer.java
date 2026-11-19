@@ -23,8 +23,12 @@ final class Renderer implements AutoCloseable {
     Target dataColor;
     int dataWidth,dataHeight;
     Textures textures;
+    LayerSequence sequence;
+    final boolean allowSequence;
     final ShaderProgram baseline,background;
     final Textures baseTextures=new Textures();
+    final ProceduralEffect procedural=new ProceduralEffect();
+    final Mesh proceduralMesh=new Mesh();
     final Mesh plane=Mesh.plane(),sky=Mesh.sky(),volume=Mesh.volume();
     Mesh terrain=Mesh.terrain();
     Mesh effectPlane=Mesh.plane();
@@ -47,8 +51,13 @@ final class Renderer implements AutoCloseable {
     final boolean gpuTimersAvailable=GL.getCapabilities().OpenGL33||GL.getCapabilities().GL_ARB_timer_query;
     double customGpuMs=0;
     double geometryGpuMs=0;
+    double proceduralGpuMs=0,proceduralGenerationCpuMs=0,proceduralUploadCpuMs=0;
 
     Renderer(Path root,Path minecraftJar)throws IOException{
+        this(root,minecraftJar,true);
+    }
+    Renderer(Path root,Path minecraftJar,boolean allowSequence)throws IOException{
+        this.allowSequence=allowSequence;
         this.root=root;this.minecraftJar=minecraftJar;
         Project bp=new Project(root.resolve("examples/surface.preview.json"),minecraftJar);baseline=new ShaderProgram(bp);
         Project sp=new Project(root.resolve("examples/sky.preview.json"),minecraftJar);background=new ShaderProgram(sp);
@@ -59,8 +68,11 @@ final class Renderer implements AutoCloseable {
         Project nextGeometry=null;ShaderProgram compiledGeometry=null;Mesh nextGeometryMesh=null;
         Project nextData=null;ShaderProgram compiledData=null;
         Mesh nextEffectMesh=null,nextTerrainMesh=null;
+        LayerSequence nextSequence=null;
         try{
-            next=new Project(requested,minecraftJar);compiled=new ShaderProgram(next);loaded=new Textures();
+            next=new Project(requested,minecraftJar);
+            if(next.preview.has("sequence")&&(!allowSequence||!next.target.equals("quad")))throw new IOException("sequence 宿主需要 quad target，且不能嵌套 sequence");
+            compiled=new ShaderProgram(next);loaded=new Textures();
             for(var sampler:compiled.samplers.entrySet())if(sampler.getValue()>=0){String source=textureSource(next,sampler.getKey());if(source.equals("@surface")||source.equals("@volume_color")||source.equals("@geometry_color")||source.equals("@data_color"))continue;if(source.startsWith("@scene")||source.equals("@block_depth")){if(!Set.of("screen","volume").contains(next.target))throw new IOException("场景采样只在 screen / volume pass 中有效: "+sampler.getKey());}else loaded.get(next,source);}
             float nextVolumeScale=number(next.preview,"volumeScale",1,.25f,1);
             var renderSize=compiled.uniforms.get("RenderSize");var resolve=compiled.uniforms.get("ResolvePass");
@@ -169,6 +181,8 @@ final class Renderer implements AutoCloseable {
             if(geometryInput!=(compiledGeometry!=null))throw new IOException("geometry 与主程序的 @geometry_color 输入必须同时提供");
             compiled.use();compiled.overrides(Project.object(next.preview,"uniforms"));
             for(var binding:Project.object(next.preview,"bindings").entrySet())validateBinding(compiled,binding.getKey(),binding.getValue());
+            if(next.preview.has("sequence"))nextSequence=new LayerSequence(this,next);
+            if(sequence!=null)sequence.close();sequence=nextSequence;
             if(program!=null)program.close();if(project!=null)project.close();if(textures!=null)textures.close();
             if(geometryProgram!=null)geometryProgram.close();if(geometryProject!=null)geometryProject.close();if(geometryMesh!=null)geometryMesh.close();
             if(dataProgram!=null)dataProgram.close();if(dataProject!=null)dataProject.close();if(dataColor!=null){dataColor.close();dataColor=null;}
@@ -196,6 +210,7 @@ final class Renderer implements AutoCloseable {
             if(compiled!=null)compiled.close();if(loaded!=null)loaded.close();if(next!=null)next.close();
             if(nextEffectMesh!=null)nextEffectMesh.close();
             if(nextTerrainMesh!=null)nextTerrainMesh.close();
+            if(nextSequence!=null)nextSequence.close();
             status="加载失败，保留上一版画面:\n"+e.getMessage();System.err.println(status);
             if(e instanceof IOException io)throw io;throw new IOException(status,e);
         }
@@ -206,20 +221,31 @@ final class Renderer implements AutoCloseable {
     void render(int w,int h)throws IOException{
         customGpuMs=gpuTimersAvailable?0:-1;
         geometryGpuMs=gpuTimersAvailable?0:-1;
+        proceduralGpuMs=gpuTimersAvailable?0:-1;proceduralGenerationCpuMs=0;proceduralUploadCpuMs=0;
         renderWidth=w;renderHeight=h;resolvePass=0;
         resize(w,h);glDisable(GL_FRAMEBUFFER_SRGB);glDisable(GL_SCISSOR_TEST);glColorMask(true,true,true,true);glDepthFunc(GL_LEQUAL);glFrontFace(GL_CCW);glCullFace(GL_BACK);
         float yr=(float)java.lang.Math.toRadians(yaw),pr=(float)java.lang.Math.toRadians(pitch);
         Vector3f eye=new Vector3f((float)(distance*java.lang.Math.cos(pr)*java.lang.Math.sin(yr)),(float)(distance*java.lang.Math.sin(pr))+1,(float)(distance*java.lang.Math.cos(pr)*java.lang.Math.cos(yr)));
         Matrix4f view=new Matrix4f().lookAt(eye,new Vector3f(0,1,0),new Vector3f(0,1,0));Matrix4f projection=new Matrix4f().perspective((float)java.lang.Math.toRadians(fov),(float)w/h,.05f,256);
         if(showBackground)blocks.clear();else blocks.clearTransparent();
-        if(showBackground)draw(sky,target.equals("sky")?program:background,new Matrix4f(view).m30(0).m31(0).m32(0),projection,new Matrix4f().scaling(100),eye,"@white",target.equals("sky"));
+        if(showBackground){boolean customSky=target.equals("sky")&&!proceduralOnly();draw(sky,customSky?program:background,new Matrix4f(view).m30(0).m31(0).m32(0),projection,new Matrix4f().scaling(100),eye,"@white",customSky);}
         if(showTerrain){
-            if(target.equals("blocks")&&overlay)draw(terrain,baseline,view,projection,new Matrix4f(),eye,"minecraft:textures/block/stone_bricks.png",false);
-            draw(terrain,target.equals("blocks")?program:baseline,view,projection,new Matrix4f(),eye,"minecraft:textures/block/stone_bricks.png",target.equals("blocks"));
+            if(target.equals("blocks")&&overlay&&!proceduralOnly())draw(terrain,baseline,view,projection,new Matrix4f(),eye,"minecraft:textures/block/stone_bricks.png",false);
+            boolean customTerrain=target.equals("blocks")&&!proceduralOnly();
+            draw(terrain,customTerrain?program:baseline,view,projection,new Matrix4f(),eye,"minecraft:textures/block/stone_bricks.png",customTerrain);
         }
         blocks.copyTo(scene);
         drawEntity(view,projection,eye);
         scene.copyTo(output);
+        if(procedural.config.enabled()&&procedural.config.mode().equals("only")){
+            // only 模式跳过用户 shader/sequence，保留工具自带场景和 vertex-color 绘制程序。
+        }else if(sequence!=null)sequence.render(this,w,h,view,projection,eye,yr);
+        else renderEffect(w,h,view,projection,eye,yr);
+        if(procedural.config.enabled())renderProcedural(view,projection,eye);
+        glDepthMask(true);glDisable(GL_BLEND);glUseProgram(0);
+        int error=glGetError();if(error!=GL_NO_ERROR)throw new IOException("OpenGL 错误: 0x"+Integer.toHexString(error));
+    }
+    void renderEffect(int w,int h,Matrix4f view,Matrix4f projection,Vector3f eye,float yr)throws IOException{
         if(target.equals("quad")&&project!=null){
             boolean beforeEntities=Project.string(project.preview,"quadStage","after_entities").equals("before_entities");
             // 保留干净的 scene 附件；背景效果在输出中先画，实体随后覆盖，且不修改地形深度。
@@ -250,7 +276,7 @@ final class Renderer implements AutoCloseable {
             }
             draw(volume,program,view,projection,model,eye,"@checker",true);
         }
-        if(target.equals("screen")){
+        if(target.equals("screen")&&!proceduralOnly()){
             // 固定尺寸 RGBA32F 数据纹理，每帧预计算一次；共享主程序的参数、时间和相机绑定。
             if(dataProgram!=null){
                 if(dataColor==null)dataColor=new Target(dataWidth,dataHeight,GL_RGBA32F);
@@ -282,9 +308,32 @@ final class Renderer implements AutoCloseable {
     private void drawEntity(Matrix4f view,Matrix4f projection,Vector3f eye)throws IOException{
         if(showEntity)try(Mesh actor=Mesh.entity(seconds,entity)){
             String skin=entity.equals("creeper")?"minecraft:textures/entity/creeper/creeper.png":"minecraft:textures/entity/zombie/zombie.png";
-            if(target.equals("entity")&&overlay)draw(actor,baseline,view,projection,new Matrix4f(),eye,skin,false);
-            draw(actor,target.equals("entity")?program:baseline,view,projection,new Matrix4f(),eye,skin,target.equals("entity"));
+            boolean custom=target.equals("entity")&&!proceduralOnly();
+            if(custom&&overlay)draw(actor,baseline,view,projection,new Matrix4f(),eye,skin,false);
+            draw(actor,custom?program:baseline,view,projection,new Matrix4f(),eye,skin,custom);
         }
+    }
+    private boolean proceduralOnly(){return procedural.config.enabled()&&procedural.config.mode().equals("only");}
+    private void renderProcedural(Matrix4f view,Matrix4f projection,Vector3f eye)throws IOException{
+        proceduralGenerationCpuMs=procedural.generate(proceduralMesh,seconds);
+        if(proceduralMesh.vertices.isEmpty())return;
+        output.bind();enable(GL_DEPTH_TEST,true);glDepthMask(false);enable(GL_CULL_FACE,false);
+        baseline.use();baseline.applyBlend();glEnable(GL_BLEND);glBlendEquation(GL_FUNC_ADD);glBlendFuncSeparate(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA,GL_ONE,GL_ONE_MINUS_SRC_ALPHA);
+        baseline.matrix("ModelViewMat",new Matrix4f(view).mul(new Matrix4f().translation(0,1.5f,0)));baseline.matrix("ProjMat",projection);
+        baseline.set("ColorModulator",1,1,1,1);baseline.set("Tint",1,1,1);baseline.set("Pulse",0);baseline.set("Time",(float)seconds);
+        Vector3f light0=new Vector3f(.2f,1,-.7f).normalize(),light1=new Vector3f(-.2f,1,.7f).normalize();
+        baseline.set("Light0_Direction",light0.x,light0.y,light0.z);baseline.set("Light1_Direction",light1.x,light1.y,light1.z);
+        int unit=0;
+        for(var sampler:baseline.samplers.entrySet()){
+            if(sampler.getValue()<0)continue;
+            String key=switch(sampler.getKey()){case "Sampler0"->"@white";case "Sampler1"->"@overlay";case "Sampler2"->"@lightmap";default->"@white";};
+            glActiveTexture(GL_TEXTURE0+unit);glBindTexture(GL_TEXTURE_2D,baseTextures.get(baseline.project,key));glUniform1i(sampler.getValue(),unit++);
+        }
+        long uploadStart=System.nanoTime();proceduralMesh.prepare(baseline);proceduralUploadCpuMs=(System.nanoTime()-uploadStart)/1_000_000.0;
+        if(measureGpu&&gpuTimersAvailable){
+            int query=glGenQueries();try{glBeginQuery(GL_TIME_ELAPSED,query);try{proceduralMesh.drawPrepared(proceduralMesh.vertices.size());}finally{glEndQuery(GL_TIME_ELAPSED);}proceduralGpuMs=glGetQueryObjectui64(query,GL_QUERY_RESULT)/1_000_000.0;}finally{glDeleteQueries(query);}
+        }else proceduralMesh.drawPrepared(proceduralMesh.vertices.size());
+        glActiveTexture(GL_TEXTURE0);
     }
     private void draw(Mesh mesh,ShaderProgram shader,Matrix4f view,Matrix4f projection,Matrix4f model,Vector3f eye,String surface,boolean custom)throws IOException{draw(mesh,shader,view,projection,model,eye,surface,custom,view,projection);}
     private void draw(Mesh mesh,ShaderProgram shader,Matrix4f view,Matrix4f projection,Matrix4f model,Vector3f eye,String surface,boolean custom,Matrix4f sceneView,Matrix4f sceneProjection)throws IOException{
@@ -366,5 +415,5 @@ final class Renderer implements AutoCloseable {
     }
     void override(String name,String json)throws IOException{if(program==null)throw new IOException("请先打开 shader");var u=program.uniforms.get(name);if(u==null)throw new IOException("未知 uniform");JsonElement value=JsonParser.parseString(json);ShaderProgram.values(value,u.count());overrides.add(name,value);}
     static void enable(int state,boolean enabled){if(enabled)glEnable(state);else glDisable(state);}
-    @Override public void close(){if(dataProgram!=null)dataProgram.close();if(dataProject!=null)dataProject.close();if(dataColor!=null)dataColor.close();if(geometryProgram!=null)geometryProgram.close();if(geometryProject!=null)geometryProject.close();if(geometryMesh!=null)geometryMesh.close();if(geometryColor!=null)geometryColor.close();if(program!=null)program.close();if(project!=null)project.close();if(textures!=null)textures.close();if(volumeColor!=null)volumeColor.close();baseline.close();baseline.project.close();background.close();background.project.close();baseTextures.close();terrain.close();plane.close();effectPlane.close();sky.close();volume.close();if(output!=null){blocks.close();scene.close();output.close();}}
+    @Override public void close(){if(sequence!=null)sequence.close();if(dataProgram!=null)dataProgram.close();if(dataProject!=null)dataProject.close();if(dataColor!=null)dataColor.close();if(geometryProgram!=null)geometryProgram.close();if(geometryProject!=null)geometryProject.close();if(geometryMesh!=null)geometryMesh.close();if(geometryColor!=null)geometryColor.close();if(program!=null)program.close();if(project!=null)project.close();if(textures!=null)textures.close();if(volumeColor!=null)volumeColor.close();baseline.close();baseline.project.close();background.close();background.project.close();baseTextures.close();terrain.close();plane.close();effectPlane.close();sky.close();volume.close();proceduralMesh.close();if(output!=null){blocks.close();scene.close();output.close();}}
 }

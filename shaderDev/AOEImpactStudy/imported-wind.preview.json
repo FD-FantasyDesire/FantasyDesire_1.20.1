@@ -1,0 +1,84 @@
+{
+  "shader": "assets/aoeimpact/shaders/core/source-particles.json",
+  "resourceRoots": [
+    "."
+  ],
+  "target": "quad",
+  "scale": 1,
+  "textures": {
+    "MainTex": "@white",
+    "DissolveTex": "@white"
+  },
+  "scene": {
+    "terrain": false,
+    "entity": false,
+    "background": false
+  },
+  "camera": {
+    "yaw": 4,
+    "pitch": 8,
+    "distance": 9.2,
+    "fov": 60
+  },
+  "sequence": {
+    "duration": 3.2,
+    "loop": false,
+    "postprocess": "components/source-composite.preview.json",
+    "layers": [
+      {
+        "id": "ground",
+        "preview": "components/source-ground.preview.json",
+        "start": 0,
+        "duration": 3.2
+      },
+      {
+        "id": "wind-subemitter1-9428",
+        "preview": "components/imported/wind-subemitter1-9428.preview.json",
+        "start": 0,
+        "duration": 3.2
+      },
+      {
+        "id": "wind-wind-0647",
+        "preview": "components/imported/wind-wind-0647.preview.json",
+        "start": 0,
+        "duration": 3.2
+      },
+      {
+        "id": "wind-subemitter3-7635",
+        "preview": "components/imported/wind-subemitter3-7635.preview.json",
+        "start": 0,
+        "duration": 3.2
+      },
+      {
+        "id": "wind-trails",
+        "preview": "components/imported/wind-trails.preview.json",
+        "start": 0,
+        "duration": 3.2
+      },
+      {
+        "id": "wind-explosion-wind-3467",
+        "preview": "components/imported/wind-explosion-wind-3467.preview.json",
+        "start": 0,
+        "duration": 3.2
+      },
+      {
+        "id": "wind-subemitter0-2142",
+        "preview": "components/imported/wind-subemitter0-2142.preview.json",
+        "start": 0,
+        "duration": 3.2
+      },
+      {
+        "id": "wind-subemitter1-9199",
+        "preview": "components/imported/wind-subemitter1-9199.preview.json",
+        "start": 0,
+        "duration": 3.2
+      },
+      {
+        "id": "wind-impact01-5822",
+        "preview": "components/imported/wind-impact01-5822.preview.json",
+        "start": 0,
+        "duration": 3.2
+      }
+    ]
+  }
+}

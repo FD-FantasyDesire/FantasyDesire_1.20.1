@@ -1,0 +1,23 @@
+{
+  "blend": {
+    "func": "add",
+    "srcrgb": "srcalpha",
+    "dstrgb": "one_minus_src_alpha",
+    "srcalpha": "one",
+    "dstalpha": "one_minus_src_alpha"
+  },
+  "vertex": "glacierwave:main",
+  "fragment": "glacierwave:main",
+  "attributes": ["Position", "Normal", "UV0"],
+  "samplers": [],
+  "uniforms": [
+    {"name":"ModelViewMat","type":"matrix4x4","count":16,"values":[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]},
+    {"name":"ProjMat","type":"matrix4x4","count":16,"values":[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]},
+    {"name":"CameraPosition","type":"float","count":3,"values":[0,7,20]},
+    {"name":"Age","type":"float","count":1,"values":[1.0]},
+    {"name":"TravelTime","type":"float","count":1,"values":[1.2]},
+    {"name":"WaveWidth","type":"float","count":1,"values":[3.1]},
+    {"name":"StartPoint","type":"float","count":3,"values":[-5.8,0.04,0.0]},
+    {"name":"EndPoint","type":"float","count":3,"values":[5.8,0.04,0.0]}
+  ]
+}

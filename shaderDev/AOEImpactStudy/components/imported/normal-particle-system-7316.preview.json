@@ -1,0 +1,24 @@
+{
+  "shader": "../../assets/aoeimpact/shaders/core/imported/normal-particle-system-7316.json",
+  "resourceRoots": [
+    "../.."
+  ],
+  "target": "quad",
+  "scale": 1,
+  "mesh": {
+    "copies": 160
+  },
+  "state": {
+    "depthTest": true,
+    "depthWrite": false,
+    "cull": false
+  },
+  "textures": {
+    "TrackTex": "aoeimpact:textures/source/tracks/normal-particle-system-7316.png",
+    "TrailTex": "@white",
+    "S0": "@white",
+    "S1": "@white",
+    "S2": "aoeimpact:textures/source/toonsmoke02.png",
+    "S3": "aoeimpact:textures/source/toonsmoke02_dissolve.png"
+  }
+}

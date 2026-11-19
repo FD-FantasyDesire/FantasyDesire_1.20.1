@@ -1,0 +1,84 @@
+{
+  "shader": "assets/aoeimpact/shaders/core/source-particles.json",
+  "resourceRoots": [
+    "."
+  ],
+  "target": "quad",
+  "scale": 1,
+  "textures": {
+    "MainTex": "@white",
+    "DissolveTex": "@white"
+  },
+  "scene": {
+    "terrain": false,
+    "entity": false,
+    "background": false
+  },
+  "camera": {
+    "yaw": 4,
+    "pitch": 8,
+    "distance": 9.2,
+    "fov": 60
+  },
+  "sequence": {
+    "duration": 3.2,
+    "loop": false,
+    "postprocess": "components/source-composite.preview.json",
+    "layers": [
+      {
+        "id": "ground",
+        "preview": "components/source-ground.preview.json",
+        "start": 0,
+        "duration": 3.2
+      },
+      {
+        "id": "prism-subemitter2-3502",
+        "preview": "components/imported/prism-subemitter2-3502.preview.json",
+        "start": 0,
+        "duration": 3.2
+      },
+      {
+        "id": "prism-subemitter1-2748",
+        "preview": "components/imported/prism-subemitter1-2748.preview.json",
+        "start": 0,
+        "duration": 3.2
+      },
+      {
+        "id": "prism-trails",
+        "preview": "components/imported/prism-trails.preview.json",
+        "start": 0,
+        "duration": 3.2
+      },
+      {
+        "id": "prism-explosion-prism-4316",
+        "preview": "components/imported/prism-explosion-prism-4316.preview.json",
+        "start": 0,
+        "duration": 3.2
+      },
+      {
+        "id": "prism-wind-5968",
+        "preview": "components/imported/prism-wind-5968.preview.json",
+        "start": 0,
+        "duration": 3.2
+      },
+      {
+        "id": "prism-sparks-2208",
+        "preview": "components/imported/prism-sparks-2208.preview.json",
+        "start": 0,
+        "duration": 3.2
+      },
+      {
+        "id": "prism-subemitter0-3952",
+        "preview": "components/imported/prism-subemitter0-3952.preview.json",
+        "start": 0,
+        "duration": 3.2
+      },
+      {
+        "id": "prism-impact01-4012",
+        "preview": "components/imported/prism-impact01-4012.preview.json",
+        "start": 0,
+        "duration": 3.2
+      }
+    ]
+  }
+}

@@ -100,6 +100,11 @@ public class FDEntitys {
                                                         .updateInterval(1)
                                                         .build("fd_spear_phantom_sword"));
 
+        public static final RegistryObject<EntityType<EntityPhantomGun>> PhantomGun = ENTITY_TYPES.register(
+                        "phantom_gun", () -> EntityType.Builder.<EntityPhantomGun>of(EntityPhantomGun::new, MobCategory.MISC)
+                                        .sized(0.5F, 0.5F).clientTrackingRange(8).updateInterval(1).noSave()
+                                        .build("phantom_gun"));
+
         public static void register(IEventBus eventBus) {
                 ENTITY_TYPES.register(eventBus);
         }

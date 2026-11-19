@@ -1,0 +1,90 @@
+{
+  "shader": "assets/aoeimpact/shaders/core/source-particles.json",
+  "resourceRoots": [
+    "."
+  ],
+  "target": "quad",
+  "scale": 1,
+  "textures": {
+    "MainTex": "@white",
+    "DissolveTex": "@white"
+  },
+  "scene": {
+    "terrain": false,
+    "entity": false,
+    "background": false
+  },
+  "camera": {
+    "yaw": 4,
+    "pitch": 8,
+    "distance": 14,
+    "fov": 60
+  },
+  "sequence": {
+    "duration": 3.2,
+    "loop": false,
+    "postprocess": "components/tech-composite.preview.json",
+    "layers": [
+      {
+        "id": "ground",
+        "preview": "components/source-ground.preview.json",
+        "start": 0,
+        "duration": 3.2
+      },
+      {
+        "id": "tech-subemitter1-0216",
+        "preview": "components/imported/tech-subemitter1-0216.preview.json",
+        "start": 0,
+        "duration": 3.2
+      },
+      {
+        "id": "tech-subemitter1-8846",
+        "preview": "components/imported/tech-subemitter1-8846.preview.json",
+        "start": 0,
+        "duration": 3.2
+      },
+      {
+        "id": "tech-trails",
+        "preview": "components/imported/tech-trails.preview.json",
+        "start": 0,
+        "duration": 3.2
+      },
+      {
+        "id": "tech-explosion-tech-8432",
+        "preview": "components/imported/tech-explosion-tech-8432.preview.json",
+        "start": 0,
+        "duration": 3.2
+      },
+      {
+        "id": "tech-subemitter2-01-8324",
+        "preview": "components/imported/tech-subemitter2-01-8324.preview.json",
+        "start": 0,
+        "duration": 3.2
+      },
+      {
+        "id": "tech-wind-1884",
+        "preview": "components/imported/tech-wind-1884.preview.json",
+        "start": 0,
+        "duration": 3.2
+      },
+      {
+        "id": "tech-subemitter2-8170",
+        "preview": "components/imported/tech-subemitter2-8170.preview.json",
+        "start": 0,
+        "duration": 3.2
+      },
+      {
+        "id": "tech-subemitter0-6668",
+        "preview": "components/imported/tech-subemitter0-6668.preview.json",
+        "start": 0,
+        "duration": 3.2
+      },
+      {
+        "id": "tech-impact01-5210",
+        "preview": "components/imported/tech-impact01-5210.preview.json",
+        "start": 0,
+        "duration": 3.2
+      }
+    ]
+  }
+}

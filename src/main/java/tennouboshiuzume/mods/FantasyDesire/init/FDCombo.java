@@ -718,6 +718,15 @@ public class FDCombo extends ComboStateRegistry {
                                                         ? FantasyDesire.prefix("freeze_zero_0")
                                                         : SlashBlade.prefix("none"))::build);
 
+        // 永冻纪元超 SA：开启 30 秒挥刀冰浪会话，冰浪完全不附带伤害逻辑。
+        public static final RegistryObject<ComboState> GLACIER_WAVE = FD_COMBO_STATES.register("glacier_wave",
+                        ComboState.Builder.newInstance().startAndEnd(0, 1).priority(120)
+                                        .next(entity -> SlashBlade.prefix("none"))
+                                        .nextOfTimeout(entity -> SlashBlade.prefix("none"))
+                                        .addTickAction(ComboState.TimeLineTickAction.getBuilder()
+                                                        .put(0, tennouboshiuzume.mods.FantasyDesire.specialeffects.effects.overcold.GlacierWaveSuper::begin)
+                                                        .build())::build);
+
         public static final RegistryObject<ComboState> FREEZE_ZERO_0 = FD_COMBO_STATES.register("freeze_zero_0",
                         ComboState.Builder.newInstance().startAndEnd(1923, 1928).priority(50)
                                         .next(ComboState.TimeoutNext.buildFromFrame(33,
@@ -757,6 +766,16 @@ public class FDCombo extends ComboStateRegistry {
                                         .addTickAction(ComboState.TimeLineTickAction.getBuilder()
                                                         .put(0, AttackManager::playQuickSheathSoundAction).build())
                                         .releaseAction(ComboState::releaseActionQuickCharge)::build);
+
+        // SmartPistol 超 SA：左右合击枪与头顶橙色哨兵组成外骨骼枪阵。
+        public static final RegistryObject<ComboState> SMART_PISTOL_PHANTOM_ARSENAL = FD_COMBO_STATES.register(
+                        "smart_pistol_phantom_arsenal",
+                        ComboState.Builder.newInstance().startAndEnd(0, 1).priority(120)
+                                        .next(entity -> SlashBlade.prefix("none"))
+                                        .nextOfTimeout(entity -> SlashBlade.prefix("none"))
+                                        .addTickAction(ComboState.TimeLineTickAction.getBuilder()
+                                                        .put(0, tennouboshiuzume.mods.FantasyDesire.specialeffects.effects.gunblade.SmartPistolSuper::begin)
+                                                        .build())::build);
 
         // SmartPistol 模式切换
         public static final RegistryObject<ComboState> CHARGE_SHOT = FD_COMBO_STATES.register("charge_shot",

@@ -22,6 +22,8 @@ import tennouboshiuzume.mods.FantasyDesire.items.fantasyslashblade.IFantasySlash
 import tennouboshiuzume.mods.FantasyDesire.utils.CapabilityUtils;
 import tennouboshiuzume.mods.FantasyDesire.utils.FDDamageCalculator;
 import tennouboshiuzume.mods.FantasyDesire.utils.FDTargetSelector;
+import tennouboshiuzume.mods.FantasyDesire.specialeffects.effects.gunblade.GunShotContext;
+import tennouboshiuzume.mods.FantasyDesire.specialeffects.effects.gunblade.SmartPistolSuper;
 
 public class SmartPistolMode {
     // 数值来自 FDConfig（服务端同步配置），使用处实时读取
@@ -33,7 +35,9 @@ public class SmartPistolMode {
     // 普通齐发整轮 0.30 × 弹药数，每点弹药生成三发，按发数均摊。
     private static final float DUMP_DAMAGE_RATIO_PER_AMMO = 0.30F;
     private static final float BFG_DAMAGE_RATIO_PER_AMMO = 0.5F;
-    // 爆裂齐发每点弹药生成一枚导弹，每枚 1.5 倍，再计算附魔及爆裂修正。
+    // 除未强化智能齐发外，普通 SA 的弹药系数降低 33%；合击枪复用同一公式。
+    private static final float ENHANCED_SA_AMMO_MULTIPLIER = 0.67F;
+    // 爆裂齐发每点弹药生成一枚导弹，再计算附魔及爆裂修正。
     private static final float EXPLOSIVE_DUMP_DAMAGE_RATIO = 0.5F;
     private static final float CHARGE_SHOT_ENCHANT_MULT_PER_LEVEL = 0.10F;
     private static final float CHARGE_SHOT_SPEED = 1.0F;
@@ -64,6 +68,7 @@ public class SmartPistolMode {
         if (!(entity instanceof Player player))
             return;
 
+        if (!GunShotContext.isDerived()) SmartPistolSuper.onPlayerSA(player);
         int ammo = fdState.getSpecialCharge();
         if (ammo <= 0)
             return;
@@ -72,10 +77,10 @@ public class SmartPistolMode {
         boolean thunderOn = CapabilityUtils.SEConditionMatcher.of(blade, player)
                 .requireSE(FDSpecialEffectsRegistry.ThunderBullet)
                 .match() != null;
-        float baseDamage = FDDamageCalculator.baseDamage(player) * BFG_DAMAGE_RATIO_PER_AMMO;
+        float baseDamage = FDDamageCalculator.baseDamage(player) * BFG_DAMAGE_RATIO_PER_AMMO * ENHANCED_SA_AMMO_MULTIPLIER;
         int enchantLevel = blade.getEnchantmentLevel(Enchantments.POWER_ARROWS);
         float enchantMultiplier = 1.0f + (enchantLevel * BFG_ENCHANT_MULT_PER_LEVEL);
-        // 普通与宙霆 BFG 共用 0.5 × 弹药数的统一基数。
+        // 普通与宙霆 BFG 共用 0.335 × 弹药数的统一基数。
         float finalDamage = baseDamage * enchantMultiplier * ammo;
 
         EntityFDBFG ss = new EntityFDBFG(FDEntitys.FDBFG.get(), player.level());
@@ -100,6 +105,7 @@ public class SmartPistolMode {
         ss.setCenterOffset(new Vec3(0, player.getEyeHeight(), 0));
         ss.setOffset(new Vec3(0, 0, 0.75f));
         ss.tryInit();
+        GunShotContext.apply(ss);
         player.level().addFreshEntity(ss);
         fdState.setSpecialCharge(0);
     }
@@ -110,6 +116,7 @@ public class SmartPistolMode {
             return;
         if (!(entity instanceof Player player))
             return;
+        if (!GunShotContext.isDerived()) SmartPistolSuper.onPlayerSA(player);
         ItemStack blade = entity.getMainHandItem();
         boolean explosiveOn = CapabilityUtils.SEConditionMatcher.of(blade, player)
                 .requireSE(FDSpecialEffectsRegistry.ExplosiveBullet)
@@ -119,7 +126,7 @@ public class SmartPistolMode {
             return;
 
         int volleyCount = explosiveOn ? ammo : ammo * 3;
-        double ratio = explosiveOn ? EXPLOSIVE_DUMP_DAMAGE_RATIO
+        double ratio = explosiveOn ? EXPLOSIVE_DUMP_DAMAGE_RATIO * ENHANCED_SA_AMMO_MULTIPLIER
                 : DUMP_DAMAGE_RATIO_PER_AMMO * ammo / (double) volleyCount;
 
         float baseDamage = FDDamageCalculator.baseDamage(player);
@@ -220,6 +227,7 @@ public class SmartPistolMode {
                 }
             }
 
+            GunShotContext.apply(ss);
             player.level().addFreshEntity(ss);
         }
         player.level().playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.TRIDENT_THROW,

@@ -60,7 +60,7 @@ public class ItemFantasySlashBlade extends ItemSlashBlade {
             this.appendProudSoulCount(tooltip, stack);
             this.appendKillCount(tooltip, stack);
             this.appendSlashArt(stack, tooltip, s);
-            // this.appendSuperSlashArt(stack, tooltip, s);
+            this.appendSuperSlashArt(stack, tooltip, s);
             this.appendRefineCount(tooltip, stack);
             this.appendSpecialAttackEffect(tooltip, stack);
             this.appendSpecialEffects(tooltip, s);
@@ -142,6 +142,26 @@ public class ItemFantasySlashBlade extends ItemSlashBlade {
                                         new Object[] { s.getSlashArts().getDescription() })
                                 .withStyle(ChatFormatting.GRAY));
             }
+        }
+    }
+
+    @OnlyIn(Dist.CLIENT)
+    public void appendSuperSlashArt(ItemStack stack, List<Component> tooltip, @NotNull ISlashBladeState state) {
+        EnumSet<SwordType> swordType = SwordType.from(stack);
+        if (!swordType.contains(SwordType.BEWITCHED) || swordType.contains(SwordType.SEALED)
+                || !(state.getSlashArts() instanceof FDSlashArts slashArts)) {
+            return;
+        }
+        String key = slashArts.getSuperDescriptionId();
+        if (!I18n.exists(key) || I18n.get(key).isBlank()) {
+            return;
+        }
+        // 超 SA 独立使用名称与连续描述行，与普通 SA 保持相同的展开方式。
+        String nameKey = I18n.exists(key + ".alt") ? key + ".alt" : key;
+        tooltip.add(RichTextClient.formatted(key + "@super_slash_art", "tooltip.fantasydesire.super_slash_art",
+                Style.EMPTY.applyFormat(ChatFormatting.GRAY), RichTextClient.rawTranslation(nameKey)));
+        if (Screen.hasControlDown()) {
+            this.appendDescLines(tooltip, key + ".desc_");
         }
     }
 

@@ -1,0 +1,39 @@
+{
+  "shader": "../assets/aoeimpact/shaders/core/source-surface.json",
+  "resourceRoots": [
+    ".."
+  ],
+  "target": "quad",
+  "scale": 1,
+  "state": {
+    "depthTest": true,
+    "depthWrite": false,
+    "cull": false
+  },
+  "mesh": {
+    "model": "../assets/aoeimpact/meshes/impact-sphere.obj",
+    "copies": 20
+  },
+  "scene": {
+    "terrain": false,
+    "terrainRadius": 8,
+    "entity": false,
+    "background": true
+  },
+  "camera": {
+    "yaw": 32,
+    "pitch": 28,
+    "distance": 9.2,
+    "fov": 60
+  },
+  "uniforms": {
+    "LayerAge": 0.85,
+    "Mode": 2,
+    "Kind": 0,
+    "VerticesPerCopy": 11904
+  },
+  "textures": {
+    "MainTex": "aoeimpact:textures/source/noise11.png",
+    "DissolveTex": "aoeimpact:textures/source/noise11.png"
+  }
+}

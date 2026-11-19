@@ -24,7 +24,7 @@ final class Controls {
     final JComboBox<String> entity=new JComboBox<>(new String[]{"zombie","creeper"});
     final JCheckBox depth=new JCheckBox("深度测试"),write=new JCheckBox("写入深度"),cull=new JCheckBox("背面剔除"),overlay=new JCheckBox("叠加在原材质上");
     final JCheckBox terrain=new JCheckBox("地面 / 台阶",true),actorVisible=new JCheckBox("实体遮挡物",true);
-    final DefaultTableModel uniformModel=new DefaultTableModel(new String[]{"Uniform","类型","值 / 绑定"},0){@Override public boolean isCellEditable(int r,int c){return c==2;}};
+    final DefaultTableModel uniformModel=new DefaultTableModel(new String[]{"Uniform","类型","值 / 绑定"},0){@Override public boolean isCellEditable(int r,int c){return c==2&&renderer.sequence==null;}};
     boolean updating=false;
     volatile boolean closed=false;
     Controls(Renderer renderer,ConcurrentLinkedQueue<Action> actions){this(renderer,actions,true);}
@@ -66,12 +66,21 @@ final class Controls {
     private void queue(Action action){actions.add(()->{action.run();refresh();});}
     private void chooseOpen(){JFileChooser chooser=new JFileChooser(renderer.root.resolve("examples").toFile());chooser.setDialogTitle("选择 .json / .fsh / .vsh / .preview.json");if(chooser.showOpenDialog(frame)==JFileChooser.APPROVE_OPTION){Path p=chooser.getSelectedFile().toPath();path.setText(p.toString());queue(()->renderer.load(p));}}
     private void chooseSave(){JFileChooser chooser=new JFileChooser(renderer.root.resolve("examples").toFile());chooser.setSelectedFile(new File("custom.preview.json"));if(chooser.showSaveDialog(frame)==JFileChooser.APPROVE_OPTION){Path out=chooser.getSelectedFile().toPath().toAbsolutePath();queue(()->save(out));}}
-    private void save(Path out)throws IOException{
+    void save(Path out)throws IOException{
         if(renderer.project==null)throw new IOException("请先加载 shader");
         JsonObject json=renderer.project.preview.deepCopy();
         json.addProperty("shader",out.getParent().relativize(renderer.project.descriptor).toString().replace('\\','/'));json.addProperty("target",renderer.target);json.addProperty("entity",renderer.entity);json.addProperty("overlay",renderer.overlay);
         if(renderer.geometryProject!=null)Project.object(json,"geometry").addProperty("shader",out.getParent().relativize(renderer.geometryProject.descriptor).toString().replace('\\','/'));
         if(renderer.dataProject!=null)Project.object(json,"dataPass").addProperty("shader",out.getParent().relativize(renderer.dataProject.descriptor).toString().replace('\\','/'));
+        if(renderer.sequence!=null)for(JsonElement item:json.getAsJsonObject("sequence").getAsJsonArray("layers")){
+            JsonObject layer=item.getAsJsonObject();Path component=renderer.project.input.getParent().resolve(layer.get("preview").getAsString()).normalize();
+            layer.addProperty("preview",out.getParent().relativize(component).toString().replace('\\','/'));
+        }
+        if(renderer.sequence!=null&&json.getAsJsonObject("sequence").has("postprocess")){
+            JsonObject composition=json.getAsJsonObject("sequence");
+            Path component=renderer.project.input.getParent().resolve(composition.get("postprocess").getAsString()).normalize();
+            composition.addProperty("postprocess",out.getParent().relativize(component).toString().replace('\\','/'));
+        }
         JsonObject uniforms=Project.object(json,"uniforms"),bindings=Project.object(json,"bindings");renderer.overrides.entrySet().forEach(e->{uniforms.add(e.getKey(),e.getValue());bindings.remove(e.getKey());});json.add("uniforms",uniforms);json.add("bindings",bindings);
         JsonObject state=new JsonObject();state.addProperty("depthTest",renderer.depthTest);state.addProperty("depthWrite",renderer.depthWrite);state.addProperty("cull",renderer.cull);json.add("state",state);
         JsonObject camera=new JsonObject();camera.addProperty("yaw",renderer.yaw);camera.addProperty("pitch",renderer.pitch);camera.addProperty("distance",renderer.distance);camera.addProperty("fov",renderer.fov);json.add("camera",camera);
@@ -85,6 +94,8 @@ final class Controls {
     }
     void refresh(){
         String status=renderer.status;String file=renderer.requested==null?"":renderer.requested.toString();String selected=renderer.target,actor=renderer.entity;
+        boolean composition=renderer.sequence!=null;
+        if(composition)status+="\nSequence · "+renderer.sequence.clips.size()+" 片段 · "+renderer.sequence.duration+" s；材质参数在组件配置中编辑，隔离通过 API。";
         boolean dt=renderer.depthTest,dw=renderer.depthWrite,cl=renderer.cull,ov=renderer.overlay,st=renderer.showTerrain,se=renderer.showEntity;
         java.util.List<Object[]> rows=new java.util.ArrayList<>();
         if(renderer.program!=null){
@@ -96,7 +107,7 @@ final class Controls {
             if(!renderer.program.warnings.isEmpty())status+="\n"+String.join("\n",renderer.program.warnings);
         }
         String text=status;
-        SwingUtilities.invokeLater(()->{updating=true;path.setText(file);target.setSelectedItem(selected);entity.setSelectedItem(actor);depth.setSelected(dt);write.setSelected(dw);cull.setSelected(cl);overlay.setSelected(ov);terrain.setSelected(st);actorVisible.setSelected(se);log.setText(text);uniformModel.setRowCount(0);rows.forEach(uniformModel::addRow);updating=false;});
+        SwingUtilities.invokeLater(()->{updating=true;path.setText(file);target.setSelectedItem(selected);target.setEnabled(!composition);depth.setEnabled(!composition);write.setEnabled(!composition);cull.setEnabled(!composition);overlay.setEnabled(!composition);entity.setSelectedItem(actor);depth.setSelected(dt);write.setSelected(dw);cull.setSelected(cl);overlay.setSelected(ov);terrain.setSelected(st);actorVisible.setSelected(se);log.setText(text);uniformModel.setRowCount(0);rows.forEach(uniformModel::addRow);updating=false;});
     }
     void tick(double seconds,double fps){SwingUtilities.invokeLater(()->clock.setText(String.format(java.util.Locale.ROOT,"%.2f s · %.0f FPS",seconds,fps)));}
     void dispose(){SwingUtilities.invokeLater(frame::dispose);}

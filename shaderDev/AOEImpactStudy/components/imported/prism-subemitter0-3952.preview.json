@@ -1,0 +1,23 @@
+{
+  "shader": "../../assets/aoeimpact/shaders/core/imported/prism-subemitter0-3952.json",
+  "resourceRoots": [
+    "../.."
+  ],
+  "target": "quad",
+  "scale": 1,
+  "mesh": {
+    "copies": 120
+  },
+  "state": {
+    "depthTest": true,
+    "depthWrite": false,
+    "cull": false
+  },
+  "textures": {
+    "TrackTex": "aoeimpact:textures/source/tracks/prism-subemitter0-3952.png",
+    "TrailTex": "@white",
+    "S0": "@white",
+    "S1": "@white",
+    "S2": "aoeimpact:textures/source/flaresheet02.png"
+  }
+}

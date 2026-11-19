@@ -1,0 +1,84 @@
+{
+  "shader": "assets/aoeimpact/shaders/core/source-particles.json",
+  "resourceRoots": [
+    "."
+  ],
+  "target": "quad",
+  "scale": 1,
+  "textures": {
+    "MainTex": "@white",
+    "DissolveTex": "@white"
+  },
+  "scene": {
+    "terrain": false,
+    "entity": false,
+    "background": false
+  },
+  "camera": {
+    "yaw": 4,
+    "pitch": 8,
+    "distance": 9.2,
+    "fov": 60
+  },
+  "sequence": {
+    "duration": 3.2,
+    "loop": false,
+    "postprocess": "components/source-composite.preview.json",
+    "layers": [
+      {
+        "id": "ground",
+        "preview": "components/source-ground.preview.json",
+        "start": 0,
+        "duration": 3.2
+      },
+      {
+        "id": "arcane-subemitter2-8860",
+        "preview": "components/imported/arcane-subemitter2-8860.preview.json",
+        "start": 0,
+        "duration": 3.2
+      },
+      {
+        "id": "arcane-particle-system-4693",
+        "preview": "components/imported/arcane-particle-system-4693.preview.json",
+        "start": 0,
+        "duration": 3.2
+      },
+      {
+        "id": "arcane-wind-3593",
+        "preview": "components/imported/arcane-wind-3593.preview.json",
+        "start": 0,
+        "duration": 3.2
+      },
+      {
+        "id": "arcane-subemitter1-4756",
+        "preview": "components/imported/arcane-subemitter1-4756.preview.json",
+        "start": 0,
+        "duration": 3.2
+      },
+      {
+        "id": "arcane-trails",
+        "preview": "components/imported/arcane-trails.preview.json",
+        "start": 0,
+        "duration": 3.2
+      },
+      {
+        "id": "arcane-explosion-arcane-6465",
+        "preview": "components/imported/arcane-explosion-arcane-6465.preview.json",
+        "start": 0,
+        "duration": 3.2
+      },
+      {
+        "id": "arcane-subemitter0-5261",
+        "preview": "components/imported/arcane-subemitter0-5261.preview.json",
+        "start": 0,
+        "duration": 3.2
+      },
+      {
+        "id": "arcane-impact01-6584",
+        "preview": "components/imported/arcane-impact01-6584.preview.json",
+        "start": 0,
+        "duration": 3.2
+      }
+    ]
+  }
+}

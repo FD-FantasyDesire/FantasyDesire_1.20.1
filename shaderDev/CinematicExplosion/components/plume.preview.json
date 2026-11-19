@@ -1,0 +1,52 @@
+{
+  "target": "screen",
+  "state": {
+    "depthTest": false,
+    "depthWrite": false,
+    "cull": false
+  },
+  "scene": {
+    "terrain": true,
+    "entity": false,
+    "background": true
+  },
+  "camera": {
+    "yaw": 28,
+    "pitch": 13,
+    "distance": 9.2,
+    "fov": 54
+  },
+  "resourceRoots": [
+    ".."
+  ],
+  "shader": "../assets/cinematicexplosion/shaders/core/composite.json",
+  "geometry": {
+    "shader": "../assets/cinematicexplosion/shaders/core/plume.json",
+    "copies": 18,
+    "quadsPerInstance": 1
+  },
+  "textures": {
+    "GeometrySampler": "@geometry_color",
+    "FieldSampler": "cinematicexplosion:textures/field.png",
+    "NormalSampler": "cinematicexplosion:textures/normal.png",
+    "DepthSampler": "@scene_depth"
+  },
+  "bindings": {
+    "ViewProj": "view_projection",
+    "InvViewProj": "inverse_view_projection",
+    "Eye": "camera_position",
+    "Time": "seconds"
+  },
+  "uniforms": {
+    "InstanceCount": 18,
+    "Mode": 0,
+    "Seed": 29,
+    "Spread": 1,
+    "Size": 1.3,
+    "Opacity": 0.92,
+    "Emission": 1.35,
+    "LightGain": 0.8,
+    "Exposure": 1.35,
+    "Softness": 0.38
+  }
+}

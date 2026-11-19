@@ -1,0 +1,187 @@
+{
+  "name": "glacier-wave-crystal-flower",
+  "width": 960,
+  "height": 600,
+  "columns": 3,
+  "uniforms": {
+    "PropagationTime": 0.85,
+    "GrowthTime": 0.3,
+    "DisappearanceStart": 3.8,
+    "DisappearanceDuration": 1.2,
+    "Seed": 924553,
+    "Mode": 0,
+    "CenterPoint": [
+      0.0,
+      0.04,
+      0.0
+    ],
+    "Direction": [
+      1.0,
+      0.0,
+      0.0
+    ]
+  },
+  "scene": {
+    "terrain": true,
+    "entity": true,
+    "background": true
+  },
+  "camera": {
+    "yaw": 75,
+    "pitch": 30,
+    "distance": 38,
+    "fov": 58
+  },
+  "frames": [
+    {
+      "name": "ground-reference",
+      "time": 2.2
+    },
+    {
+      "name": "flower-birth",
+      "time": 0.4,
+      "uniforms": {
+        "Mode": 2,
+        "CenterPoint": [
+          -7,
+          7,
+          0
+        ],
+        "Direction": [
+          1,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "flower-growth",
+      "time": 0.9,
+      "uniforms": {
+        "Mode": 2,
+        "CenterPoint": [
+          -7,
+          7,
+          0
+        ],
+        "Direction": [
+          1,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "flower-mature",
+      "time": 2.2,
+      "uniforms": {
+        "Mode": 2,
+        "CenterPoint": [
+          -7,
+          7,
+          0
+        ],
+        "Direction": [
+          1,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "name": "flower-inclined",
+      "time": 2.2,
+      "uniforms": {
+        "Mode": 2,
+        "CenterPoint": [
+          -7,
+          7,
+          0
+        ],
+        "Direction": [
+          0.94,
+          0.342,
+          0
+        ]
+      }
+    },
+    {
+      "name": "flower-vertical",
+      "time": 2.2,
+      "uniforms": {
+        "Mode": 2,
+        "CenterPoint": [
+          0,
+          3,
+          0
+        ],
+        "Direction": [
+          0,
+          1,
+          0
+        ]
+      },
+      "camera": {
+        "yaw": 75,
+        "pitch": 30,
+        "distance": 60,
+        "fov": 75
+      }
+    },
+    {
+      "name": "flower-other-seed",
+      "time": 2.2,
+      "uniforms": {
+        "Mode": 2,
+        "Seed": 18347,
+        "CenterPoint": [
+          -7,
+          7,
+          0
+        ],
+        "Direction": [
+          1,
+          0,
+          0
+        ]
+      },
+      "camera": {
+        "yaw": 25,
+        "pitch": 25,
+        "distance": 32,
+        "fov": 58
+      }
+    },
+    {
+      "name": "initial-ring",
+      "time": 2.2,
+      "uniforms": {
+        "Mode": 1
+      }
+    },
+    {
+      "name": "air-dissolve",
+      "time": 4.4,
+      "uniforms": {
+        "Mode": 2,
+        "CenterPoint": [
+          -7,
+          7,
+          0
+        ]
+      }
+    },
+    {
+      "name": "air-ended",
+      "time": 5.1,
+      "uniforms": {
+        "Mode": 2,
+        "CenterPoint": [
+          -7,
+          7,
+          0
+        ]
+      }
+    }
+  ]
+}

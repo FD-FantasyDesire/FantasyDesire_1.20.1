@@ -1,0 +1,24 @@
+{
+  "shader": "../../assets/aoeimpact/shaders/core/imported/arcane-trails.json",
+  "resourceRoots": [
+    "../.."
+  ],
+  "target": "quad",
+  "scale": 1,
+  "mesh": {
+    "copies": 240
+  },
+  "state": {
+    "depthTest": true,
+    "depthWrite": false,
+    "cull": false
+  },
+  "textures": {
+    "TrackTex": "aoeimpact:textures/source/tracks/arcane-explosion-arcane-6465.png",
+    "TrailTex": "aoeimpact:textures/source/tracks/arcane-trails-gradient.png",
+    "S0": "@white",
+    "S1": "@white",
+    "S2": "aoeimpact:textures/source/trail03.png",
+    "S3": "aoeimpact:textures/source/noisetexture.png"
+  }
+}

@@ -1,0 +1,286 @@
+{
+  "shader": "assets/aoeimpact/shaders/core/beam.json",
+  "target": "quad",
+  "resourceRoots": [
+    "."
+  ],
+  "state": {
+    "depthTest": true,
+    "depthWrite": false,
+    "cull": false
+  },
+  "scene": {
+    "terrain": true,
+    "entity": false,
+    "background": true
+  },
+  "camera": {
+    "yaw": 32,
+    "pitch": 28,
+    "distance": 8.4,
+    "fov": 54
+  },
+  "sequence": {
+    "duration": 1.65,
+    "loop": false,
+    "layers": [
+      {
+        "id": "pillar-shell",
+        "preview": "components/beam.preview.json",
+        "start": 0.0,
+        "duration": 0.82,
+        "curves": {
+          "Gain": {
+            "interpolation": "smooth",
+            "keys": [
+              {
+                "time": 0,
+                "value": 0
+              },
+              {
+                "time": 0.07,
+                "value": 1.45
+              },
+              {
+                "time": 0.28,
+                "value": 0.88
+              },
+              {
+                "time": 0.62,
+                "value": 0.3
+              },
+              {
+                "time": 0.82,
+                "value": 0
+              }
+            ]
+          },
+          "Spread": {
+            "interpolation": "smooth",
+            "keys": [
+              {
+                "time": 0,
+                "value": 0.35
+              },
+              {
+                "time": 0.12,
+                "value": 0.72
+              },
+              {
+                "time": 0.42,
+                "value": 0.92
+              },
+              {
+                "time": 0.82,
+                "value": 0.5
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "pillar-core",
+        "preview": "components/beam-core.preview.json",
+        "start": 0.3,
+        "duration": 0.38,
+        "curves": {
+          "Gain": {
+            "interpolation": "smooth",
+            "keys": [
+              {
+                "time": 0,
+                "value": 0
+              },
+              {
+                "time": 0.045,
+                "value": 2.8
+              },
+              {
+                "time": 0.17,
+                "value": 1.15
+              },
+              {
+                "time": 0.38,
+                "value": 0
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "impact-core",
+        "preview": "components/impact-disc.preview.json",
+        "start": 0.29,
+        "duration": 0.48,
+        "curves": {
+          "Radius": {
+            "interpolation": "smooth",
+            "keys": [
+              {
+                "time": 0,
+                "value": 0.2
+              },
+              {
+                "time": 0.1,
+                "value": 0.78
+              },
+              {
+                "time": 0.48,
+                "value": 1.25
+              }
+            ]
+          },
+          "Gain": {
+            "interpolation": "smooth",
+            "keys": [
+              {
+                "time": 0,
+                "value": 0
+              },
+              {
+                "time": 0.035,
+                "value": 2.0
+              },
+              {
+                "time": 0.22,
+                "value": 0.48
+              },
+              {
+                "time": 0.48,
+                "value": 0
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "shock-ring",
+        "preview": "components/ring.preview.json",
+        "start": 0.31,
+        "duration": 1.06,
+        "curves": {
+          "Radius": {
+            "interpolation": "smooth",
+            "keys": [
+              {
+                "time": 0,
+                "value": 0.22
+              },
+              {
+                "time": 0.26,
+                "value": 2.05
+              },
+              {
+                "time": 1.06,
+                "value": 4.0
+              }
+            ]
+          },
+          "Gain": {
+            "interpolation": "smooth",
+            "keys": [
+              {
+                "time": 0,
+                "value": 0
+              },
+              {
+                "time": 0.06,
+                "value": 1.5
+              },
+              {
+                "time": 0.44,
+                "value": 0.76
+              },
+              {
+                "time": 1.06,
+                "value": 0.2
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "echo-ring",
+        "preview": "components/ring.preview.json",
+        "start": 0.52,
+        "duration": 0.86,
+        "uniforms": {
+          "Tint": [
+            0.02,
+            0.92,
+            0.74
+          ]
+        },
+        "curves": {
+          "Radius": {
+            "interpolation": "smooth",
+            "keys": [
+              {
+                "time": 0,
+                "value": 0.16
+              },
+              {
+                "time": 0.21,
+                "value": 1.35
+              },
+              {
+                "time": 0.86,
+                "value": 3.25
+              }
+            ]
+          },
+          "Gain": {
+            "interpolation": "smooth",
+            "keys": [
+              {
+                "time": 0,
+                "value": 0
+              },
+              {
+                "time": 0.06,
+                "value": 0.94
+              },
+              {
+                "time": 0.38,
+                "value": 0.42
+              },
+              {
+                "time": 0.86,
+                "value": 0
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "shards",
+        "preview": "components/shards.preview.json",
+        "start": 0.3,
+        "duration": 1.02,
+        "curves": {
+          "Gain": {
+            "interpolation": "smooth",
+            "keys": [
+              {
+                "time": 0,
+                "value": 0
+              },
+              {
+                "time": 0.08,
+                "value": 1.8
+              },
+              {
+                "time": 0.48,
+                "value": 1.0
+              },
+              {
+                "time": 1.02,
+                "value": 0
+              }
+            ]
+          }
+        }
+      }
+    ]
+  }
+}

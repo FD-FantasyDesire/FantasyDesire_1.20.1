@@ -58,7 +58,7 @@ public class EntityFDBFG extends EntityFDEnergyBullet {
     // 非常！？DOOM？！的BFG
     @Override
     public void customEffectFired() {
-        if (!this.getChaining())
+        if (this.level().isClientSide() || !this.getChaining())
             return;
         if (this.tickCount % CHAIN_DAMAGE_INTERVAL != 0)
             return;
@@ -77,7 +77,7 @@ public class EntityFDBFG extends EntityFDEnergyBullet {
                 damagesource = this.damageSources().indirectMagic(this, shooter);
             }
             target.invulnerableTime = 0; // 确保可以被高频攻击
-            target.hurt(damagesource, (float) this.getDamage() * CHAIN_DAMAGE_RATE); // 每次闪电造成5%伤害
+            target.hurt(damagesource, scaleOutputDamage(this.getDamage() * CHAIN_DAMAGE_RATE)); // 每次闪电造成5%伤害
             if (this.level() instanceof ServerLevel serverLevel) {
                 // ParticleUtils.LightBoltParticles(serverLevel, start, end, 0x00FF00, 0.1f, 2,
                 // 0.75f, false, 2, 8);
@@ -130,13 +130,13 @@ public class EntityFDBFG extends EntityFDEnergyBullet {
     @Override
     protected boolean doExplosiveDamage(LivingEntity target, DamageSource source) {
         if (!this.getChaining()) {
-            return target.hurt(source, (float) this.getDamage());
+            return target.hurt(source, scaleOutputDamage(this.getDamage()));
         }
         int tickRemain = Math.max(0, getDelay() - tickCount);
         float damage = (float) (this.getDamage() * FINAL_EXPLOSION_DAMAGE_RATE);
         int remainDamageTimes = (int) Math.ceil(tickRemain / (double) CHAIN_DAMAGE_INTERVAL);
         // 提前引爆仍按原规则：每个剩余周期结算 20% 基数。
-        return target.hurt(source, remainDamageTimes * damage);
+        return target.hurt(source, scaleOutputDamage(remainDamageTimes * damage));
     }
 
     @Override

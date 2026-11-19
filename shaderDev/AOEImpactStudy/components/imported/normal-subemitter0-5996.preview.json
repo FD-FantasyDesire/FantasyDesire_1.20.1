@@ -1,0 +1,22 @@
+{
+  "shader": "../../assets/aoeimpact/shaders/core/imported/normal-subemitter0-5996.json",
+  "resourceRoots": [
+    "../.."
+  ],
+  "target": "quad",
+  "scale": 1,
+  "mesh": {
+    "copies": 160
+  },
+  "state": {
+    "depthTest": true,
+    "depthWrite": false,
+    "cull": false
+  },
+  "textures": {
+    "TrackTex": "aoeimpact:textures/source/tracks/normal-subemitter0-5996.png",
+    "TrailTex": "@white",
+    "S0": "aoeimpact:textures/source/testsheet.png",
+    "S1": "aoeimpact:textures/source/noise04.png"
+  }
+}

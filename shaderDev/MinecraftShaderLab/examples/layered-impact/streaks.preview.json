@@ -1,0 +1,18 @@
+{
+  "shader": "streaks.json",
+  "target": "quad",
+  "scale": 2.4,
+  "mesh": {
+    "billboard": true
+  },
+  "state": {
+    "depthTest": true,
+    "depthWrite": false,
+    "cull": false
+  },
+  "scene": {
+    "terrain": false,
+    "entity": false,
+    "background": true
+  }
+}
