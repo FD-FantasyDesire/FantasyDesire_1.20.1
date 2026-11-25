@@ -1,231 +1,107 @@
 {
-  "shader": "../../src/main/resources/assets/fantasydesire/shaders/core/fd_pure_snow_prism.json",
-  "target": "screen",
+  "shader": "../../src/main/resources/assets/fantasydesire/shaders/core/fd_puresnow_crystal.json",
+  "resourceRoots": [
+    "../../src/main/resources"
+  ],
+  "target": "quad",
+  "scale": 1.0,
+  "mesh": {
+    "model": "../../src/main/resources/assets/fantasydesire/models/vfx/puresnow/prism_optics.obj",
+    "group": "prism",
+    "copies": 7,
+    "instances": [
+      {
+        "translation": [
+          0,
+          -1.5,
+          0
+        ]
+      }
+    ]
+  },
   "state": {
-    "depthWrite": false,
-    "depthTest": false,
+    "depthTest": true,
+    "depthWrite": true,
     "cull": false
   },
   "scene": {
-    "entity": true,
-    "background": true,
     "terrain": false,
-    "terrainRadius": 20
+    "entity": false,
+    "background": true,
+    "terrainRadius": 12
   },
   "camera": {
-    "yaw": 25,
-    "distance": 23,
-    "pitch": 18,
-    "fov": 58
+    "yaw": 28,
+    "pitch": 22,
+    "distance": 7.2,
+    "fov": 52
   },
-  "uniforms": {
-    "Age": 3,
-    "Target0": [
-      0,
-      0,
-      0,
-      0
-    ],
-    "Target1": [
-      0,
-      0,
-      0,
-      0
-    ],
-    "Target2": [
-      0,
-      0,
-      0,
-      0
-    ],
-    "Target3": [
-      0,
-      0,
-      0,
-      0
-    ],
-    "Target4": [
-      0,
-      0,
-      0,
-      0
-    ],
-    "Target5": [
-      0,
-      0,
-      0,
-      0
-    ],
-    "Target6": [
-      0,
-      0,
-      0,
-      0
-    ],
-    "Source0": [
-      2.358395403072132,
-      7.4882397654278785,
-      1.7217134337781121
-    ],
-    "Normal0": [
-      0.786131801024044,
-      0.22941325514262612,
-      0.5739044779260374
-    ],
-    "Source1": [
-      -0.8381628134101915,
-      8.488294454538297,
-      2.33391193771135
-    ],
-    "Normal1": [
-      -0.27938760447006383,
-      0.5627648181794324,
-      0.7779706459037833
-    ],
-    "Source2": [
-      -0.8030720595584284,
-      7.62059814150563,
-      -2.771586902356499
-    ],
-    "Normal2": [
-      -0.26769068651947614,
-      0.2735327138352099,
-      -0.9238623007854996
-    ],
-    "Source3": [
-      -1.8528140916873734,
-      8.279746893625708,
-      -1.837778297959185
-    ],
-    "Normal3": [
-      -0.6176046972291245,
-      0.4932489645419028,
-      -0.612592765986395
-    ],
-    "Source4": [
-      -1.6260959268952337,
-      4.454642254132485,
-      -0.9247210825075729
-    ],
-    "Normal4": [
-      -0.5420319756317445,
-      -0.7817859152891717,
-      -0.30824036083585765
-    ],
-    "Source5": [
-      0.7229828606099422,
-      6.742936406178529,
-      -2.9110203588302923
-    ],
-    "Normal5": [
-      0.24099428686998073,
-      -0.019021197940490064,
-      -0.9703401196100975
-    ],
-    "Source6": [
-      -2.434198091786409,
-      5.241386087741186,
-      0.8033693561847371
-    ],
-    "Normal6": [
-      -0.8113993639288031,
-      -0.519537970752938,
-      0.2677897853949124
-    ],
-    "PrismScale": 1.75,
-    "Meeting0": [
-      0,
-      0,
-      0,
-      0
-    ],
-    "Entry0": [
-      2.358395403072132,
-      7.4882397654278785,
-      1.7217134337781121
-    ],
-    "Meeting1": [
-      0,
-      0,
-      0,
-      0
-    ],
-    "Entry1": [
-      -0.8381628134101915,
-      8.488294454538297,
-      2.33391193771135
-    ],
-    "Meeting2": [
-      0,
-      0,
-      0,
-      0
-    ],
-    "Entry2": [
-      -0.8030720595584284,
-      7.62059814150563,
-      -2.771586902356499
-    ],
-    "Meeting3": [
-      0,
-      0,
-      0,
-      0
-    ],
-    "Entry3": [
-      -1.8528140916873734,
-      8.279746893625708,
-      -1.837778297959185
-    ],
-    "Meeting4": [
-      0,
-      0,
-      0,
-      0
-    ],
-    "Entry4": [
-      -1.6260959268952337,
-      4.454642254132485,
-      -0.9247210825075729
-    ],
-    "Meeting5": [
-      0,
-      0,
-      0,
-      0
-    ],
-    "Entry5": [
-      0.7229828606099422,
-      6.742936406178529,
-      -2.9110203588302923
-    ],
-    "Meeting6": [
-      0,
-      0,
-      0,
-      0
-    ],
-    "Entry6": [
-      -2.434198091786409,
-      5.241386087741186,
-      0.8033693561847371
-    ],
-    "RainbowActive": 0,
-    "GeometryEnabled": 0,
-    "ContinuousBeam": 1,
-    "Intensity": 1,
-    "EffectScale": 1,
-    "RaySteps": 80,
-    "Duration": 30
+  "textures": {
+    "BeamSampler": "fantasydesire:textures/vfx/puresnow/optical_beam.png"
   },
   "bindings": {
-    "InverseViewProjection": "inverse_view_projection",
     "CameraPosition": "camera_position",
     "Time": "seconds"
   },
-  "textures": {
-    "DepthSampler": "@scene_depth",
-    "GeometrySampler": "@scene_color",
-    "SceneSampler": "@scene_color"
+  "uniforms": {
+    "OrbitSim": 1.0,
+    "PrismScale": 1.75,
+    "Seed": 17.0,
+    "VertsPerCopy": 1224,
+    "OrbitCenter": [
+      0.0,
+      1.0,
+      0.0
+    ],
+    "NexusPoint": [
+      0.0,
+      1.0,
+      0.0,
+      0.0
+    ],
+    "Age": 2.0,
+    "InternalCharge": 1.15,
+    "Target0": [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "Target1": [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "Target2": [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "Target3": [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "Target4": [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "Target5": [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "Target6": [
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ]
   }
 }

@@ -75,7 +75,7 @@ public final class StarlessConstellation {
             return;
         }
         SlashCapture previous = SLASH_CAPTURE.get();
-        SlashCapture capture = new SlashCapture(owner, new ArrayList<>(), new ArrayList<>());
+        SlashCapture capture = new SlashCapture(owner, new ArrayList<>());
         SLASH_CAPTURE.set(capture);
         try {
             if (click)
@@ -96,38 +96,14 @@ public final class StarlessConstellation {
         if (capture != null && !event.getLevel().isClientSide() && event.getEntity() instanceof EntitySlashEffect slash
                 && slash.getShooter() == capture.owner()
                 && !(slash instanceof EntityEnderSlashEffect ender && ender.isStarlessDirected())) {
-            double ratio = slash.getDamage();
-            // 回响转换器已经结算近身伤害并清零原斩光；星核仍需记录转换前的攻击系数。
-            if (ratio == 0) {
-                for (int i = capture.converted().size() - 1; i >= 0; i--) {
-                    ConvertedSlash converted = capture.converted().get(i);
-                    if (Float.compare(converted.roll(), slash.getRotationRoll()) == 0
-                            && converted.critical() == slash.getIsCritical()) {
-                        ratio = converted.ratio();
-                        capture.converted().remove(i);
-                        break;
-                    }
-                }
-            }
-            capture.slashes().add(new CapturedSlash(slash, ratio));
+            capture.slashes().add(new CapturedSlash(slash, slash.getDamage()));
         }
-    }
-
-    /** 仅供服务端伤害转换器在清零斩光前记录；不修改原斩光，也不接受客户端伤害数值。 */
-    public static void captureConvertedSlash(LivingEntity owner, float roll, boolean critical, double ratio) {
-        SlashCapture capture = SLASH_CAPTURE.get();
-        if (capture != null && capture.owner() == owner && Float.isFinite(roll)
-                && Double.isFinite(ratio) && ratio > 0)
-            capture.converted().add(new ConvertedSlash(roll, critical, ratio));
     }
 
     private record CapturedSlash(EntitySlashEffect entity, double ratio) {
     }
 
-    private record ConvertedSlash(float roll, boolean critical, double ratio) {
-    }
-
-    private record SlashCapture(ServerPlayer owner, List<CapturedSlash> slashes, List<ConvertedSlash> converted) {
+    private record SlashCapture(ServerPlayer owner, List<CapturedSlash> slashes) {
     }
 
     public static <T> T withAutomaticComboResolution(java.util.function.Supplier<T> operation) {
@@ -562,13 +538,9 @@ public final class StarlessConstellation {
         broadcast(session, snapshot(session));
     }
 
-    /** 不含连段与暴击倍率的单倍刀伤 A，斩星记账和施放时的爆炸快照共用。 */
+    /** 不含连段与暴击倍率的单倍刀伤 A（含锋利），统一委托 {@link tennouboshiuzume.mods.FantasyDesire.utils.FDDamageCalculator#baseDamage}。 */
     private static double baseAttackDamage(ServerPlayer owner) {
-        double damage = (owner.getAttributeValue(Attributes.ATTACK_DAMAGE) + AttackHelper.getSweepingBonus(owner)
-                + AttackHelper.getRankBonus(owner)
-                + EnchantmentHelper.getDamageBonus(owner.getMainHandItem(), MobType.UNDEFINED))
-                * AttackManager.getSlashBladeDamageScale(owner) * SlashBladeConfig.SLASHBLADE_DAMAGE_MULTIPLIER.get();
-        return Double.isFinite(damage) && damage > 0 ? damage : 0;
+        return tennouboshiuzume.mods.FantasyDesire.utils.FDDamageCalculator.baseDamage(owner);
     }
 
     private static float slashDamage(ServerPlayer owner, EntitySlashEffect source) {
@@ -659,17 +631,7 @@ public final class StarlessConstellation {
     }
 
     public static boolean canAttackEnemy(ServerPlayer owner, LivingEntity target) {
-        if (!target.isAlive() || !target.isAttackable() || target == owner || target.level() != owner.level()
-                || target.isAlliedTo(owner) || owner.isAlliedTo(target))
-            return false;
-        if (target instanceof ServerPlayer player && (!owner.serverLevel().getServer().isPvpAllowed()
-                || !owner.canHarmPlayer(player)))
-            return false;
-        if (target instanceof TamableAnimal animal && animal.getOwnerUUID() != null
-                && (owner.getUUID().equals(animal.getOwnerUUID()) || animal.getOwner() != null
-                        && animal.getOwner().isAlliedTo(owner)))
-            return false;
-        return !(target instanceof AbstractHorse horse) || !owner.getUUID().equals(horse.getOwnerUUID());
+        return FDTargetSelector.canAttackEnemy(owner, target);
     }
 
     @SubscribeEvent

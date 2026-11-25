@@ -26,6 +26,13 @@ public class FDParticles {
                 @Override public Codec<TechExplosionParticleOptions> codec() { return TechExplosionParticleOptions.CODEC; }
             });
 
+    public static final RegistryObject<ParticleType<TechExplosionParticleOptions>> ARCANE_EXPLOSION = PARTICLES
+            .register("arcane_explosion", () -> new ParticleType<>(false, TechExplosionParticleOptions.DESERIALIZER) {
+                private final Codec<TechExplosionParticleOptions> codec =
+                        TechExplosionParticleOptions.codecFor(TechExplosionParticleOptions.Variant.ARCANE);
+                @Override public Codec<TechExplosionParticleOptions> codec() { return codec; }
+            });
+
     public static final RegistryObject<ParticleType<CosmicCleaveParticleOptions>> COSMIC_CLEAVE = PARTICLES
             .register("cosmic_cleave", () -> new ParticleType<>(false, CosmicCleaveParticleOptions.DESERIALIZER) {
                 @Override

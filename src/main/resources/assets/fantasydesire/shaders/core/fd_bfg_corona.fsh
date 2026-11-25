@@ -1,136 +1,153 @@
 #version 150
 
+in vec3 viewNear;
+in vec3 viewMid;
 in vec4 vertexColor;
-in vec2 texCoord0;
-in vec3 localPos;
-
-uniform float Time;
-uniform vec4 CoreColor;
-uniform vec4 FlameColor;
-uniform float EruptionIntensity;
-uniform float NoiseSpeed;
-uniform float PulseFrequency;
-uniform float Opacity;
-uniform float RadiusScale;
-
+flat in vec3 viewCenter;
+flat in mat3 viewToLocal;
+uniform mat4 ProjMat;
+uniform float Radius; // 格
+uniform float Time;   // 秒
+uniform float Phase;  // 实体固定相位
+uniform int ConnectedMask; // 位 i 由同一实体的第 i 条连锁束占用
+uniform vec4 PlasmaColor;
 out vec4 fragColor;
 
-float hash(vec2 p) {
-    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+const int FILAMENTS = 13;
+const int MAX_STEPS = 96;
+
+// 在径向场上连续扭曲电浆丝。中心收束，离开中心后才开始蛇行。
+vec2 filamentBend(float r, float phase, float time) {
+    vec2 slow = sin(vec2(8.3, 10.1) * r + vec2(-2.7, 3.1) * time + phase);
+    vec2 ripple = sin(vec2(19.7, 16.8) * r + vec2(4.0, -3.7) * time - phase * 1.7);
+    return smoothstep(0.05, 0.4, r) * (slow * 0.074 + ripple * 0.023);
 }
 
-float noise(vec2 p) {
-    vec2 i = floor(p);
-    vec2 f = fract(p);
-    vec2 u = f * f * (3.0 - 2.0 * f);
-    return mix(mix(hash(i + vec2(0.0, 0.0)), hash(i + vec2(1.0, 0.0)), u.x),
-            mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
+float arcCell(float n) {
+    return fract(sin(n * 127.1) * 43758.5453);
 }
 
-float fbm(vec2 p) {
-    float v = 0.0;
-    float a = 0.52;
-    for (int i = 0; i < 3; ++i) {
-        v += a * noise(p);
-        p = p * 1.62 + vec2(11.7, 4.6);
-        a *= 0.38;
+vec3 integrateFilament(vec3 origin, vec3 ray, vec2 limits, float phase, float reach, float time) {
+    // 先裁掉不可能触到变形管的射线；真正的密度用下面的连续场求值。
+    if (abs(ray.z) > 0.0001) {
+        vec2 z = (vec2(-0.074, reach + 0.124) - origin.z) / ray.z;
+        limits = vec2(max(limits.x, min(z.x, z.y)), min(limits.y, max(z.x, z.y)));
+    } else if (origin.z < -0.074 || origin.z > reach + 0.124) return vec3(0.0);
+    const float support = 0.30;
+    float a = dot(ray.xy, ray.xy);
+    if (a > 1e-7) {
+        float b = dot(origin.xy, ray.xy);
+        float h = b * b - a * (dot(origin.xy, origin.xy) - support * support);
+        if (h <= 0.0) return vec3(0.0);
+        vec2 radial = (vec2(-1.0, 1.0) * sqrt(h) - b) / a;
+        limits = vec2(max(limits.x, radial.x), min(limits.y, radial.y));
+    } else if (dot(origin.xy, origin.xy) >= support * support) return vec3(0.0);
+    if (limits.x >= limits.y) return vec3(0.0);
+
+    float t = limits.x;
+    vec3 energy = vec3(0.0);
+    float arcSeed = arcCell(phase) * 7.0;
+    float arcSpeed = 0.78 + 0.70 * arcCell(phase + 8.2);
+    float coreFlash = smoothstep(0.22, 0.89, 0.5 + 0.5 * sin(time * 20.0 + phase * 3.1));
+    for (int s = 0; s < MAX_STEPS; ++s) {
+        vec3 p = origin + ray * t;
+        float z = clamp(p.z, 0.0, reach);
+        float r = length(p);
+        float u = z / reach;
+        // 末端的发光不是外壳反射，而是电浆丝自身变粗、聚光后散掉。
+        float terminal = 1.0 - smoothstep(0.0, 0.108, abs(p.z - reach + 0.012));
+        float root = 1.0 - smoothstep(0.0, 0.23, z);
+        float current = 0.80 + 0.20 * sin(phase * 2.9 + time * 7.0 - u * 13.2);
+        float width = 0.011 + 0.042 * root * root + 0.057 * terminal * terminal;
+        vec2 transverse = p.xy - filamentBend(min(r, reach), phase, time);
+        float d = length(vec3(transverse, p.z - z));
+        float halo = 1.0 - smoothstep(width * 0.36, width * 2.85, d);
+        float body = 1.0 - smoothstep(width * 0.18, width * 1.12, d);
+        float fade = 1.0 - smoothstep(0.949, 1.0, r);
+        // 每束用独立的确定性节奏。短弧在流束的横截面绕转，同时沿主束向外行进。
+        float arc = 0.0;
+        float clearance = d - width * 1.55;
+        if (d < 0.15) {
+            float track = u * 1.85 - time * arcSpeed + arcSeed;
+            float packet = fract(track);
+            float arcGate = smoothstep(0.06, 0.19, packet) * (1.0 - smoothstep(0.41, 0.66, packet));
+            float slot = floor(track);
+            arcGate *= smoothstep(0.14, 0.71, arcCell(slot + arcSeed * 9.0));
+            float coreGate = coreFlash * (1.0 - smoothstep(0.025, 0.21, z));
+            float gate = max(arcGate * smoothstep(0.05, 0.20, u), coreGate);
+            float turns = u * 2.4 - time * (2.2 + arcSeed * 0.07);
+            float knot = floor(z * 29.0);
+            float jitter = mix(arcCell(knot + phase), arcCell(knot + 1.0 + phase), fract(z * 29.0)) - 0.5;
+            float angle = turns * 6.2831853 + jitter * 1.55 + phase;
+            float orbitRadius = (0.036 + 0.028 * smoothstep(0.03, 0.54, u)) * (1.0 - 0.38 * terminal);
+            vec2 orbit = vec2(cos(angle), sin(angle)) * (orbitRadius + 0.019 * jitter);
+            float arcDist = length(vec3(transverse - orbit, p.z - z));
+            arc = (1.0 - smoothstep(0.003, 0.021, arcDist)) * gate;
+            if (gate > 0.015) clearance = min(clearance, arcDist - 0.023);
+        }
+        float dt = min(limits.y - t, clamp(clearance * 0.43, 0.011, 0.085));
+        energy += vec3(body * (0.91 + 1.6 * terminal), halo * halo * (0.71 + 0.65 * terminal), arc)
+                * (dt * fade * current);
+        t += dt;
+        if (t >= limits.y) break;
     }
-    return v;
-}
-
-float arcSegment(float angle, float radius, float seed, float t) {
-    float lanes = 18.0;
-    float lane = floor((angle + 3.14159265) / 6.2831853 * lanes + seed);
-    float laneHash = hash(vec2(lane, seed));
-    float laneCenter = ((lane + 0.5 - seed) / lanes) * 6.2831853 - 3.14159265;
-    float angleDelta = abs(atan(sin(angle - laneCenter), cos(angle - laneCenter)));
-    float angularLine = smoothstep(0.070, 0.0, angleDelta + (hash(vec2(lane, 7.3 + seed)) - 0.5) * 0.018);
-    float radialWindow = smoothstep(0.42 + laneHash * 0.18, 0.55 + laneHash * 0.18, radius)
-            * smoothstep(1.16 - laneHash * 0.10, 0.78 + laneHash * 0.08, radius);
-    float flicker = step(0.53, noise(vec2(lane * 2.71 + seed, floor(t * 18.0 + laneHash * 9.0))))
-            * (0.55 + 0.45 * sin(t * 38.0 + laneHash * 31.0));
-    float jagged = 0.72 + 0.28 * sin(radius * 46.0 + laneHash * 12.0 + t * (10.0 + seed));
-    return angularLine * radialWindow * flicker * jagged;
+    return energy;
 }
 
 void main() {
-    vec2 centeredUv = texCoord0 * 2.0 - 1.0;
-    float uvDist = length(centeredUv);
-    float squareExtent = max(abs(centeredUv.x), abs(centeredUv.y));
-    float squareBoundaryFade = smoothstep(0.995, 0.78, squareExtent);
-    float circularBoundaryFade = smoothstep(1.02, 0.68, uvDist);
-    float quadBoundaryFade = pow(squareBoundaryFade, 2.4) * pow(circularBoundaryFade, 1.7);
-    if (quadBoundaryFade <= 0.0005) {
-        discard;
+    vec3 viewDir = normalize(viewMid - viewNear);
+    float centerT = dot(viewCenter - viewNear, viewDir);
+    vec3 ray = viewToLocal * viewDir;
+    vec3 origin = viewToLocal * ((viewNear + viewDir * centerT - viewCenter) / Radius);
+    float centerDistSq = dot(origin, origin);
+    if (centerDistSq >= 1.0) discard;
+    float halfChord = sqrt(1.0 - centerDistSq);
+    vec2 limits = vec2(max(-halfChord, -centerT / Radius), halfChord);
+    if (limits.x >= limits.y) discard;
+
+    float time = Time * 1.1;
+    float pulse = 0.5 + 0.5 * sin(time * 7.2 + Phase);
+    float coreSize = 0.162 + pulse * 0.028;
+    float stepSize = (limits.y - limits.x) / 16.0;
+    vec2 core = vec2(0.0);
+    for (int i = 0; i < 16; ++i) {
+        float t = limits.x + (float(i) + 0.5) * stepSize;
+        float r2 = centerDistSq + t * t;
+        core += vec2(exp(-r2 / (coreSize * coreSize)), exp(-r2 * 18.0));
+    }
+    core *= stepSize;
+
+    vec3 arcs = vec3(0.0);
+    float orbit = Phase + time * 0.43;
+    for (int i = 0; i < FILAMENTS; ++i) {
+        if ((ConnectedMask & (1 << i)) != 0) continue;
+        float j = float(i);
+        float phase = Phase + j * 4.53;
+        // 与 FDBFGRender.idleDirection 一致，用于把最顺向的游离束选为连锁束。
+        float height = 1.0 - 2.0 * (j + 0.5) / float(FILAMENTS);
+        height += (1.0 - abs(height)) * 0.32 * sin(time * 1.37 + phase);
+        float ring = sqrt(1.0 - height * height);
+        float azimuth = j * 2.3999632 + orbit + 0.41 * sin(time * (0.91 + 0.27 * cos(phase)) + phase);
+        vec3 axis = vec3(cos(azimuth) * ring, height, sin(azimuth) * ring);
+        vec3 side = vec3(-sin(azimuth), 0.0, cos(azimuth));
+        vec3 other = cross(axis, side);
+        mat3 toStrand = transpose(mat3(side, other, axis));
+        float reach = 0.851 + 0.054 * sin(phase * 3.7 + time * 1.33);
+        arcs = max(arcs, integrateFilament(toStrand * origin, toStrand * ray, limits, phase, reach, time));
     }
 
-    vec2 p = centeredUv / max(RadiusScale, 0.001);
-    float dist = length(p);
-    if (dist > 1.30) {
-        discard;
-    }
-
-    float t = Time * max(NoiseSpeed, 0.001);
-    float angle = atan(p.y, p.x);
-    float radial = clamp(dist, 0.0, 1.35);
-
-    float shock = sin(Time * 6.28318 * max(PulseFrequency, 0.001));
-    float tremor = 0.020 * sin(Time * 21.0 + sin(angle * 5.0) * 1.4)
-            + 0.012 * sin(Time * 37.0 + angle * 3.0);
-    float breathing = 1.0 + 0.055 * shock + tremor;
-
-    float roll = angle * 0.25 + t * 0.42;
-    vec2 flowUv = vec2(p.x * 1.18 + sin(roll + p.y * 2.20) * 0.14,
-            p.y * 1.18 + cos(roll * 1.43 + p.x * 2.05) * 0.14);
-    float lowA = fbm(flowUv * 1.55 + vec2(t * 0.95, -t * 0.44));
-    float lowB = fbm(flowUv * 0.86 + vec2(-t * 0.58, t * 0.76) + vec2(5.1, 2.7));
-    float low = mix(lowA, lowB, 0.55);
-    float boundaryNoise = low * 2.0 - 1.0;
-
-    float pulse = 1.0 + 0.070 * shock + 0.036 * sin(Time * 13.0 + low * 5.0);
-    float lobe = sin(angle * 4.0 + t * 2.4) * 0.44 + sin(angle * 7.0 - t * 1.9 + 1.7) * 0.26;
-    float confinedRadius = (0.84 * breathing) + boundaryNoise * (0.042 + 0.030 * EruptionIntensity) + lobe * 0.030;
-    float bodyMask = smoothstep(confinedRadius + 0.12, confinedRadius - 0.075, radial);
-    float body = bodyMask * smoothstep(0.10, 0.36, radial);
-    float edge = exp(-abs(radial - confinedRadius) * 12.5) * (0.36 + low * 0.24);
-
-    float sphericalShade = pow(clamp(1.0 - dist * dist, 0.0, 1.0), 0.42);
-    float coreRadius = 0.40 * breathing + boundaryNoise * 0.018;
-    float core = smoothstep(coreRadius + 0.11, coreRadius - 0.10, dist) * (1.38 + 0.14 * shock);
-    float hotCore = exp(-(dist * dist) * (13.0 + 2.0 * sin(Time * 17.0))) * (2.15 + 0.30 * shock);
-    float whiteCenter = exp(-dist * dist * 42.0) * (4.40 + 0.56 * sin(Time * 31.0));
-    float magneticBand = 0.5 + 0.5 * sin(angle * 6.0 + radial * 15.0 - Time * 5.6 + low * 3.0);
-    float plasma = (body * (0.44 + low * 0.30 + magneticBand * 0.18) + edge * 0.34) * pulse;
-    float halo = exp(-dist * dist * 1.85) * smoothstep(1.06, 0.62, dist) * 0.18;
-
-    float ringArc = arcSegment(angle + sin(radial * 9.0 + t * 4.0) * 0.13, radial, 0.0, Time)
-            + arcSegment(angle * 1.07 - cos(radial * 7.0 - t * 3.2) * 0.11, radial, 5.0, Time * 1.13);
-    float bandSpark = smoothstep(0.92, 1.0, sin(angle * 22.0 + low * 7.0 - Time * 18.0) * 0.5 + 0.5)
-            * smoothstep(0.48, 0.70, radial) * smoothstep(1.13, 0.90, radial)
-            * step(0.62, noise(vec2(floor(angle * 9.0 + 19.0), floor(Time * 24.0))));
-    float arcs = clamp(ringArc * (1.10 + EruptionIntensity * 0.85) + bandSpark * 0.45, 0.0, 1.8);
-
-    vec3 flameTint = max(FlameColor.rgb, vec3(0.02));
-    vec3 plasmaColor = mix(flameTint, vec3(1.0), 0.10);
-    vec3 coronaColor = mix(flameTint, vec3(1.0), 0.24);
-    vec3 arcColor = mix(flameTint, vec3(1.0), 0.48);
-    vec3 coreTint = mix(CoreColor.rgb, flameTint, 0.16);
-    vec3 whiteHot = mix(coreTint, vec3(1.0), clamp(core * 0.72 + hotCore * 0.18 + whiteCenter * 0.20, 0.0, 1.0));
-    float outerPresence = smoothstep(1.00, 0.52, dist) * circularBoundaryFade;
-    vec3 color = (plasmaColor * plasma * 0.94
-            + coronaColor * halo
-            + arcColor * arcs * (1.65 + 0.30 * shock) * outerPresence
-            + whiteHot * (core * 1.55 + hotCore + whiteCenter) * (0.74 + 0.26 * sphericalShade))
-            * vertexColor.a * quadBoundaryFade;
-
-    float sphericalMask = smoothstep(1.10, 0.76, dist);
-    float outerAlphaLimiter = mix(0.42, 1.0, smoothstep(0.82, 0.20, dist));
-    float alpha = clamp((core * 0.66 + hotCore * 0.22 + plasma * 0.42 + edge * 0.08 + halo * 0.55 + arcs * 0.46)
-            * Opacity * vertexColor.a, 0.0, 1.0);
-    alpha *= sphericalMask * quadBoundaryFade * outerAlphaLimiter;
-    if (alpha < 0.004) {
-        discard;
-    }
-
-    fragColor = vec4(color, alpha);
+    vec3 tint = PlasmaColor.rgb;
+    float heat = core.x * (7.7 + 1.7 * pulse);
+    float hotFilament = arcs.x * 78.0;
+    vec3 energy = mix(tint, vec3(1.0), 0.83) * heat
+                + mix(tint, vec3(1.0), smoothstep(1.2, 5.7, hotFilament) * 0.75) * hotFilament
+                + tint * (core.y * 0.82 + arcs.y * 17.5)
+                + mix(tint, vec3(1.0), 0.66) * arcs.z * 34.0;
+    float brightness = max(max(energy.r, energy.g), energy.b);
+    if (brightness < 0.008) discard;
+    // 对场景采用 src-alpha / one，亮度只乘一次。
+    fragColor = vec4((energy / brightness) * vertexColor.rgb,
+                     (1.0 - exp(-brightness)) * PlasmaColor.a * vertexColor.a);
+    vec4 entryClip = ProjMat * vec4(viewNear + viewDir * (centerT + limits.x * Radius), 1.0);
+    gl_FragDepth = clamp(0.5 * (entryClip.z / entryClip.w + 1.0), 0.0, 1.0);
 }

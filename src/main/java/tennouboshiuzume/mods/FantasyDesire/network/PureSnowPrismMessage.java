@@ -63,20 +63,18 @@ public record PureSnowPrismMessage(ResourceLocation dimension, UUID owner, UUID 
     }
 
     private static boolean valid(Vec3 point) {
-        return point != null && Double.isFinite(point.x) && Double.isFinite(point.y) && Double.isFinite(point.z)
-                && Math.abs(point.x) <= WORLD_LIMIT && Math.abs(point.y) <= WORLD_LIMIT
-                && Math.abs(point.z) <= WORLD_LIMIT;
+        return FDNetworkBuf.isValidCoord(point, WORLD_LIMIT, WORLD_LIMIT);
     }
 
     public static void encode(PureSnowPrismMessage message, FriendlyByteBuf buffer) {
         buffer.writeResourceLocation(message.dimension()); buffer.writeUUID(message.owner());
         buffer.writeUUID(message.castId()); buffer.writeLong(message.generation()); buffer.writeLong(message.start());
         buffer.writeLong(message.tick()); buffer.writeVarInt(message.revision()); buffer.writeBoolean(message.cancelled());
-        writeVec(buffer, message.ownerPosition()); buffer.writeFloat(message.ownerYaw());
+        FDNetworkBuf.writeVec(buffer, message.ownerPosition()); buffer.writeFloat(message.ownerYaw());
         buffer.writeBoolean(message.focusTarget() != null);
         if (message.focusTarget() != null) {
             buffer.writeUUID(message.focusTarget()); buffer.writeBoolean(message.convergence() != null);
-            if (message.convergence() != null) writeVec(buffer, message.convergence());
+            if (message.convergence() != null) FDNetworkBuf.writeVec(buffer, message.convergence());
         }
         buffer.writeVarInt(message.prisms().size());
         for (PrismTarget prism : message.prisms()) {
@@ -84,8 +82,8 @@ public record PureSnowPrismMessage(ResourceLocation dimension, UUID owner, UUID 
             if (prism.target() != null) {
                 buffer.writeUUID(prism.target());
                 buffer.writeBoolean(prism.convergence() != null);
-                if (prism.convergence() != null) writeVec(buffer, prism.convergence());
-                writeVec(buffer, prism.entryEnd()); writeVec(buffer, prism.endpoint());
+                if (prism.convergence() != null) FDNetworkBuf.writeVec(buffer, prism.convergence());
+                FDNetworkBuf.writeVec(buffer, prism.entryEnd()); FDNetworkBuf.writeVec(buffer, prism.endpoint());
             }
         }
     }
@@ -94,35 +92,25 @@ public record PureSnowPrismMessage(ResourceLocation dimension, UUID owner, UUID 
         ResourceLocation dimension = buffer.readResourceLocation(); UUID owner = buffer.readUUID();
         UUID castId = buffer.readUUID(); long generation = buffer.readLong(), start = buffer.readLong(), tick = buffer.readLong();
         int revision = buffer.readVarInt(); boolean cancelled = buffer.readBoolean();
-        Vec3 ownerPosition = readVec(buffer); float ownerYaw = buffer.readFloat();
+        Vec3 ownerPosition = FDNetworkBuf.readVec(buffer); float ownerYaw = buffer.readFloat();
         UUID focus = buffer.readBoolean() ? buffer.readUUID() : null;
-        Vec3 convergence = focus != null && buffer.readBoolean() ? readVec(buffer) : null;
+        Vec3 convergence = focus != null && buffer.readBoolean() ? FDNetworkBuf.readVec(buffer) : null;
         int count = buffer.readVarInt();
         if (count != (cancelled ? 0 : PureSnowPrismLogic.PRISM_COUNT))
             throw new IllegalArgumentException("七曜棱镜快照数量无效");
         List<PrismTarget> prisms = new java.util.ArrayList<>(count);
         for (int i = 0; i < count; i++) {
             int slot = buffer.readVarInt(); UUID target = buffer.readBoolean() ? buffer.readUUID() : null;
-            Vec3 meeting = target != null && buffer.readBoolean() ? readVec(buffer) : null;
-            Vec3 entryEnd = target == null ? null : readVec(buffer);
-            Vec3 endpoint = target == null ? null : readVec(buffer);
+            Vec3 meeting = target != null && buffer.readBoolean() ? FDNetworkBuf.readVec(buffer) : null;
+            Vec3 entryEnd = target == null ? null : FDNetworkBuf.readVec(buffer);
+            Vec3 endpoint = target == null ? null : FDNetworkBuf.readVec(buffer);
             prisms.add(new PrismTarget(slot, target, meeting, entryEnd, endpoint));
         }
         return new PureSnowPrismMessage(dimension, owner, castId, generation, start, tick, revision,
                 cancelled, ownerPosition, ownerYaw, focus, convergence, prisms);
     }
 
-    private static void writeVec(FriendlyByteBuf buffer, Vec3 point) {
-        buffer.writeDouble(point.x); buffer.writeDouble(point.y); buffer.writeDouble(point.z);
-    }
-    private static Vec3 readVec(FriendlyByteBuf buffer) {
-        return new Vec3(buffer.readDouble(), buffer.readDouble(), buffer.readDouble());
-    }
-
     public static void handle(PureSnowPrismMessage message, Supplier<NetworkEvent.Context> supplier) {
-        NetworkEvent.Context context = supplier.get();
-        context.enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT,
-                () -> () -> PureSnowPrismRenderer.accept(message)));
-        context.setPacketHandled(true);
+        FDNetworkBuf.enqueueClient(supplier, () -> () -> PureSnowPrismRenderer.accept(message));
     }
 }

@@ -10,6 +10,8 @@ import net.minecraftforge.client.event.RegisterShadersEvent;
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import tennouboshiuzume.mods.FantasyDesire.FantasyDesire;
+import tennouboshiuzume.mods.FantasyDesire.client.renderer.TechExplosionRenderer;
+import tennouboshiuzume.mods.FantasyDesire.particle.TechExplosionParticleOptions.Variant;
 
 import java.io.IOException;
 
@@ -19,9 +21,20 @@ import java.io.IOException;
  */
 @OnlyIn(Dist.CLIENT)
 public class FDShaderHandler {
-    private static final java.util.Map<String, ShaderInstance> techExplosionShaders = new java.util.HashMap<>();
-    public static ShaderInstance getTechExplosionShader(String material) { return techExplosionShaders.get(material); }
-    public static boolean isTechExplosionLoaded() { return techExplosionShaders.size() == 5; }
+    private static final java.util.Map<String, ShaderInstance> explosionShaders = new java.util.HashMap<>();
+    public static ShaderInstance getExplosionShader(Variant variant, String material) {
+        return explosionShaders.get(variant.id + "_" + material);
+    }
+
+    public static boolean isExplosionLoaded(Variant variant) {
+        for (String material : TechExplosionRenderer.materials(variant)) {
+            if (getExplosionShader(variant, material) == null) return false;
+        }
+        return true;
+    }
+
+    public static ShaderInstance getTechExplosionShader(String material) { return getExplosionShader(Variant.TECH, material); }
+    public static boolean isTechExplosionLoaded() { return isExplosionLoaded(Variant.TECH); }
 
     /** 十字星型闪光的自定义核心着色器实例 */
     private static ShaderInstance crossFlashShader;
@@ -33,17 +46,20 @@ public class FDShaderHandler {
     private static ShaderInstance bfgBridgeShader;
     private static ShaderInstance bladeRiftShader;
     private static ShaderInstance cosmicCleaveShader;
-    private static boolean cosmicCleaveShaderLoaded;
-    private static ShaderInstance cosmicCleaveFastShader;
-    private static boolean cosmicCleaveFastShaderLoaded;
-    private static ShaderInstance cosmicCleaveDataShader;
-    private static boolean cosmicCleaveDataShaderLoaded;
+    private static ShaderInstance cosmicCleaveCoverageShader;
+    private static ShaderInstance cosmicCleaveSparkShader;
     private static ShaderInstance astraLightningShader;
     private static ShaderInstance astraStarShader;
     private static ShaderInstance frostFieldShader;
     private static ShaderInstance frostCrystalShader;
     private static ShaderInstance glacierWaveShader;
     private static boolean glacierWaveShaderLoaded;
+    private static ShaderInstance glacierScorchShader;
+    private static ShaderInstance glacierShockShader;
+    private static ShaderInstance glacierMistShader;
+    public static ShaderInstance getGlacierScorchShader() { return glacierScorchShader; }
+    public static ShaderInstance getGlacierShockShader() { return glacierShockShader; }
+    public static ShaderInstance getGlacierMistShader() { return glacierMistShader; }
     private static ShaderInstance voidFlameShader;
     private static ShaderInstance shinShader;
     private static ShaderInstance starlessEffectShader;
@@ -53,16 +69,45 @@ public class FDShaderHandler {
     private static boolean starlessImpactShaderLoaded;
     private static boolean starlessEffectShaderLoaded;
     private static ShaderInstance twinDuelShader;
+    private static ShaderInstance twinCelestialShader;
+    private static ShaderInstance smartPistolChassisShader;
+    private static ShaderInstance smartPistolFxShader;
     private static ShaderInstance crimsonGardenShader;
     private static ShaderInstance crimsonFinaleShader;
     private static ShaderInstance crimsonGroundShader;
     private static ShaderInstance pureSnowPrismShader;
     private static ShaderInstance rainbowFilamentsShader;
+    private static ShaderInstance pureSnowCrystalShader;
+    private static ShaderInstance pureSnowBeamShader;
+    private static ShaderInstance pureSnowFlareShader;
+    private static ShaderInstance pureSnowSkyShader;
+    private static ShaderInstance sealedFateSanctumShader;
+    private static ShaderInstance sealedFateStarsShader;
+    private static ShaderInstance sealedFateSpearsShader;
+    private static ShaderInstance sealedFateJudgmentShader;
+    public static ShaderInstance getSealedFateSanctumShader() { return sealedFateSanctumShader; }
+    public static boolean isSealedFateSanctumShaderLoaded() { return sealedFateSanctumShader != null; }
+    public static ShaderInstance getSealedFateStarsShader() { return sealedFateStarsShader; }
+    public static boolean isSealedFateStarsShaderLoaded() { return sealedFateStarsShader != null; }
+    public static ShaderInstance getSealedFateSpearsShader() { return sealedFateSpearsShader; }
+    public static boolean isSealedFateSpearsShaderLoaded() { return sealedFateSpearsShader != null; }
+    public static ShaderInstance getSealedFateJudgmentShader() { return sealedFateJudgmentShader; }
+    public static boolean isSealedFateJudgmentShaderLoaded() { return sealedFateJudgmentShader != null; }
     public static ShaderInstance getRainbowFilamentsShader() { return rainbowFilamentsShader; }
     public static boolean isRainbowFilamentsShaderLoaded() { return rainbowFilamentsShader != null; }
     public static ShaderInstance getPureSnowPrismShader() { return pureSnowPrismShader; }
     public static boolean isPureSnowPrismShaderLoaded() {
         return pureSnowPrismShader != null;
+    }
+    public static ShaderInstance getPureSnowCrystalShader() { return pureSnowCrystalShader; }
+    public static ShaderInstance getPureSnowBeamShader() { return pureSnowBeamShader; }
+    public static ShaderInstance getPureSnowFlareShader() { return pureSnowFlareShader; }
+    public static ShaderInstance getPureSnowSkyShader() { return pureSnowSkyShader; }
+    public static boolean isPureSnowOpticalLoaded() {
+        return pureSnowCrystalShader != null
+                && pureSnowBeamShader != null
+                && pureSnowFlareShader != null
+                && pureSnowSkyShader != null;
     }
     public static ShaderInstance getCrimsonGardenShader() { return crimsonGardenShader; }
     public static boolean isCrimsonGardenShaderLoaded() { return crimsonGardenShader != null; }
@@ -118,8 +163,20 @@ public class FDShaderHandler {
 
     public static ShaderInstance getTwinDuelShader() { return twinDuelShader; }
 
+    public static ShaderInstance getTwinCelestialShader() { return twinCelestialShader; }
+
+    public static ShaderInstance getSmartPistolChassisShader() { return smartPistolChassisShader; }
+
+    public static ShaderInstance getSmartPistolFxShader() { return smartPistolFxShader; }
+
+    public static boolean isSmartPistolExoLoaded() {
+        return smartPistolChassisShader != null && smartPistolFxShader != null;
+    }
+
     public static boolean isTwinDuelShaderLoaded() {
-        return twinDuelShaderLoaded && twinDuelShader != null;
+        return twinDuelShaderLoaded
+                && twinDuelShader != null
+                && twinCelestialShader != null;
     }
 
     public static ShaderInstance getStarlessSkyShader() {
@@ -146,24 +203,12 @@ public class FDShaderHandler {
         return cosmicCleaveShader;
     }
 
-    public static boolean isCosmicCleaveShaderLoaded() {
-        return cosmicCleaveShaderLoaded && cosmicCleaveShader != null;
+    public static ShaderInstance getCosmicCleaveCoverageShader() {
+        return cosmicCleaveCoverageShader;
     }
 
-    public static ShaderInstance getCosmicCleaveFastShader() {
-        return cosmicCleaveFastShader;
-    }
-
-    public static boolean isCosmicCleaveFastShaderLoaded() {
-        return cosmicCleaveFastShaderLoaded && cosmicCleaveFastShader != null;
-    }
-
-    public static ShaderInstance getCosmicCleaveDataShader() {
-        return cosmicCleaveDataShader;
-    }
-
-    public static boolean isCosmicCleaveDataShaderLoaded() {
-        return cosmicCleaveDataShaderLoaded && cosmicCleaveDataShader != null;
+    public static ShaderInstance getCosmicCleaveSparkShader() {
+        return cosmicCleaveSparkShader;
     }
 
     public static ShaderInstance getAstraLightningShader() {
@@ -241,21 +286,27 @@ public class FDShaderHandler {
     @SubscribeEvent
     public static void onRegisterShaders(RegisterShadersEvent event) {
         FDShaderCompat.resetShaders();
-        techExplosionShaders.clear();
-        tennouboshiuzume.mods.FantasyDesire.client.renderer.TechExplosionRenderer.onShaderReload();
-        for (String material : tennouboshiuzume.mods.FantasyDesire.client.renderer.TechExplosionRenderer.MATERIALS) {
-            try {
-                ShaderInstance shader = new ShaderInstance(event.getResourceProvider(),
-                        FantasyDesire.prefix("fd_tech_explosion_" + material), DefaultVertexFormat.POSITION_COLOR_TEX);
-                FDShaderCompat.registerShader(event, shader, FDShaderCompat.Pass.POST_WORLD,
-                        loaded -> techExplosionShaders.put(material, loaded));
-            } catch (IOException error) {
-                System.err.println("[FantasyDesire] Tech 爆炸材质加载失败 " + material + ": " + error);
+        explosionShaders.clear();
+        TechExplosionRenderer.onShaderReload();
+        for (Variant variant : Variant.values()) {
+            for (String material : TechExplosionRenderer.materials(variant)) {
+                String key = variant.id + "_" + material;
+                try {
+                    ShaderInstance shader = new ShaderInstance(event.getResourceProvider(),
+                            FantasyDesire.prefix("fd_" + key), DefaultVertexFormat.POSITION_COLOR_TEX);
+                    FDShaderCompat.registerShader(event, shader, FDShaderCompat.Pass.POST_WORLD,
+                            loaded -> explosionShaders.put(key, loaded));
+                } catch (IOException error) {
+                    System.err.println("[FantasyDesire] 爆炸材质加载失败 " + key + ": " + error);
+                }
             }
         }
         tennouboshiuzume.mods.FantasyDesire.client.renderer.GlacierWaveRenderer.onShaderReload();
         glacierWaveShader = null;
         glacierWaveShaderLoaded = false;
+        glacierScorchShader = null;
+        glacierShockShader = null;
+        glacierMistShader = null;
         try {
             ShaderInstance shader = new ShaderInstance(event.getResourceProvider(),
                     FantasyDesire.prefix("fd_glacier_wave"), DefaultVertexFormat.POSITION_COLOR_TEX);
@@ -265,23 +316,94 @@ public class FDShaderHandler {
                         glacierWaveShaderLoaded = true;
                     });
         } catch (IOException error) {
-            System.err.println("[FantasyDesire] 冰浪着色器加载失败: " + error.getMessage());
-            glacierWaveShader = null;
-            glacierWaveShaderLoaded = false;
+            System.err.println("[FantasyDesire] 冰浪尖塔着色器加载失败: " + error.getMessage());
+        }
+        try {
+            ShaderInstance scorch = new ShaderInstance(event.getResourceProvider(),
+                    FantasyDesire.prefix("fd_glacier_scorch"), DefaultVertexFormat.POSITION_TEX);
+            FDShaderCompat.registerShader(event, scorch, FDShaderCompat.Pass.POST_WORLD,
+                    loaded -> glacierScorchShader = loaded);
+        } catch (IOException error) {
+            System.err.println("[FantasyDesire] 冰浪冻痕着色器加载失败: " + error.getMessage());
+        }
+        try {
+            ShaderInstance shock = new ShaderInstance(event.getResourceProvider(),
+                    FantasyDesire.prefix("fd_glacier_shock"), DefaultVertexFormat.POSITION_TEX_COLOR_NORMAL);
+            FDShaderCompat.registerShader(event, shock, FDShaderCompat.Pass.POST_WORLD,
+                    loaded -> glacierShockShader = loaded);
+        } catch (IOException error) {
+            System.err.println("[FantasyDesire] 冰浪激波着色器加载失败: " + error.getMessage());
+        }
+        try {
+            ShaderInstance mist = new ShaderInstance(event.getResourceProvider(),
+                    FantasyDesire.prefix("fd_glacier_mist"), DefaultVertexFormat.POSITION_TEX);
+            FDShaderCompat.registerShader(event, mist, FDShaderCompat.Pass.POST_WORLD,
+                    loaded -> glacierMistShader = loaded);
+        } catch (IOException error) {
+            System.err.println("[FantasyDesire] 冰浪寒雾着色器加载失败: " + error.getMessage());
         }
         pureSnowPrismShader = null;
+        rainbowFilamentsShader = null;
+        pureSnowCrystalShader = null;
+        pureSnowBeamShader = null;
+        pureSnowFlareShader = null;
+        pureSnowSkyShader = null;
         tennouboshiuzume.mods.FantasyDesire.client.renderer.PureSnowPrismRenderer.onShaderReload();
         try {
             ShaderInstance prism = new ShaderInstance(event.getResourceProvider(),
                     FantasyDesire.prefix("fd_pure_snow_prism"), DefaultVertexFormat.POSITION_TEX);
             FDShaderCompat.registerShader(event, prism, FDShaderCompat.Pass.POST_WORLD, loaded -> pureSnowPrismShader = loaded);
-        } catch (IOException error) { System.err.println("[FantasyDesire] 七曜棱镜加载失败: " + error); }
-        rainbowFilamentsShader = null;
+        } catch (IOException error) { System.err.println("[FantasyDesire] 七曜棱镜旧着色器加载失败: " + error); }
         try {
             ShaderInstance filaments = new ShaderInstance(event.getResourceProvider(),
                     FantasyDesire.prefix("fd_rainbow_filaments"), DefaultVertexFormat.POSITION_TEX);
             FDShaderCompat.registerShader(event, filaments, FDShaderCompat.Pass.POST_WORLD, loaded -> rainbowFilamentsShader = loaded);
         } catch (IOException error) { System.err.println("[FantasyDesire] 虹彩气旋加载失败: " + error); }
+        try {
+            ShaderInstance crystal = new ShaderInstance(event.getResourceProvider(),
+                    FantasyDesire.prefix("fd_puresnow_crystal"), DefaultVertexFormat.POSITION_TEX_COLOR_NORMAL);
+            FDShaderCompat.registerShader(event, crystal, FDShaderCompat.Pass.POST_WORLD, loaded -> pureSnowCrystalShader = loaded);
+        } catch (IOException error) { System.err.println("[FantasyDesire] 七曜棱镜本体着色器加载失败: " + error); }
+        try {
+            ShaderInstance beam = new ShaderInstance(event.getResourceProvider(),
+                    FantasyDesire.prefix("fd_puresnow_beam"), DefaultVertexFormat.POSITION_COLOR_TEX);
+            FDShaderCompat.registerShader(event, beam, FDShaderCompat.Pass.POST_WORLD, loaded -> pureSnowBeamShader = loaded);
+        } catch (IOException error) { System.err.println("[FantasyDesire] 七曜棱镜光束着色器加载失败: " + error); }
+        try {
+            ShaderInstance flare = new ShaderInstance(event.getResourceProvider(),
+                    FantasyDesire.prefix("fd_puresnow_flare"), DefaultVertexFormat.POSITION_TEX);
+            FDShaderCompat.registerShader(event, flare, FDShaderCompat.Pass.POST_WORLD, loaded -> pureSnowFlareShader = loaded);
+        } catch (IOException error) { System.err.println("[FantasyDesire] 七曜棱镜星闪着色器加载失败: " + error); }
+        try {
+            ShaderInstance sky = new ShaderInstance(event.getResourceProvider(),
+                    FantasyDesire.prefix("fd_puresnow_sky"), DefaultVertexFormat.POSITION_TEX);
+            FDShaderCompat.registerShader(event, sky, FDShaderCompat.Pass.POST_WORLD, loaded -> pureSnowSkyShader = loaded);
+        } catch (IOException error) { System.err.println("[FantasyDesire] 七曜棱镜天空日冕着色器加载失败: " + error); }
+        sealedFateSanctumShader = null;
+        sealedFateStarsShader = null;
+        sealedFateSpearsShader = null;
+        sealedFateJudgmentShader = null;
+        tennouboshiuzume.mods.FantasyDesire.client.renderer.SealedFateRenderer.onShaderReload();
+        try {
+            ShaderInstance sanctum = new ShaderInstance(event.getResourceProvider(),
+                    FantasyDesire.prefix("fd_sealed_fate_sanctum"), DefaultVertexFormat.POSITION);
+            FDShaderCompat.registerShader(event, sanctum, FDShaderCompat.Pass.POST_WORLD, loaded -> sealedFateSanctumShader = loaded);
+        } catch (IOException error) { System.err.println("[FantasyDesire] 尘封天命神域着色器加载失败: " + error); }
+        try {
+            ShaderInstance stars = new ShaderInstance(event.getResourceProvider(),
+                    FantasyDesire.prefix("fd_sealed_fate_stars"), DefaultVertexFormat.POSITION_TEX);
+            FDShaderCompat.registerShader(event, stars, FDShaderCompat.Pass.POST_WORLD, loaded -> sealedFateStarsShader = loaded);
+        } catch (IOException error) { System.err.println("[FantasyDesire] 尘封天命升星着色器加载失败: " + error); }
+        try {
+            ShaderInstance spears = new ShaderInstance(event.getResourceProvider(),
+                    FantasyDesire.prefix("fd_sealed_fate_spears"), DefaultVertexFormat.POSITION_TEX_COLOR_NORMAL);
+            FDShaderCompat.registerShader(event, spears, FDShaderCompat.Pass.POST_WORLD, loaded -> sealedFateSpearsShader = loaded);
+        } catch (IOException error) { System.err.println("[FantasyDesire] 尘封天命钉枪着色器加载失败: " + error); }
+        try {
+            ShaderInstance judgment = new ShaderInstance(event.getResourceProvider(),
+                    FantasyDesire.prefix("fd_sealed_fate_judgment"), DefaultVertexFormat.POSITION_TEX);
+            FDShaderCompat.registerShader(event, judgment, FDShaderCompat.Pass.POST_WORLD, loaded -> sealedFateJudgmentShader = loaded);
+        } catch (IOException error) { System.err.println("[FantasyDesire] 尘封天命终审着色器加载失败: " + error); }
         crimsonGardenShader = null;
         crimsonFinaleShader = null;
         crimsonGroundShader = null;
@@ -308,16 +430,45 @@ public class FDShaderHandler {
             System.err.println("[FantasyDesire] 永恒庭院着色器加载失败: " + error);
         }
         twinDuelShader = null;
+        twinCelestialShader = null;
         twinDuelShaderLoaded = false;
+        smartPistolChassisShader = null;
+        smartPistolFxShader = null;
+        tennouboshiuzume.mods.FantasyDesire.client.renderer.SmartPistolExoRenderer.onShaderReload();
+        try {
+            ShaderInstance spChassis = new ShaderInstance(event.getResourceProvider(),
+                    FantasyDesire.prefix("fd_smartpistol_chassis"), DefaultVertexFormat.POSITION_TEX_COLOR_NORMAL);
+            FDShaderCompat.registerShader(event, spChassis, FDShaderCompat.Pass.POST_WORLD,
+                    loaded -> smartPistolChassisShader = loaded);
+        } catch (IOException exception) {
+            System.err.println("[FantasyDesire] SmartPistol 外骨骼实装着色器加载失败：" + exception.getMessage());
+        }
+        try {
+            ShaderInstance spFx = new ShaderInstance(event.getResourceProvider(),
+                    FantasyDesire.prefix("fd_smartpistol_fx"), DefaultVertexFormat.POSITION_TEX_COLOR_NORMAL);
+            FDShaderCompat.registerShader(event, spFx, FDShaderCompat.Pass.POST_WORLD,
+                    loaded -> smartPistolFxShader = loaded);
+        } catch (IOException exception) {
+            System.err.println("[FantasyDesire] SmartPistol 外骨骼战术特效着色器加载失败：" + exception.getMessage());
+        }
+        tennouboshiuzume.mods.FantasyDesire.client.renderer.TwinBladeDuelVisuals.onShaderReload();
+        try {
+            ShaderInstance celestial = new ShaderInstance(event.getResourceProvider(),
+                    FantasyDesire.prefix("fd_twin_celestial"), DefaultVertexFormat.POSITION_TEX_COLOR_NORMAL);
+            FDShaderCompat.registerShader(event, celestial, FDShaderCompat.Pass.POST_WORLD,
+                    loaded -> twinCelestialShader = loaded);
+        } catch (IOException exception) {
+            System.err.println("[FantasyDesire] 双子天体日冕着色器加载失败：" + exception.getMessage());
+        }
         try {
             ShaderInstance shader = new ShaderInstance(event.getResourceProvider(),
                     FantasyDesire.prefix("fd_twin_duel"), DefaultVertexFormat.POSITION_COLOR_TEX);
-            FDShaderCompat.registerShader(event, shader, FDShaderCompat.Pass.DEFERRED_WORLD, loaded -> {
+            FDShaderCompat.registerShader(event, shader, FDShaderCompat.Pass.POST_WORLD, loaded -> {
                 twinDuelShader = loaded;
                 twinDuelShaderLoaded = true;
             });
         } catch (IOException exception) {
-            System.err.println("[FantasyDesire] 双子决斗着色器加载失败：" + exception.getMessage());
+            System.err.println("[FantasyDesire] 双子决斗牵引流着色器加载失败：" + exception.getMessage());
         }
         tennouboshiuzume.mods.FantasyDesire.client.renderer.StarlessConstellationRenderer.onShaderReload();
         starlessEffectShader = null;
@@ -358,39 +509,31 @@ public class FDShaderHandler {
             System.err.println("[FantasyDesire] 无星之夜天空空间着色器加载失败：" + exception.getMessage());
         }
         cosmicCleaveShader = null;
-        cosmicCleaveShaderLoaded = false;
-        cosmicCleaveFastShader = null;
-        cosmicCleaveFastShaderLoaded = false;
-        cosmicCleaveDataShader = null;
-        cosmicCleaveDataShaderLoaded = false;
+        cosmicCleaveCoverageShader = null;
+        cosmicCleaveSparkShader = null;
         try {
             ShaderInstance shader = new ShaderInstance(event.getResourceProvider(),
-                    new ResourceLocation(FantasyDesire.MODID, "fd_cosmic_cleave_fast"),
-                    DefaultVertexFormat.POSITION_TEX);
-            FDShaderCompat.registerShader(event, shader, FDShaderCompat.Pass.POST_WORLD, loaded -> {
-                cosmicCleaveFastShader = loaded;
-                cosmicCleaveFastShaderLoaded = true;
-            });
+                    new ResourceLocation(FantasyDesire.MODID, "fd_cosmic_cleave_coverage"),
+                    DefaultVertexFormat.POSITION_COLOR);
+            FDShaderCompat.registerShader(event, shader, FDShaderCompat.Pass.POST_WORLD,
+                    loaded -> cosmicCleaveCoverageShader = loaded);
         } catch (IOException e) {
-            System.err.println("[FantasyDesire] Failed to register CosmicCleave fast shader: " + e.getMessage());
+            System.err.println("[FantasyDesire] CosmicCleave 覆盖着色器加载失败：" + e.getMessage());
         }
         try {
             ShaderInstance shader = new ShaderInstance(event.getResourceProvider(),
-                    new ResourceLocation(FantasyDesire.MODID, "fd_cosmic_cleave_data"),
-                    DefaultVertexFormat.POSITION_TEX);
-            FDShaderCompat.registerShader(event, shader, FDShaderCompat.Pass.POST_WORLD, loaded -> {
-                cosmicCleaveDataShader = loaded;
-                cosmicCleaveDataShaderLoaded = true;
-            });
+                    new ResourceLocation(FantasyDesire.MODID, "fd_cosmic_cleave_spark"),
+                    DefaultVertexFormat.POSITION_COLOR_TEX);
+            FDShaderCompat.registerShader(event, shader, FDShaderCompat.Pass.POST_WORLD,
+                    loaded -> cosmicCleaveSparkShader = loaded);
         } catch (IOException e) {
-            System.err.println("[FantasyDesire] Failed to register CosmicCleave data shader: " + e.getMessage());
+            System.err.println("[FantasyDesire] CosmicCleave 星屑着色器加载失败：" + e.getMessage());
         }
         try {
             ShaderInstance shader = new ShaderInstance(event.getResourceProvider(),
                     new ResourceLocation(FantasyDesire.MODID, "fd_cosmic_cleave"), DefaultVertexFormat.POSITION_TEX);
             FDShaderCompat.registerShader(event, shader, FDShaderCompat.Pass.POST_WORLD, loaded -> {
                 cosmicCleaveShader = loaded;
-                cosmicCleaveShaderLoaded = true;
                 System.out.println("[FantasyDesire] CosmicCleave shader loaded successfully.");
             });
         } catch (IOException e) {
@@ -515,6 +658,11 @@ public class FDShaderHandler {
             bladeRiftShaderLoaded = false;
         }
 
+        tennouboshiuzume.mods.FantasyDesire.client.renderer.FrostStormFieldRenderer.onShaderReload();
+        frostFieldShader = null;
+        frostFieldShaderLoaded = false;
+        frostCrystalShader = null;
+        frostCrystalShaderLoaded = false;
         try {
             ShaderInstance shader = new ShaderInstance(event.getResourceProvider(),
                     new ResourceLocation(FantasyDesire.MODID, "fd_frost_field"), DefaultVertexFormat.POSITION_TEX);
@@ -533,7 +681,7 @@ public class FDShaderHandler {
         try {
             ShaderInstance shader = new ShaderInstance(event.getResourceProvider(),
                     new ResourceLocation(FantasyDesire.MODID, "fd_frost_crystal"),
-                    DefaultVertexFormat.POSITION_COLOR_TEX);
+                    DefaultVertexFormat.POSITION_TEX_COLOR_NORMAL);
             FDShaderCompat.registerShader(event, shader, FDShaderCompat.Pass.POST_WORLD, loaded -> {
                 frostCrystalShader = loaded;
                 frostCrystalShaderLoaded = true;

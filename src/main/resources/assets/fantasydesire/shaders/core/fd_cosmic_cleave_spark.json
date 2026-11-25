@@ -1,0 +1,8 @@
+{
+  "blend": {"func": "add", "srcrgb": "one", "dstrgb": "one", "srcalpha": "zero", "dstalpha": "one"},
+  "vertex": "fantasydesire:fd_cosmic_cleave_spark",
+  "fragment": "fantasydesire:fd_cosmic_cleave_spark",
+  "attributes": ["Position", "Color", "UV0"],
+  "samplers": [{"name": "VisibilityDepthSampler"}],
+  "uniforms": []
+}

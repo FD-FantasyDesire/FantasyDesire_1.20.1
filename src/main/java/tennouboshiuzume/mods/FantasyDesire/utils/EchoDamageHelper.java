@@ -1,7 +1,5 @@
 package tennouboshiuzume.mods.FantasyDesire.utils;
 
-import net.minecraft.core.particles.ParticleTypes;
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.damagesource.DamageTypes;
@@ -22,47 +20,8 @@ import java.util.Map;
 import java.util.UUID;
 
 public class EchoDamageHelper {
-    private static final String ECHO_DATA_TAG = "FDEchoDamageData";
     public static final UUID TOTAL_ECHO_DAMAGE_MODIFIER_UUID = UUID.fromString(
             "2a3b8c44-9f57-4c3e-b1a7-7a91c12e6d82");
-
-    public static void addDamage(LivingEntity target, UUID attackerUUID, float amount) {
-        CompoundTag persistentData = target.getPersistentData();
-        CompoundTag echoData;
-        if (persistentData.contains(ECHO_DATA_TAG)) {
-            echoData = persistentData.getCompound(ECHO_DATA_TAG);
-        } else {
-            echoData = new CompoundTag();
-        }
-        String uuidStr = attackerUUID.toString();
-        float currentDamage = echoData.getFloat(uuidStr);
-        echoData.putFloat(uuidStr, currentDamage + amount);
-        persistentData.put(ECHO_DATA_TAG, echoData);
-    }
-
-    public static float getTotalDamage(LivingEntity target, UUID attackerUUID) {
-        CompoundTag persistentData = target.getPersistentData();
-        if (persistentData.contains(ECHO_DATA_TAG)) {
-            CompoundTag echoData = persistentData.getCompound(ECHO_DATA_TAG);
-            String uuidStr = attackerUUID.toString();
-            return echoData.getFloat(uuidStr);
-        }
-        return 0f;
-    }
-
-    public static void clearDamage(LivingEntity target, UUID attackerUUID) {
-        CompoundTag persistentData = target.getPersistentData();
-        if (persistentData.contains(ECHO_DATA_TAG)) {
-            CompoundTag echoData = persistentData.getCompound(ECHO_DATA_TAG);
-            String uuidStr = attackerUUID.toString();
-            echoData.remove(uuidStr);
-            if (echoData.isEmpty()) {
-                persistentData.remove(ECHO_DATA_TAG);
-            } else {
-                persistentData.put(ECHO_DATA_TAG, echoData);
-            }
-        }
-    }
 
     /* 单体物理引爆回响伤害 */
     public static void detonateSingle(LivingEntity target) {

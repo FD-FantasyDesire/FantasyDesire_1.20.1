@@ -16,7 +16,10 @@ public class EntityPhantomGun extends Entity {
     private static final EntityDataAccessor<Integer> SLOT = SynchedEntityData.defineId(EntityPhantomGun.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Boolean> MODE_B = SynchedEntityData.defineId(EntityPhantomGun.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Integer> AMMO = SynchedEntityData.defineId(EntityPhantomGun.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Integer> CAPACITY = SynchedEntityData.defineId(EntityPhantomGun.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Long> OVERCLOCK = SynchedEntityData.defineId(EntityPhantomGun.class, EntityDataSerializers.LONG);
+    private static final EntityDataAccessor<Long> SPAWN_TICK = SynchedEntityData.defineId(EntityPhantomGun.class, EntityDataSerializers.LONG);
+    private static final EntityDataAccessor<Long> RELOAD_UNTIL = SynchedEntityData.defineId(EntityPhantomGun.class, EntityDataSerializers.LONG);
     public long readyAt;
     public long reloadAt;
     public int capacity;
@@ -29,11 +32,16 @@ public class EntityPhantomGun extends Entity {
 
     @Override protected void defineSynchedData() {
         entityData.define(OWNER, -1); entityData.define(SLOT, 0);
-        entityData.define(MODE_B, false); entityData.define(AMMO, 0); entityData.define(OVERCLOCK, 0L);
+        entityData.define(MODE_B, false); entityData.define(AMMO, 0);
+        entityData.define(CAPACITY, 36); entityData.define(OVERCLOCK, 0L);
+        entityData.define(SPAWN_TICK, 0L); entityData.define(RELOAD_UNTIL, 0L);
     }
     public void initialize(LivingEntity owner, int slot, int ammo) {
         entityData.set(OWNER, owner.getId()); entityData.set(SLOT, slot);
-        entityData.set(MODE_B, slot == 1); capacity = ammo; setAmmo(ammo);
+        entityData.set(MODE_B, slot == 1); capacity = Math.max(1, ammo);
+        entityData.set(CAPACITY, capacity); setAmmo(ammo);
+        entityData.set(SPAWN_TICK, owner.level().getGameTime());
+        entityData.set(RELOAD_UNTIL, 0L);
         setPos(anchor(owner, slot));
     }
     public LivingEntity owner() { return level().getEntity(entityData.get(OWNER)) instanceof LivingEntity living ? living : null; }
@@ -42,6 +50,10 @@ public class EntityPhantomGun extends Entity {
     public void flipMode() { entityData.set(MODE_B, !modeB()); }
     public int ammo() { return entityData.get(AMMO); }
     public void setAmmo(int value) { entityData.set(AMMO, Math.max(0, value)); }
+    public int syncedCapacity() { return Math.max(1, entityData.get(CAPACITY)); }
+    public long spawnTick() { return entityData.get(SPAWN_TICK); }
+    public long reloadUntil() { return entityData.get(RELOAD_UNTIL); }
+    public void setReloadUntil(long tick) { entityData.set(RELOAD_UNTIL, Math.max(0L, tick)); }
     public long overclockUntil() { return entityData.get(OVERCLOCK); }
     public void overclock(long until) { entityData.set(OVERCLOCK, until); }
     public boolean isOverclocked() { return level().getGameTime() < overclockUntil(); }

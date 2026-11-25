@@ -1,0 +1,30 @@
+{
+  "blend": {
+    "func": "add",
+    "srcrgb": "one",
+    "dstrgb": "1-srcalpha",
+    "srcalpha": "one",
+    "dstalpha": "1-srcalpha"
+  },
+  "vertex": "fantasydesire:fd_glacier_scorch",
+  "fragment": "fantasydesire:fd_glacier_scorch",
+  "attributes": ["Position", "UV0"],
+  "samplers": [
+    { "name": "IceSheetSampler" },
+    { "name": "FrostRibbonSampler" },
+    { "name": "SigilSampler" }
+  ],
+  "uniforms": [
+    { "name": "ModelViewMat", "type": "matrix4x4", "count": 16, "values": [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1] },
+    { "name": "ProjMat", "type": "matrix4x4", "count": 16, "values": [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1] },
+    { "name": "Age", "type": "float", "count": 1, "values": [0.8] },
+    { "name": "PropagationTime", "type": "float", "count": 1, "values": [0.85] },
+    { "name": "DisappearanceStart", "type": "float", "count": 1, "values": [3.8] },
+    { "name": "DisappearanceDuration", "type": "float", "count": 1, "values": [1.2] },
+    { "name": "Seed", "type": "int", "count": 1, "values": [12345] },
+    { "name": "Mode", "type": "int", "count": 1, "values": [0] },
+    { "name": "CenterPoint", "type": "float", "count": 3, "values": [0, 0, 0] },
+    { "name": "Direction", "type": "float", "count": 3, "values": [1, 0, 0] },
+    { "name": "TerrainHeights", "type": "float", "count": 99, "values": [0] }
+  ]
+}

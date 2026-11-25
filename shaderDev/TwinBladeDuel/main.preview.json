@@ -1,11 +1,315 @@
 {
-  "shader":"../../src/main/resources/assets/fantasydesire/shaders/core/fd_twin_duel.json",
-  "target":"quad",
-  "scale":1,
-  "mesh":{"width":4.4,"height":4.4,"uv":[-1,-1,1,1],"billboard":true},
-  "state":{"depthTest":true,"depthWrite":false,"cull":false},
-  "camera":{"yaw":25,"pitch":15,"distance":8,"fov":60},
-  "scene":{"terrain":true,"entity":false,"background":true},
-  "bindings":{"TimeSeconds":"seconds"},
-  "uniforms":{"Mode":0,"Charge":1,"Extent":[2.2,2.2]}
+  "shader": "../../src/main/resources/assets/fantasydesire/shaders/core/fd_twin_celestial.json",
+  "resourceRoots": [
+    "../../src/main/resources"
+  ],
+  "textures": {
+    "CoronaSampler": "fantasydesire:textures/vfx/twinblade/celestial_corona.png",
+    "BladeArcSampler": "fantasydesire:textures/vfx/twinblade/binary_blade_arc.png",
+    "StarSampler": "fantasydesire:textures/vfx/twinblade/constellation_star.png"
+  },
+  "target": "quad",
+  "state": {
+    "depthTest": false,
+    "depthWrite": false,
+    "cull": false
+  },
+  "scene": {
+    "terrain": true,
+    "entity": true,
+    "background": true,
+    "terrainRadius": 20
+  },
+  "camera": {
+    "yaw": 32,
+    "pitch": 21,
+    "distance": 19.0,
+    "fov": 56
+  },
+  "sequence": {
+    "duration": 5.66,
+    "loop": false,
+    "layers": [
+      {
+        "id": "astrolabe",
+        "preview": "components/astrolabe.preview.json",
+        "start": 0.0,
+        "duration": 4.02,
+        "curves": {
+          "Charge": {
+            "interpolation": "smooth",
+            "keys": [
+              {
+                "time": 0.0,
+                "value": 0.0
+              },
+              {
+                "time": 0.18,
+                "value": 0.26
+              },
+              {
+                "time": 0.56,
+                "value": 0.26
+              },
+              {
+                "time": 0.7,
+                "value": 0.52
+              },
+              {
+                "time": 1.02,
+                "value": 0.52
+              },
+              {
+                "time": 1.18,
+                "value": 0.77
+              },
+              {
+                "time": 1.44,
+                "value": 0.77
+              },
+              {
+                "time": 1.6,
+                "value": 1.0
+              },
+              {
+                "time": 2.22,
+                "value": 1.0
+              },
+              {
+                "time": 2.34,
+                "value": 0.08
+              },
+              {
+                "time": 3.05,
+                "value": 0.65
+              },
+              {
+                "time": 3.72,
+                "value": 0.88
+              },
+              {
+                "time": 4.02,
+                "value": 0.0
+              }
+            ]
+          },
+          "Strength": {
+            "interpolation": "smooth",
+            "keys": [
+              {
+                "time": 0.0,
+                "value": 0.0
+              },
+              {
+                "time": 0.16,
+                "value": 1.0
+              },
+              {
+                "time": 2.1,
+                "value": 1.0
+              },
+              {
+                "time": 2.26,
+                "value": 0.25
+              },
+              {
+                "time": 2.85,
+                "value": 0.9
+              },
+              {
+                "time": 3.8,
+                "value": 0.95
+              },
+              {
+                "time": 4.0,
+                "value": 0.0
+              },
+              {
+                "time": 4.02,
+                "value": 0.0
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "gravity-streams",
+        "preview": "components/gravity-streams.preview.json",
+        "start": 0.0,
+        "duration": 4.02,
+        "curves": {
+          "Charge": {
+            "interpolation": "smooth",
+            "keys": [
+              {
+                "time": 0.0,
+                "value": 0.0
+              },
+              {
+                "time": 0.18,
+                "value": 0.26
+              },
+              {
+                "time": 0.56,
+                "value": 0.26
+              },
+              {
+                "time": 0.7,
+                "value": 0.52
+              },
+              {
+                "time": 1.02,
+                "value": 0.52
+              },
+              {
+                "time": 1.18,
+                "value": 0.77
+              },
+              {
+                "time": 1.44,
+                "value": 0.77
+              },
+              {
+                "time": 1.6,
+                "value": 1.0
+              },
+              {
+                "time": 2.22,
+                "value": 1.0
+              },
+              {
+                "time": 2.34,
+                "value": 0.08
+              },
+              {
+                "time": 3.05,
+                "value": 0.65
+              },
+              {
+                "time": 3.72,
+                "value": 0.88
+              },
+              {
+                "time": 4.02,
+                "value": 0.0
+              }
+            ]
+          },
+          "Strength": {
+            "interpolation": "smooth",
+            "keys": [
+              {
+                "time": 0.0,
+                "value": 0.0
+              },
+              {
+                "time": 0.16,
+                "value": 1.0
+              },
+              {
+                "time": 2.1,
+                "value": 1.0
+              },
+              {
+                "time": 2.26,
+                "value": 0.25
+              },
+              {
+                "time": 2.85,
+                "value": 0.9
+              },
+              {
+                "time": 3.8,
+                "value": 0.95
+              },
+              {
+                "time": 4.0,
+                "value": 0.0
+              },
+              {
+                "time": 4.02,
+                "value": 0.0
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "clash-1-crescents",
+        "preview": "components/clash-crescents.preview.json",
+        "start": 0.62,
+        "duration": 0.45,
+        "uniforms": {
+          "RollRadians": 0.36,
+          "Seed": 11.0
+        }
+      },
+      {
+        "id": "clash-1-impulse",
+        "preview": "components/clash-impulse.preview.json",
+        "start": 0.62,
+        "duration": 0.45,
+        "uniforms": {
+          "Charge": 0.52
+        }
+      },
+      {
+        "id": "clash-2-crescents",
+        "preview": "components/clash-crescents.preview.json",
+        "start": 1.48,
+        "duration": 0.45,
+        "uniforms": {
+          "RollRadians": -0.62,
+          "Seed": 23.0
+        }
+      },
+      {
+        "id": "clash-2-impulse",
+        "preview": "components/clash-impulse.preview.json",
+        "start": 1.48,
+        "duration": 0.45,
+        "uniforms": {
+          "Charge": 1.0
+        }
+      },
+      {
+        "id": "burst-celestial",
+        "preview": "components/burst-celestial.preview.json",
+        "start": 2.1,
+        "duration": 1.3,
+        "uniforms": {
+          "Radius": 8.0,
+          "Seed": 19.0
+        }
+      },
+      {
+        "id": "burst-star",
+        "preview": "components/burst-star.preview.json",
+        "start": 2.1,
+        "duration": 1.3,
+        "uniforms": {
+          "Radius": 8.0
+        }
+      },
+      {
+        "id": "finale-celestial",
+        "preview": "components/finale-celestial.preview.json",
+        "start": 3.82,
+        "duration": 1.8,
+        "uniforms": {
+          "Radius": 10.0,
+          "Seed": 29.0
+        }
+      },
+      {
+        "id": "finale-star",
+        "preview": "components/finale-star.preview.json",
+        "start": 3.82,
+        "duration": 1.8,
+        "uniforms": {
+          "Radius": 10.0
+        }
+      }
+    ]
+  }
 }

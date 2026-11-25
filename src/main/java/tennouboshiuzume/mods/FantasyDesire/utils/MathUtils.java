@@ -1,10 +1,8 @@
 package tennouboshiuzume.mods.FantasyDesire.utils;
 
-import net.minecraft.util.RandomSource;
+import java.util.concurrent.ThreadLocalRandom;
 
 public class MathUtils {
-    private static final RandomSource random = RandomSource.create();
-
     public static boolean RandomCheck(float chance) {
         // 限制范围 [0, 100]
         if (chance <= 0)
@@ -12,7 +10,6 @@ public class MathUtils {
         if (chance >= 100)
             return true;
         // 生成 [0.0, 100.0) 的随机浮点数
-        float roll = random.nextFloat() * 100.0f;
-        return roll < chance;
+        return ThreadLocalRandom.current().nextFloat() * 100.0f < chance;
     }
 }

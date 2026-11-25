@@ -1,0 +1,52 @@
+{
+  "blend": {
+    "func": "add",
+    "srcrgb": "srcalpha",
+    "dstrgb": "1-srcalpha",
+    "srcalpha": "one",
+    "dstalpha": "1-srcalpha"
+  },
+  "vertex": "fantasydesire:fd_puresnow_crystal",
+  "fragment": "fantasydesire:fd_puresnow_crystal",
+  "attributes": ["Position", "UV0", "Color", "Normal"],
+  "samplers": [
+    { "name": "BeamSampler" }
+  ],
+  "uniforms": [
+    { "name": "ModelViewMat", "type": "matrix4x4", "count": 16, "values": [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1] },
+    { "name": "ProjMat", "type": "matrix4x4", "count": 16, "values": [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1] },
+    { "name": "CameraPosition", "type": "float", "count": 3, "values": [0, 0, 0] },
+    { "name": "Age", "type": "float", "count": 1, "values": [1.5] },
+    { "name": "Time", "type": "float", "count": 1, "values": [1.5] },
+    { "name": "ShutterClose", "type": "float", "count": 1, "values": [0.0] },
+    { "name": "Focus", "type": "float", "count": 1, "values": [0.0] },
+    { "name": "InternalCharge", "type": "float", "count": 1, "values": [1.0] },
+    { "name": "PrismScale", "type": "float", "count": 1, "values": [1.75] },
+    { "name": "OrbitSim", "type": "float", "count": 1, "values": [0.0] },
+    { "name": "Seed", "type": "float", "count": 1, "values": [17.0] },
+    { "name": "VertsPerCopy", "type": "int", "count": 1, "values": [1224] },
+    { "name": "OrbitCenter", "type": "float", "count": 3, "values": [0.0, 4.6, 0.0] },
+    { "name": "NexusPoint", "type": "float", "count": 4, "values": [0.0, 2.86, 4.15, 0.0] },
+    { "name": "Source0", "type": "float", "count": 3, "values": [2.6, 4.6, 0.0] },
+    { "name": "Normal0", "type": "float", "count": 3, "values": [1.0, 0.0, 0.0] },
+    { "name": "Target0", "type": "float", "count": 4, "values": [-6.8, 0.35, 4.2, 1.0] },
+    { "name": "Source1", "type": "float", "count": 3, "values": [1.6, 4.9, 2.0] },
+    { "name": "Normal1", "type": "float", "count": 3, "values": [0.62, 0.1, 0.78] },
+    { "name": "Target1", "type": "float", "count": 4, "values": [-4.9, 0.35, 7.0, 1.0] },
+    { "name": "Source2", "type": "float", "count": 3, "values": [-0.5, 5.1, 2.5] },
+    { "name": "Normal2", "type": "float", "count": 3, "values": [-0.22, 0.15, 0.96] },
+    { "name": "Target2", "type": "float", "count": 4, "values": [-2.6, 0.35, 9.2, 1.0] },
+    { "name": "Source3", "type": "float", "count": 3, "values": [-2.3, 4.9, 1.1] },
+    { "name": "Normal3", "type": "float", "count": 3, "values": [-0.9, 0.1, 0.43] },
+    { "name": "Target3", "type": "float", "count": 4, "values": [0.0, 0.35, 10.2, 1.0] },
+    { "name": "Source4", "type": "float", "count": 3, "values": [-2.3, 4.4, -1.1] },
+    { "name": "Normal4", "type": "float", "count": 3, "values": [-0.9, -0.08, -0.43] },
+    { "name": "Target4", "type": "float", "count": 4, "values": [2.6, 0.35, 9.2, 1.0] },
+    { "name": "Source5", "type": "float", "count": 3, "values": [-0.5, 4.2, -2.5] },
+    { "name": "Normal5", "type": "float", "count": 3, "values": [-0.22, -0.15, -0.96] },
+    { "name": "Target5", "type": "float", "count": 4, "values": [4.9, 0.35, 7.0, 1.0] },
+    { "name": "Source6", "type": "float", "count": 3, "values": [1.6, 4.3, -2.0] },
+    { "name": "Normal6", "type": "float", "count": 3, "values": [0.62, -0.1, -0.78] },
+    { "name": "Target6", "type": "float", "count": 4, "values": [6.8, 0.35, 4.2, 1.0] }
+  ]
+}

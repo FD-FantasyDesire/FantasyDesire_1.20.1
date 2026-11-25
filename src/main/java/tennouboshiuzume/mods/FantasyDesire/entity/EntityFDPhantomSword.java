@@ -163,8 +163,29 @@ public class EntityFDPhantomSword extends EntityAbstractSummonedSword implements
     private boolean bursting;
     // 已包含全部倍率的浮点伤害，仅服务端结算使用；旧弹体默认沿用原计算方式。
     private boolean calculatedDamage;
+    @Nullable
+    private tennouboshiuzume.mods.FantasyDesire.utils.FDDamageSnapshot damageSnapshot;
+    private float snapshotRatio = 1.0F;
+    private float maxHealthPercent = 0.0F;
     private float outputDamageScale = 1f;
     private long hardDeadline = -1;
+
+    public void setMaxHealthPercent(float pct) {
+        maxHealthPercent = Float.isFinite(pct) && pct > 0.0F ? Mth.clamp(pct, 0.0F, 10.0F) : 0.0F;
+    }
+
+    public float getMaxHealthPercent() {
+        return maxHealthPercent;
+    }
+
+    @Nullable
+    public tennouboshiuzume.mods.FantasyDesire.utils.FDDamageSnapshot getDamageSnapshot() {
+        return damageSnapshot;
+    }
+
+    public float getSnapshotRatio() {
+        return snapshotRatio;
+    }
 
     public void setOutputDamageScale(float scale) {
         outputDamageScale = Float.isFinite(scale) ? Mth.clamp(scale, 0, 1) : 1;
@@ -635,7 +656,7 @@ public class EntityFDPhantomSword extends EntityAbstractSummonedSword implements
         }
 
         targetEntity.invulnerableTime = 0;
-        float damageValue = getImpactDamage();
+        float damageValue = getImpactDamage(targetEntity);
         applyDamage(targetEntity, damagesource, damageValue, shooter, fireTime);
         if (this.entityData.get(EXP_RADIUS) > 0) {
             targetEntity.invulnerableTime = 0;
@@ -650,6 +671,26 @@ public class EntityFDPhantomSword extends EntityAbstractSummonedSword implements
     /** 范围型子类可在直击清免疫、点火等副作用之前接管已接受的碰撞。 */
     protected boolean handleAreaImpact(Entity target) {
         return false;
+    }
+
+    /** 直击时优先按施放期快照补算目标种族杀手附魔，并叠加可选的目标最大生命百分比伤害；无快照时沿用原有口径。 */
+    protected float getImpactDamage(@Nullable Entity target) {
+        float base = (damageSnapshot != null && !damageSnapshot.isEmpty())
+                ? damageSnapshot.damageAgainst(target, snapshotRatio)
+                : getImpactDamage();
+        if (maxHealthPercent > 0.0F && target != null) {
+            Entity resolved = target instanceof PartEntity<?> part ? part.getParent() : target;
+            if (resolved instanceof LivingEntity living) {
+                float maxHp = living.getMaxHealth();
+                if (Float.isFinite(maxHp) && maxHp > 0.0F) {
+                    double combined = (double) base + (double) maxHp * (double) maxHealthPercent;
+                    base = Double.isFinite(combined) && combined > 0.0D
+                            ? (float) Math.min(Float.MAX_VALUE, combined)
+                            : base;
+                }
+            }
+        }
+        return base;
     }
 
     /** 直击与子类范围结算共用相同伤害口径；最终输出缩放仍由 doHurt 执行一次。 */
@@ -706,6 +747,13 @@ public class EntityFDPhantomSword extends EntityAbstractSummonedSword implements
         tag.putFloat("FDOutputDamageScale", outputDamageScale);
         tag.putLong("FDHardDeadline", hardDeadline);
         tag.putBoolean("FDCalculatedDamage", calculatedDamage);
+        if (damageSnapshot != null && !damageSnapshot.isEmpty()) {
+            tag.put("FDDamageSnapshot", damageSnapshot.toTag());
+            tag.putFloat("FDSnapshotRatio", snapshotRatio);
+        }
+        if (maxHealthPercent > 0.0F) {
+            tag.putFloat("FDMaxHealthPct", maxHealthPercent);
+        }
         tag.putInt("FDAge", this.tickCount);
         tag.putInt("DelayTicks", this.entityData.get(DELAY_TICKS));
         tag.putInt("SeekDelay", this.entityData.get(SEEK_DELAY));
@@ -756,6 +804,17 @@ public class EntityFDPhantomSword extends EntityAbstractSummonedSword implements
         if (tag.contains("FDOutputDamageScale")) setOutputDamageScale(tag.getFloat("FDOutputDamageScale"));
         hardDeadline = tag.contains("FDHardDeadline") ? tag.getLong("FDHardDeadline") : -1;
         calculatedDamage = tag.getBoolean("FDCalculatedDamage");
+        if (tag.contains("FDDamageSnapshot", Tag.TAG_COMPOUND)) {
+            tennouboshiuzume.mods.FantasyDesire.utils.FDDamageSnapshot loaded =
+                    tennouboshiuzume.mods.FantasyDesire.utils.FDDamageSnapshot.fromTag(tag.getCompound("FDDamageSnapshot"));
+            float loadedRatio = tag.contains("FDSnapshotRatio", Tag.TAG_ANY_NUMERIC) ? tag.getFloat("FDSnapshotRatio") : 1.0F;
+            damageSnapshot = loaded.isEmpty() ? null : loaded;
+            snapshotRatio = Float.isFinite(loadedRatio) && loadedRatio > 0.0F ? loadedRatio : 1.0F;
+        } else {
+            damageSnapshot = null;
+            snapshotRatio = 1.0F;
+        }
+        setMaxHealthPercent(tag.contains("FDMaxHealthPct", Tag.TAG_ANY_NUMERIC) ? tag.getFloat("FDMaxHealthPct") : 0.0F);
         if (tag.contains("FDAge", Tag.TAG_ANY_NUMERIC))
             this.tickCount = Math.max(0, tag.getInt("FDAge"));
         if (tag.contains("DelayTicks", Tag.TAG_ANY_NUMERIC))
@@ -1267,6 +1326,23 @@ public class EntityFDPhantomSword extends EntityAbstractSummonedSword implements
     public void setCalculatedDamage(double damage) {
         setDamage(Double.isFinite(damage) && damage >= 0 && damage <= Float.MAX_VALUE ? damage : 0);
         calculatedDamage = true;
+        damageSnapshot = null;
+        snapshotRatio = 1.0F;
+    }
+
+    /**
+     * 写入施放期伤害快照与技能倍率，命中时自动补算目标种族杀手附魔，并随 NBT 保存。
+     */
+    public void setSnapshotDamage(@Nullable tennouboshiuzume.mods.FantasyDesire.utils.FDDamageSnapshot snapshot,
+            float ratio) {
+        if (snapshot == null || snapshot.isEmpty() || !Float.isFinite(ratio) || ratio <= 0.0F) {
+            setCalculatedDamage(0.0D);
+            return;
+        }
+        setDamage(snapshot.damage(ratio));
+        calculatedDamage = true;
+        damageSnapshot = snapshot;
+        snapshotRatio = ratio;
     }
 
     public String getDamageType() {

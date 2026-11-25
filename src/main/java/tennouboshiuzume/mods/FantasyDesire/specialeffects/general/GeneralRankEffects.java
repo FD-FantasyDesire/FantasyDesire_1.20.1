@@ -2,6 +2,7 @@ package tennouboshiuzume.mods.FantasyDesire.specialeffects.general;
 
 import mods.flammpfeil.slashblade.capability.concentrationrank.CapabilityConcentrationRank;
 import mods.flammpfeil.slashblade.capability.concentrationrank.IConcentrationRank;
+import mods.flammpfeil.slashblade.item.ItemSlashBlade;
 import mods.flammpfeil.slashblade.registry.specialeffects.SpecialEffect;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
@@ -13,6 +14,7 @@ import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import net.minecraftforge.event.entity.living.LivingEquipmentChangeEvent;
 import net.minecraftforge.event.entity.living.LivingEvent;
 import net.minecraftforge.event.entity.player.AttackEntityEvent;
+import net.minecraftforge.event.server.ServerStoppedEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
@@ -89,6 +91,13 @@ public final class GeneralRankEffects {
 
     static void refresh(LivingEntity entity) {
         ItemStack held = entity.getMainHandItem();
+        if (!(held.getItem() instanceof ItemSlashBlade)) {
+            if (HELD_BLADES.remove(entity) != null || ShinEffect.stacks(entity) > 0 || MangEffect.stacks(entity) > 0) {
+                ShinEffect.clear(entity);
+                MangEffect.clear(entity);
+            }
+            return;
+        }
         ItemStack previous = HELD_BLADES.put(entity, held);
         // 比较实际物品栈引用，耐久、连段和 NBT 修改不会被当作换刀；弱键不保留卸载实体。
         if (previous != null && previous != held) {
@@ -105,17 +114,36 @@ public final class GeneralRankEffects {
         if (entity.level().isClientSide()) {
             return;
         }
+        // 快速短路：绝大多数生物未持拔刀剑且无历史状态，跳过全部属性与能力查询。
+        if (!(entity.getMainHandItem().getItem() instanceof ItemSlashBlade) && !HELD_BLADES.containsKey(entity)) {
+            if (ShinEffect.stacks(entity) == 0 && MangEffect.stacks(entity) == 0) {
+                return;
+            }
+        }
         refresh(entity);
+        if (!HELD_BLADES.containsKey(entity)) {
+            return;
+        }
+        boolean dirty = false;
         if (entity.tickCount % 5 == 0) {
             ShinEffect.tryStack(entity);
             MangEffect.tryStack(entity);
+            dirty = true;
         }
         int shinStrength = ShinEffect.stacks(entity);
         // 时间单位为游戏 tick，每 20 tick 结算一次，避免逐 tick 发送评分同步包。
         if (shinStrength > 0 && entity.tickCount % 20 == 0) {
             consume(entity, (long) shinStrength * FDConfig.SHIN.rankCostPerStack.get());
+            dirty = true;
         }
-        refresh(entity);
+        if (dirty) {
+            refresh(entity);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onServerStopped(ServerStoppedEvent event) {
+        HELD_BLADES.clear();
     }
 
     @SubscribeEvent

@@ -40,7 +40,7 @@ public final class PureSnowLightningEvents {
         for (BladeStandEntity stand : stands) {
             ItemStack blade = stand.getItem();
             ISlashBladeState state = CapabilityUtils.getBladeState(blade);
-            if (!state.hasSpecialEffect(FDSpecialEffectsRegistry.RainbowFlux.getId()))
+            if (state == null || !state.hasSpecialEffect(FDSpecialEffectsRegistry.RainbowFlux.getId()))
                 continue;
             BlockPos beaconPos = stand.blockPosition().below();
             BlockState blockState = stand.level().getBlockState(beaconPos);
@@ -49,7 +49,7 @@ public final class PureSnowLightningEvents {
             ItemStack targetBlade = FantasyDesire.getBladeAsRegistry(stand.level(),
                     FantasySlashBladeBuiltInRegistry.PureSnow);
             ISlashBladeState targetState = CapabilityUtils.getBladeState(targetBlade);
-            if (state.getTranslationKey().equals(targetState.getTranslationKey()))
+            if (targetState != null && state.getTranslationKey().equals(targetState.getTranslationKey()))
                 continue;
             stand.setItem(ItemUtils.dataBakeBlade(blade, targetBlade));
             for (int i = 0; i < 27; i++) {

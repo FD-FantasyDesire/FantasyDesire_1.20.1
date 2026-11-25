@@ -70,18 +70,42 @@ public class ChikeFlareEffects {
         float counterProgress = Mth.clamp(chargeRatio / SOUL_SHIELD.counterChanceCapRatio(), 0.0f, 1.0f);
         float counterChance = SOUL_SHIELD.counterChanceMin()
                 + counterProgress * (SOUL_SHIELD.counterChanceMax() - SOUL_SHIELD.counterChanceMin());
+        counterChance = SealedFateSanctum.modifySoulShieldChance(player, counterChance);
         CapabilityUtils.addSpecialCharge(fdState, SOUL_SHIELD.counterFixedCharge());
         if (!MathUtils.RandomCheck(counterChance))
             return;
         Vec3 VecToAttacker = VecMathUtils.calculateDirectionVec(player, attacker);
         float[] YP = VecMathUtils.getYawPitchFromVec(VecToAttacker);
-        // 自动反击
+        // 自动反击：采用 百分比 + 武器倍率 + 来袭反伤 统合次元结算
         attacker.playSound(SoundEvents.SHIELD_BLOCK, 0.5F, 2.0F);
         AddonSlashUtils.doAddonFDSlash(player, random.nextInt(180), YP[0], YP[1], 0x00FFFF, 0, VecToAttacker,
-                false, false, SOUL_SHIELD.counterSuccessDamageRatio() * event.getAmount(), KnockBacks.cancel, 1.5f, 60,
+                false, false, SOUL_SHIELD.counterWeaponRatio(), KnockBacks.cancel, 1.5f, 60,
                 FDDamageSource.DIMENSION.location().toString());
+        float extraCounterDamage = attacker.getMaxHealth() * SOUL_SHIELD.counterHealthPercent()
+                + event.getAmount() * SOUL_SHIELD.counterSuccessDamageRatio();
+        float remoteWeaponAdded = 0.0F;
+        // 远程攻击者超出反击刀光覆盖范围时，补足武器倍率部分使远近反击口径一致
+        if (player.distanceToSqr(attacker) > 20.25D) {
+            remoteWeaponAdded = FDDamageCalculator.direct(player, attacker, SOUL_SHIELD.counterWeaponRatio(), false);
+            extraCounterDamage += remoteWeaponAdded;
+        }
+        ChikeFlareDamageLog.logPanelBreakdown(player, "灵魂之盾·防反");
+        ChikeFlareDamageLog.logSoulShieldCounter(player, attacker, event.getAmount(),
+                SOUL_SHIELD.counterSuccessDamageRatio(), SOUL_SHIELD.counterWeaponRatio(),
+                remoteWeaponAdded, SOUL_SHIELD.counterHealthPercent(), extraCounterDamage);
+        if (Float.isFinite(extraCounterDamage) && extraCounterDamage > 0.0F && player.level() instanceof ServerLevel serverLevel) {
+            int prevInvuln = attacker.invulnerableTime;
+            attacker.invulnerableTime = 0;
+            try {
+                attacker.hurt(FDDamageSource.entityDamageSource(serverLevel, FDDamageSource.DIMENSION, player),
+                        extraCounterDamage);
+            } finally {
+                attacker.invulnerableTime = prevInvuln;
+            }
+        }
         int chargeAmount = (int) (event.getAmount());
         CapabilityUtils.addSpecialCharge(fdState, Math.min(chargeAmount, SOUL_SHIELD.counterSuccessChargeCap()));
+        SealedFateSanctum.onSoulShieldParry(player, attacker, ctx.state, fdState);
         event.setCanceled(true);
     }
 
@@ -173,17 +197,23 @@ public class ChikeFlareEffects {
             return;
         ISlashBladeState state = ctx.state;
         IFantasySlashBladeState fdState = ctx.fantasyState;
+        LivingEntity target = event.getTarget();
+        // 保存神域激活期间由神域接管回魂、无门槛耗魂暴君触发及 ≥6 钉双枪齐落
+        if (SealedFateSanctum.handleTyrantOnHit(player, target, state, fdState, ctxCheat != null)) {
+            return;
+        }
         if (CapabilityUtils.getSpecialChargePercentage(fdState) < TYRANT_STRIKE.triggerRatio() && ctxCheat == null)
             return;
         int consumeAmount = Mth.ceil(fdState.getMaxSpecialCharge() * TYRANT_STRIKE.consumeRatio());
         if (!CapabilityUtils.tryConsumeSpecialCharge(fdState, consumeAmount) && ctxCheat == null)
             return;
-        LivingEntity target = event.getTarget();
         RandomSource random = target.getRandom();
-        // 8% + 消耗的灵魂 * 0.25 + 1 配置默认值
-        float damage = target.getMaxHealth() * TYRANT_STRIKE.healthPercent()
-                + consumeAmount * TYRANT_STRIKE.chargeDamageScale();
-        spawnTyrantStrikePhantomSword(player, target, state, random, damage + TYRANT_STRIKE.phantomDamage());
+        FDDamageSnapshot snapshot = FDDamageCalculator.snapshot(player);
+        ChikeFlareDamageLog.logPanelBreakdown(player, "暴君一击");
+        EntityFDSpearPhantomSword spear = spawnTyrantStrikePhantomSword(player, target, state, random,
+                snapshot, TYRANT_STRIKE.weaponDamageRatio(), TYRANT_STRIKE.healthPercent(),
+                TYRANT_STRIKE.pinDurationTicks());
+        spear.setDebugSourceLabel("普通暴君一击");
     }
 
     // SA 鞘翅滑翔 联动 彗星猛击
@@ -198,30 +228,33 @@ public class ChikeFlareEffects {
             return;
         if (entity.level().isClientSide())
             return;
-        // 保留撞击伤害作为猛击倍率，但不承受该次坠落或撞墙伤害。
-        float impactDamage = event.getAmount();
+        // 保留撞击伤害作为猛击加值，但不承受该次坠落或撞墙伤害。
+        float impactDamage = Float.isFinite(event.getAmount()) ? Math.max(0.0F, event.getAmount()) : 0.0F;
         event.setCanceled(true);
         CapabilityUtils.BladeContext ctx = CapabilityUtils.SEConditionMatcher.of(entity)
                 .allowBothHands()
                 .requireTranslation("item.fantasydesire.chikeflare")
                 .match();
-        float weaponDamage = 0;
-        if (ctx != null) {
-            weaponDamage = (ctx.state.getBaseAttackModifier() + ctx.state.getAttackAmplifier())
-                    * COMET_ELYTRA.clashWeaponDamageMult();
-        }
+        FDDamageSnapshot snapshot = ctx != null ? FDDamageCalculator.snapshot(entity) : FDDamageSnapshot.EMPTY;
         float explosionRadius = COMET_ELYTRA.clashExplosionRadius();
         ServerLevel serverLevel = (ServerLevel) entity.level();
 
-        // 使该范围内敌人受到体力值上限10%+ 本次撞击伤害 + weaponDamage的次元伤害
+        // 使该范围内敌人受到 目标最大生命百分比 + 本次撞击伤害 + 统一基准伤害×倍率 的次元伤害，并降下钉地长枪
         List<LivingEntity> enemies = FDTargetSelector.getNearbyLivingEntities(entity, explosionRadius, false, null);
+        if (!enemies.isEmpty()) {
+            ChikeFlareDamageLog.logPanelBreakdown(entity, "彗星猛击");
+        }
         for (LivingEntity target : enemies) {
-            float damage = target.getMaxHealth() * COMET_ELYTRA.clashHealthPercent() + impactDamage
-                    + weaponDamage;
+            float weaponDamage = snapshot.damageAgainst(target, COMET_ELYTRA.clashWeaponDamageMult());
+            float damage = target.getMaxHealth() * COMET_ELYTRA.clashHealthPercent() + impactDamage + weaponDamage;
+            ChikeFlareDamageLog.logCometClash(entity, target, impactDamage,
+                    COMET_ELYTRA.clashWeaponDamageMult(), weaponDamage, COMET_ELYTRA.clashHealthPercent(), damage);
             target.hurt(FDDamageSource.entityDamageSource(serverLevel, FDDamageSource.DIMENSION, entity), damage);
             if (ctx != null) {
-                spawnTyrantStrikePhantomSword(entity, target, ctx.state, target.getRandom(),
-                        target.getMaxHealth() * COMET_ELYTRA.clashHealthPercent() + impactDamage + weaponDamage);
+                EntityFDSpearPhantomSword spear = spawnTyrantStrikePhantomSword(entity, target, ctx.state, target.getRandom(),
+                        snapshot, TYRANT_STRIKE.weaponDamageRatio(), COMET_ELYTRA.clashHealthPercent(),
+                        TYRANT_STRIKE.pinDurationTicks());
+                spear.setDebugSourceLabel("彗星猛击钉枪");
             }
         }
         serverLevel.playSound(null, entity.blockPosition(), SoundEvents.GENERIC_EXPLODE, SoundSource.PLAYERS, 2, 1);
@@ -230,49 +263,67 @@ public class ChikeFlareEffects {
         ParticleUtils.sendForceParticles(serverLevel, particleOptions,
                 entity.getX(), entity.getY() + 0.1, entity.getZ(), 1, 0, 0, 0, 0, 64.0);
         entity.removeEffect(FDPotionEffects.COMET_ELYTRA.get());
+        // SA 连携：滑翔彗星猛击落回保存神域时，赋予应许落槌乘区并提前引爆终幕审判
+        SealedFateSanctum.tryTriggerCometFinale(entity, enemies);
     }
 
-    public static void spawnTyrantStrikePhantomSword(Player player, LivingEntity target, ISlashBladeState state,
-            RandomSource random, double damage) {
-        float yaw = (float) random.nextInt(360);
-        float pitch = 90f + (float) (random.nextGaussian() * 5f);
+    public static EntityFDSpearPhantomSword spawnTyrantStrikePhantomSword(Player player, LivingEntity target,
+            ISlashBladeState state, RandomSource random, FDDamageSnapshot snapshot,
+            float weaponRatio, float healthPercent, int pinDurationTicks) {
+        float azimuthDeg = random.nextFloat() * 360.0F;
+        // 保持 68°~82° 俯仰斜角落下，使多根长枪钉地时自然交错成神枪刑架
+        float elevationDeg = Mth.clamp(75.0F + (float) (random.nextGaussian() * 4.0D), 66.0F, 83.0F);
         float roll = (float) (random.nextInt(360) - 180);
-        Vec3 basePos = new Vec3(0, 0, 1);
-        Vec3 spawnPos = target.position().add(0, target.getBbHeight() / 2, 0)
-                .add(basePos
-                        .xRot((float) Math.toRadians(pitch))
-                        .yRot((float) Math.toRadians(yaw))
-                        .scale(30f));
-        Vec3 lookVec = target.position().add(0, target.getBbHeight() / 2, 0).subtract(spawnPos).normalize();
-        float lookYaw = (float) (Math.atan2(-lookVec.x, lookVec.z) * (180f / Math.PI));
-        float lookPitch = (float) (Math.asin(-lookVec.y) * (180f / Math.PI));
+        double elevRad = Math.toRadians(elevationDeg);
+        double azimRad = Math.toRadians(azimuthDeg);
+        double spawnDist = 26.0D;
+        double horiz = Math.cos(elevRad) * spawnDist;
+        Vec3 targetCenter = target.position().add(0.0D, target.getBbHeight() * 0.5D, 0.0D);
+        Vec3 spawnPos = targetCenter.add(
+                Math.sin(azimRad) * horiz,
+                Math.sin(elevRad) * spawnDist,
+                Math.cos(azimRad) * horiz);
+
+        Vec3 lookVec = targetCenter.subtract(spawnPos).normalize();
+        // PhantomSwordBehaviors.WORLD 会将 StandbyYawPitch 取反写入实体旋转，因此此处须传入取反前的正俯角与原版偏航角
+        float standbyYaw = (float) Math.toDegrees(Math.atan2(-lookVec.x, lookVec.z));
+        float standbyPitch = (float) Math.toDegrees(Math.asin(Mth.clamp(-lookVec.y, -1.0D, 1.0D)));
+
+        int spearColor = random.nextBoolean() ? 0xFFFF00 : 0x00FFFF;
+        if (state != null && state.getColorCode() != 0 && state.getColorCode() != 0xFFFF00) {
+            spearColor = state.getColorCode();
+        }
         FlatSpreadingRingParticleOptions particleOptions = new FlatSpreadingRingParticleOptions(
-                0xFFFF00, 3, 0.5f, 5);
+                spearColor, 2.6F, 0.45F, 6);
         ParticleUtils.sendForceParticles((ServerLevel) player.level(),
-                particleOptions, spawnPos.x, spawnPos.y + 0.1, spawnPos.z, 1, 0, 0,
-                0, 0, 64.0);
+                particleOptions, spawnPos.x, spawnPos.y + 0.05D, spawnPos.z, 1, 0, 0,
+                0, 0, 64.0D);
+
         EntityFDSpearPhantomSword ss = new EntityFDSpearPhantomSword(
                 FDEntitys.FDSpearPhantomSword.get(), player.level());
         ss.setIsCritical(false);
         ss.setOwner(player);
-        ss.setColor(state.getColorCode());
+        ss.setColor(spearColor);
         ss.setRoll(roll);
-        ss.setDamage(damage);
-        ss.setSpeed(5);
+        ss.setSnapshotDamage(snapshot, weaponRatio);
+        ss.setMaxHealthPercent(healthPercent);
+        ss.setPinDurationTicks(pinDurationTicks);
+        ss.setSpeed(5.0F);
         ss.setStandbyMode(EntityFDPhantomSword.StandbyMode.WORLD);
         ss.setMovingMode(EntityFDPhantomSword.MovingMode.SEEK);
         ss.setDamageType(FDDamageSource.DIMENSION.location().toString());
-        ss.setSeekAngle(36);
+        ss.setSeekAngle(36.0F);
         ss.setDelay(100);
         ss.setDelayTicks(0);
         ss.setNoClip(true);
         ss.setHasTail(true);
-        ss.setScale(target.getBbHeight());
+        ss.setScale(Mth.clamp(target.getBbHeight() * 0.85F, 1.15F, 3.2F));
         ss.setTargetId(target.getId());
-        ss.setStandbyYawPitch(lookYaw, lookPitch);
+        ss.setStandbyYawPitch(standbyYaw, standbyPitch);
         ss.setPos(spawnPos);
         ss.tryInit();
         player.level().addFreshEntity(ss);
+        return ss;
     }
 
     private static LivingEntity getLivingAttacker(DamageSource source, Player player) {

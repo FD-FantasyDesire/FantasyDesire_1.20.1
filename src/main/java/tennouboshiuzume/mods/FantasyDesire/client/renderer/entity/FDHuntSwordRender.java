@@ -49,7 +49,8 @@ public class FDHuntSwordRender<T extends EntityFDHuntSword> extends EntityRender
 
         matrixStack.pushPose();
         Entity shooter = entity.getShooter();
-        if (shooter != null && entity.getStandbyMode().equals("PLAYER") && !entity.getFired()) {
+        if (shooter != null && entity.getStandbyMode() == EntityFDHuntSword.StandbyMode.PLAYER
+                && !entity.getFired()) {
             double sX = Mth.lerp(partialTicks, shooter.xo, shooter.getX());
             double sY = Mth.lerp(partialTicks, shooter.yo, shooter.getY());
             double sZ = Mth.lerp(partialTicks, shooter.zo, shooter.getZ());

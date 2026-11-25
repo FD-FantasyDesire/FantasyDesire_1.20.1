@@ -5,25 +5,32 @@
     "width": 12,
     "height": 4,
     "depth": 3,
-    "copies": 1208
+    "copies": 2592,
+    "instances": [
+      { "translation": [0, -1.5, 0] }
+    ]
   },
   "quadStage": "before_entities",
   "scale": 1.0,
+  "textures": {
+    "IceSheetSampler": "fantasydesire:textures/vfx/overcold/ice_sheet.png",
+    "FrostRibbonSampler": "fantasydesire:textures/vfx/overcold/frost_ribbon.png"
+  },
   "state": {
     "depthTest": true,
-    "depthWrite": false,
+    "depthWrite": true,
     "cull": false
   },
   "scene": {
     "terrain": true,
     "entity": true,
     "background": true,
-    "terrainRadius": 17
+    "terrainRadius": 24
   },
   "camera": {
     "yaw": 75,
     "pitch": 30,
-    "distance": 38,
+    "distance": 42,
     "fov": 58
   },
   "bindings": {
@@ -31,22 +38,14 @@
     "CameraPosition": "camera_position"
   },
   "uniforms": {
-    "Age": 1.55,
-    "PropagationTime": 0.85,
+    "Age": 1.65,
+    "PropagationTime": 1.0,
     "GrowthTime": 0.3,
     "DisappearanceStart": 3.8,
     "DisappearanceDuration": 1.2,
     "Seed": 924553,
     "Mode": 0,
-    "CenterPoint": [
-      0.0,
-      0.04,
-      0.0
-    ],
-    "Direction": [
-      1.0,
-      0.0,
-      0.0
-    ]
+    "CenterPoint": [-14.0, 0.04, 0.0],
+    "Direction": [1.0, 0.0, 0.0]
   }
 }

@@ -2,91 +2,58 @@
 
 in vec4 vertexColor;
 in vec2 texCoord0;
-
-uniform float Time;
-uniform float Opacity;
-uniform float FlowSpeed;
-uniform float LumpScale;
-uniform float FilamentIntensity;
-uniform vec4 CoreColor;
+uniform float Time;     // 秒
+uniform float Phase;    // 由束槽和目标共同决定
+uniform float Distance; // 格
 uniform vec4 FlowColor;
-uniform vec4 EdgeColor;
-
 out vec4 fragColor;
 
-float hash(vec2 p) {
-    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+float profile(float offset, float width) {
+    float aa = clamp(fwidth(offset) * 0.62, 0.018, 0.24);
+    return 1.0 - smoothstep(max(0.0, width - aa), width + aa, abs(offset));
 }
 
-float noise(vec2 p) {
-    vec2 i = floor(p);
-    vec2 f = fract(p);
-    vec2 u = f * f * (3.0 - 2.0 * f);
-    return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x),
-            mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
+float knot(float n) {
+    return fract(sin(n * 127.1 + Phase * 13.7) * 43758.5453);
 }
 
-float fbm(vec2 p) {
-    float v = 0.0;
-    float a = 0.55;
-    for (int i = 0; i < 3; ++i) {
-        v += a * noise(p);
-        p = p * 1.83 + vec2(9.7, 4.1);
-        a *= 0.43;
-    }
-    return v;
+float zigzag(float x) {
+    float i = floor(x);
+    return mix(knot(i), knot(i + 1.0), fract(x)) * 2.0 - 1.0;
 }
 
 void main() {
-    float u = clamp(texCoord0.x, 0.0, 1.0);
-    float side = texCoord0.y * 2.0 - 1.0;
-    float edgeDistance = abs(side);
-
-    float feather = smoothstep(1.0, 0.18, edgeDistance);
-    float inner = smoothstep(0.58, 0.0, edgeDistance);
-    float rim = smoothstep(0.98, 0.48, edgeDistance) * (1.0 - inner * 0.58);
-    if (feather <= 0.002) {
-        discard;
+    float u = texCoord0.x;
+    float layer = floor(texCoord0.y * 0.5);
+    float across = (texCoord0.y - layer * 2.0) * 2.0 - 1.0;
+    float travel = u * Distance;
+    float envelope = 1.0 - smoothstep(0.73, 1.0, abs(across));
+    float pulse = pow(0.5 + 0.5 * sin(travel * 2.4 - Time * 22.0 + Phase), 5.0);
+    vec3 tint = FlowColor.rgb;
+    vec3 energy;
+    if (layer < 0.5) {
+        // 连续的实体电浆，弯曲来自几何；只让内部亮度向目标输运。
+        float tip = smoothstep(0.92, 1.0, u);
+        float body = profile(across, 0.29 + tip * 0.13);
+        float halo = 1.0 - smoothstep(0.0, 0.89, abs(across));
+        float white = profile(across, 0.102 + 0.07 * tip);
+        energy = tint * (body * (1.08 + 0.28 * pulse) + halo * 0.48)
+                + mix(tint, vec3(1.0), 0.44) * white * (0.31 + 0.54 * pulse + 0.39 * tip);
+    } else {
+        // 保留旧桥的折线和流动脉冲，但两条细弧现在沿同一根主束的绕线几何前进。
+        float track = travel * (0.68 + 0.12 * layer) - Time * (4.3 + 0.9 * layer) + Phase;
+        float packet = fract(track);
+        float gate = smoothstep(0.05, 0.21, packet) * (1.0 - smoothstep(0.56, 0.98, packet));
+        gate *= mix(0.55, 1.0, knot(floor(track) + 31.0 * layer));
+        float kink = zigzag(travel * 3.8 - Time * 10.0 + layer * 17.0) * 0.34 * sin(u * 3.14159265);
+        float line = profile(across - kink, 0.168);
+        float halo = profile(across - kink, 0.51);
+        float coreFlash = (1.0 - smoothstep(0.0, 0.16, u)) * (0.25 + pulse * 0.35);
+        energy = (mix(tint, vec3(1.0), 0.86) * line * 1.62 + tint * halo * 0.37)
+                * (gate * (0.91 + 0.26 * pulse) + coreFlash);
     }
-
-    float t = Time * max(FlowSpeed, 0.001);
-    vec2 flowUv = vec2(u * max(LumpScale, 0.1) - t * 0.42, side * 1.35);
-    float low = fbm(flowUv + vec2(0.0, sin(u * 5.3 - t) * 0.18));
-    float low2 = fbm(flowUv * 0.53 + vec2(t * 0.13, -t * 0.08) + vec2(4.2, 8.1));
-    float lump = smoothstep(0.38, 0.88, low * 0.72 + low2 * 0.48);
-    float ferroPulse = 0.5 + 0.5 * sin(u * 18.0 - t * 4.6 + low * 5.2);
-    float bead = pow(clamp(0.58 * lump + 0.42 * ferroPulse, 0.0, 1.0), 1.65);
-
-    float strandA = 1.0 - abs(fract(u * 6.8 - t * 0.88 + low * 0.34) * 2.0 - 1.0);
-    float strandB = 1.0 - abs(fract(u * 11.0 - t * 1.27 + low2 * 0.25 + side * 0.12) * 2.0 - 1.0);
-    float filaments = (pow(strandA, 7.0) * 0.68 + pow(strandB, 10.0) * 0.38) * inner;
-
-    float coreEnd = 1.18 - smoothstep(0.0, 0.16, u) * 0.18;
-    float targetGrip = 0.86 + smoothstep(0.78, 1.0, u) * 0.18;
-    float endIntensity = coreEnd * targetGrip;
-
-    vec3 whiteHot = mix(CoreColor.rgb, vec3(1.0), 0.28);
-    vec3 hotFlow = mix(FlowColor.rgb, vec3(1.0), 0.20);
-    vec3 brightFlow = max(FlowColor.rgb, vec3(0.02));
-    vec3 edgeTint = max(EdgeColor.rgb, vec3(0.04));
-    vec3 filamentTint = mix(FlowColor.rgb, vec3(1.0), 0.42);
-
-    vec3 bodyColor = mix(brightFlow, hotFlow, clamp(lump * 0.85 + inner * 0.35, 0.0, 1.0));
-    bodyColor = mix(bodyColor, filamentTint, filaments * 0.55);
-    bodyColor = mix(bodyColor, edgeTint, rim * (0.28 + low2 * 0.28));
-    vec3 color = bodyColor * (0.72 + bead * 0.72 + rim * 0.24);
-    color += whiteHot * filaments * FilamentIntensity * 2.15;
-    color += hotFlow * inner * bead * 0.42;
-    color *= vertexColor.rgb * endIntensity;
-
-    float alpha = (feather * (0.42 + bead * 0.42) + filaments * 0.38 + rim * 0.18) * vertexColor.a * Opacity;
-    alpha *= 0.80 + 0.20 * smoothstep(0.0, 0.08, u);
-    alpha *= 0.90 + 0.10 * smoothstep(1.0, 0.86, u);
-    alpha = clamp(alpha, 0.0, 1.0);
-    if (alpha < 0.004) {
-        discard;
-    }
-
-    fragColor = vec4(color, alpha);
+    float brightness = max(max(energy.r, energy.g), energy.b);
+    if (brightness * envelope < 0.006) discard;
+    fragColor = vec4((energy / brightness) * vertexColor.rgb,
+                     (1.0 - exp(-brightness)) * envelope * FlowColor.a * vertexColor.a);
 }
-

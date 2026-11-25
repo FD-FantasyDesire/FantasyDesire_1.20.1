@@ -53,16 +53,33 @@ public class FDAttackManager extends AttackManager {
     public static List<Entity> areaAttackScaled(LivingEntity playerIn, Consumer<LivingEntity> beforeHit,
             Vec3 center, Vec3 direction, double scale, float comboRatio, boolean forceHit, boolean resetHit,
             boolean mute, List<Entity> exclude, @Nullable DamageSource type) {
+        if (playerIn == null || center == null || !Double.isFinite(scale) || scale <= 0.0D) {
+            return Lists.newArrayList();
+        }
         double reach = TargetSelector.getResolvedReach(playerIn);
-        double scaledReach = reach * scale;
-        AABB aabb = playerIn.getBoundingBox();
-        if (direction.lengthSqr() > 1.0E-7) {
+        double scaledReach = Math.min(reach * scale, 128.0D);
+        // 判定中心以传入 center（斩击实体位置）为准，而非玩家位置。
+        AABB aabb = new AABB(center, center);
+        if (direction != null && direction.lengthSqr() > 1.0E-7) {
             aabb = aabb.move(direction.normalize().scale(reach * 0.5D)).inflate(scaledReach);
         } else {
             aabb = aabb.inflate(scaledReach * 2.0D);
         }
-        return areaAttack(playerIn, beforeHit, center, aabb.inflate(1.0D), scaledReach, comboRatio, forceHit,
-                resetHit, mute, exclude, type);
+        List<Entity> founds = Lists.newArrayList();
+        if (!playerIn.level().isClientSide()) {
+            founds = FDTargetSelector.getTargettableEntitiesAround(playerIn.level(), playerIn, center,
+                    aabb.inflate(1.0D), scaledReach);
+            if (exclude != null) {
+                founds.removeAll(exclude);
+            }
+            applyAreaHits(playerIn, beforeHit, founds, comboRatio, forceHit, resetHit, type);
+        }
+        if (!mute) {
+            playerIn.level().playSound(null, center.x, center.y, center.z,
+                    SoundEvents.PLAYER_ATTACK_SWEEP, SoundSource.PLAYERS, 0.5F,
+                    0.4F / (playerIn.getRandom().nextFloat() * 0.4F + 0.8F));
+        }
+        return founds;
     }
 
     private static List<Entity> areaAttack(LivingEntity playerIn, Consumer<LivingEntity> beforeHit, Vec3 soundPos,
@@ -75,16 +92,7 @@ public class FDAttackManager extends AttackManager {
             if (exclude != null) {
                 founds.removeAll(exclude);
             }
-            for (Entity entity : founds) {
-                if (entity instanceof LivingEntity living) {
-                    beforeHit.accept(living);
-                }
-                if (type != null) {
-                    doMeleeAttackWithSource(playerIn, entity, forceHit, resetHit, comboRatio, type);
-                } else {
-                    doMeleeAttack(playerIn, entity, forceHit, resetHit, comboRatio);
-                }
-            }
+            applyAreaHits(playerIn, beforeHit, founds, comboRatio, forceHit, resetHit, type);
         }
 
         if (!mute) {
@@ -95,20 +103,50 @@ public class FDAttackManager extends AttackManager {
         return founds;
     }
 
+    private static void applyAreaHits(LivingEntity playerIn, Consumer<LivingEntity> beforeHit, List<Entity> founds,
+            float comboRatio, boolean forceHit, boolean resetHit, @Nullable DamageSource type) {
+        for (Entity entity : founds) {
+            if (entity instanceof LivingEntity living) {
+                beforeHit.accept(living);
+            }
+            if (type != null) {
+                doMeleeAttackWithSource(playerIn, entity, forceHit, resetHit, comboRatio, type);
+            } else {
+                doMeleeAttack(playerIn, entity, forceHit, resetHit, comboRatio);
+            }
+        }
+    }
+
     public static void doMeleeAttackWithSource(LivingEntity attacker, Entity target, boolean forceHit, boolean resetHit,
             float comboRatio, @Nullable DamageSource type) {
-        doMeleeAttackWithSource(attacker, target, forceHit, resetHit, comboRatio, type, 0, amount -> { });
+        doManagedAttack((t) -> attacker.getMainHandItem().getCapability(ItemSlashBlade.BLADESTATE).ifPresent(state -> {
+            try {
+                state.setOnClick(true);
+                tennouboshiuzume.mods.FantasyDesire.damagesource.FDDamageSourceContext.withOverride(type,
+                        () -> AttackHelper.attack(attacker, t, comboRatio));
+            } finally {
+                state.setOnClick(false);
+            }
+        }), target, forceHit, resetHit);
+
+        ArrowReflector.doReflect(target, attacker);
+        TNTExtinguisher.doExtinguishing(target, attacker);
     }
 
     public static void doMeleeAttackWithSource(LivingEntity attacker, Entity target, boolean forceHit, boolean resetHit,
             float comboRatio, @Nullable DamageSource type, float flatBonus, java.util.function.DoubleConsumer actualDamage) {
+        if (flatBonus == 0.0F && actualDamage == null) {
+            doMeleeAttackWithSource(attacker, target, forceHit, resetHit, comboRatio, type);
+            return;
+        }
         doManagedAttack((t) -> attacker.getMainHandItem().getCapability(ItemSlashBlade.BLADESTATE).ifPresent(state -> {
             try {
                 state.setOnClick(true);
                 if (type == null) {
                     AttackHelper.attack(attacker, t, comboRatio);
                 } else {
-                    FDPlayerAttackHelper.attack(attacker, t, comboRatio, type, flatBonus, actualDamage);
+                    FDPlayerAttackHelper.attack(attacker, t, comboRatio, type, flatBonus,
+                            actualDamage != null ? actualDamage : amount -> { });
                 }
             } finally {
                 state.setOnClick(false);

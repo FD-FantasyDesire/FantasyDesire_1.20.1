@@ -1,139 +1,165 @@
 #version 150
+#moj_import <fantasydesire:fd_overcold_common.glsl>
 
 uniform sampler2D DepthSampler;
 uniform sampler2D BlockDepthSampler;
+uniform sampler2D IceSheetSampler;
+uniform sampler2D FrostRibbonSampler;
+uniform sampler2D SigilSampler;
+
 uniform mat4 InvViewProj;
 uniform vec3 PatternOrigin;
 uniform vec3 FieldCenter;
 uniform float FieldRadius;
-uniform float FieldTime; // 客户端游戏时间，单位 tick；下方乘 0.05 转为秒。
-uniform float FieldAge;  // 本次领域激活后的 tick，包含 partial tick。
-uniform float PulseRadius; // Java 维护的唯一波峰半径，单位：格；尾部离界才重置。
+uniform float FieldTime;      // 客户端游戏时间，单位 tick；乘 0.05 转为秒。
+uniform float FieldAge;       // 本次领域激活后的 tick，含 partialTick。
+uniform float PulseRadius;    // Java 维护的唯一外扩波峰半径，单位：格。
+uniform float StormStrength;  // 风暴强度 1.0 ~ 10.0，控制环流速度与能量微增。
 uniform vec2 DepthUvScale;
 
 in vec2 texCoord0;
 out vec4 fragColor;
 
-const vec3 ICE_BLUE = vec3(0.12, 0.46, 0.68);
-const vec3 ICE_LIGHT = vec3(0.48, 0.86, 1.0);
-const vec3 ICE_WHITE = vec3(0.82, 0.97, 1.0);
-
-vec3 hash33(vec3 p) {
-    p = fract(p * vec3(0.1031, 0.1030, 0.0973));
-    p += dot(p, p.yzx + 33.33);
-    return fract((p.xxy + p.yzz) * p.zyx);
-}
-
-// 固定在世界/球壳坐标上的结晶胞元；动画只改变亮度，不让裂纹像液体一样漂移。
-vec2 crystalCell(vec3 p) {
-    vec3 cell = floor(p);
-    vec3 local = fract(p);
-    float nearest = 100.0;
-    float secondNearest = 100.0;
-    for (int z = -1; z <= 1; ++z) {
-        for (int y = -1; y <= 1; ++y) {
-            for (int x = -1; x <= 1; ++x) {
-                vec3 offset = vec3(float(x), float(y), float(z));
-                vec3 delta = offset + 0.16 + hash33(cell + offset) * 0.68 - local;
-                float d = dot(delta, delta);
-                if (d < nearest) {
-                    secondNearest = nearest;
-                    nearest = d;
-                } else {
-                    secondNearest = min(secondNearest, d);
-                }
-            }
-        }
-    }
-    return vec2(sqrt(nearest), sqrt(secondNearest) - sqrt(nearest));
-}
+const float TAU = 6.28318530718;
 
 vec3 reconstructRelativePosition(vec2 uv, float depth) {
     vec4 p = InvViewProj * vec4(uv * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0);
     return p.xyz / (abs(p.w) < 0.000001 ? 0.000001 : p.w);
 }
 
-// 单个有限宽度波环，不对空间距离取 fract，任意领域半径都只会出现一波。
-vec2 outwardPulse(float radius) {
-    float distanceToRing = abs(radius - PulseRadius);
-    float envelope = smoothstep(0.0, 0.25, PulseRadius)
+mat2 rot2(float a) {
+    float c = cos(a), s = sin(a);
+    return mat2(c, -s, s, c);
+}
+
+// 单个有限宽度冰震脉冲波：前锋锐利霜白，尾迹带一缕极光靛紫棱镜色散。
+vec3 outwardPulse(float radius) {
+    float dist = radius - PulseRadius;
+    float absDist = abs(dist);
+    float env = smoothstep(0.0, 0.25, PulseRadius)
             * (1.0 - smoothstep(FieldRadius, FieldRadius + 1.2, PulseRadius))
-            * (1.0 - smoothstep(0.85, 1.2, distanceToRing));
-    return vec2(exp(-distanceToRing * distanceToRing * 32.0),
-            exp(-distanceToRing * distanceToRing * 2.2)) * envelope;
+            * (1.0 - smoothstep(0.90, 1.28, absDist));
+    float sharpCrest = exp(-absDist * absDist * 34.0);
+    float softWake = exp(-max(-dist, 0.0) * 2.6) * step(dist, 0.08);
+    float dispersion = exp(-pow(dist + 0.22, 2.0) * 18.0);
+    return vec3(sharpCrest, softWake, dispersion) * env;
 }
 
-float frostBranches(vec2 p, float pixelWidth) {
-    float branches = 0.0;
-    // 三组互成 60 度的主脉和短侧枝，作为冰花覆霜的细节。
-    for (int i = 0; i < 3; ++i) {
-        vec2 q = vec2(p.x * 0.5 - p.y * 0.8660254, p.x * 0.8660254 + p.y * 0.5);
-        p = q;
-        vec2 cell = fract(q * 1.7) - 0.5;
-        float stem = abs(cell.x);
-        float twig = abs(abs(cell.x) * 0.75 + cell.y - floor(cell.y * 4.0 + 0.5) * 0.25);
-        float line = min(stem, max(twig, abs(cell.x) - 0.24));
-        branches = max(branches, 1.0 - smoothstep(0.008, 0.024 + pixelWidth * 1.7, line));
-    }
-    return branches;
+// 三平面无缝采样离线烘焙冰层贴图，台阶与立柱侧面不产生 UV 拉伸。
+vec4 sampleTriplanarIce(vec3 worldPos, vec3 absNormal, float scale) {
+    vec3 w = pow(max(absNormal, vec3(0.0001)), vec3(4.0));
+    w /= max(w.x + w.y + w.z, 0.0001);
+    return texture(IceSheetSampler, worldPos.zy * scale) * w.x
+         + texture(IceSheetSampler, worldPos.xz * scale) * w.y
+         + texture(IceSheetSampler, worldPos.xy * scale) * w.z;
 }
 
-vec4 groundIce(vec3 position, vec3 normal, float pixelWidth) {
+vec4 groundPermafrost(vec3 position, vec3 normal, float pixelWidth, float time, float boost) {
     vec3 local = position - FieldCenter;
     float radius = max(FieldRadius, 0.001);
-    float distanceToCenter = length(local);
+    float dist3D = length(local);
     float radial = length(local.xz);
-    float birthRadius = min(radius, max(FieldAge, 0.0) * 0.05 * 9.0);
-    float reveal = 1.0 - smoothstep(birthRadius - 0.45, birthRadius, distanceToCenter);
-    if (reveal <= 0.0) return vec4(0.0);
+    float birthRadius = min(radius, max(FieldAge, 0.0) * 0.05 * 10.5);
+    if (dist3D > birthRadius + 0.08) return vec4(0.0);
 
-    vec3 pattern = PatternOrigin + position;
-    vec2 cell = crystalCell(pattern * 1.15);
-    float aa = min(pixelWidth * 1.15, 0.08);
-    float crack = 1.0 - smoothstep(0.014, 0.047 + aa, cell.y);
-    float crackGlow = exp(-cell.y * 14.0);
-    float facets = 1.0 - smoothstep(0.22, 0.85, cell.x);
-    float upward = smoothstep(0.45, 0.9, abs(normal.y));
-    float fern = frostBranches(pattern.xz, pixelWidth) * upward;
-    vec2 pulse = outwardPulse(radial);
-    float edge = abs(distanceToCenter - birthRadius);
-    float contact = exp(-edge * edge / max(0.018, pixelWidth * pixelWidth * 3.0));
-    float contactGlow = exp(-edge * edge * 5.0);
-    float underfoot = exp(-radial * radial * 0.8) * upward;
+    vec3 world = PatternOrigin + position;
+    vec3 absN = abs(normal);
+    vec4 iceMacro = sampleTriplanarIce(world, absN, 0.145);
+    vec4 iceFine  = sampleTriplanarIce(world + vec3(3.7, 1.3, -2.9), absN, 0.34);
 
-    float alpha = reveal * (0.28 + facets * 0.17 + fern * 0.07) * (0.65 + upward * 0.35);
-    vec3 ice = mix(ICE_BLUE, ICE_LIGHT, facets * 0.55 + fern * 0.15);
-    vec3 emission = ICE_LIGHT * (crackGlow * 0.10 + fern * 0.065 + pulse.y * 0.09);
-    emission += ICE_WHITE * crack * (0.16 + pulse.x * 0.72);
-    emission += ICE_LIGHT * pulse.x * (0.12 + fern * 0.18) * upward;
-    emission += ICE_WHITE * contact * 0.42 + ICE_LIGHT * contactGlow * 0.17;
-    emission += ICE_LIGHT * underfoot * (0.08 + pulse.y * 0.14);
-    return vec4(ice * alpha + emission * reveal, alpha);
+    // 外缘按结晶冰板不规则碎边收口，避免死板圆边
+    float edgeNoise = (iceMacro.a - 0.5) * 0.28;
+    float reveal = 1.0 - smoothstep(birthRadius - 0.42, birthRadius + 0.04, dist3D + edgeNoise);
+    if (reveal <= 0.002) return vec4(0.0);
+
+    float upward = smoothstep(0.42, 0.88, absN.y);
+    float crack = max(iceMacro.r, iceFine.r * 0.55);
+    float dendrite = iceFine.g * upward;
+    float caustic = mix(iceMacro.b, iceFine.b, 0.42);
+
+    // 施法者脚下中心至外围投射缓慢旋转的六芒永冻星盘
+    float sigilScale = clamp(radial / max(radius * 0.88, 1.2), 0.0, 1.2);
+    float sigilMask = 0.0;
+    float sigilDark = 0.0;
+    if (upward > 0.02 && sigilScale < 0.98) {
+        vec2 sigilUV = rot2(time * 0.14) * (local.xz / max(radius * 1.76, 2.4)) + 0.5;
+        vec4 sigil = texture(SigilSampler, sigilUV);
+        vec2 sigilInnerUV = rot2(-time * 0.24) * (local.xz / max(radius * 0.86, 1.4)) + 0.5;
+        float innerLines = all(greaterThan(sigilInnerUV, vec2(0.02))) && all(lessThan(sigilInnerUV, vec2(0.98)))
+                ? texture(SigilSampler, sigilInnerUV).r * 0.65 : 0.0;
+        sigilMask = (sigil.r + innerLines) * upward;
+        sigilDark = sigil.b * upward;
+    }
+
+    vec3 pulse = outwardPulse(radial);
+    float rimDist = abs(dist3D - birthRadius);
+    float perimeterFrost = exp(-rimDist * rimDist / max(0.022, pixelWidth * pixelWidth * 3.5));
+    float perimeterHalo  = exp(-rimDist * rimDist * 4.8);
+
+    // 极夜深蓝黑冰遮盖层：压暗浅灰石砖形成深邃冰渊，凸显上方冰裂与星盘亮纹
+    float darkCoverage = reveal * (0.34 + (1.0 - caustic) * 0.16 + sigilDark * 0.18) * (0.68 + upward * 0.32);
+    float alpha = clamp(darkCoverage + crack * reveal * 0.22 + perimeterFrost * 0.30, 0.0, 0.78);
+
+    vec3 baseIce = mix(ABYSS_ICE_DARK, GLACIER_SAPPHIRE * 0.55, caustic * 0.68 + dendrite * 0.22);
+    vec3 emission = GLACIER_SAPPHIRE * (caustic * 0.12 + dendrite * 0.14 + pulse.y * 0.18);
+    emission += ARCTIC_CYAN * (crack * (0.24 + pulse.y * 0.25) + sigilMask * (0.34 + 0.22 * boost) + perimeterHalo * 0.24);
+    emission += DIAMOND_FROST * (crack * pulse.x * 0.92 + sigilMask * pulse.x * 0.68 + perimeterFrost * 0.58);
+    emission += AURORA_VIOLET * (pulse.z * 0.30 + perimeterHalo * 0.12);
+
+    vec3 color = overcoldRollOff(baseIce * alpha + emission * reveal);
+    return vec4(color, alpha);
 }
 
-vec4 frozenShell(float rayDistance, float sceneLimit, vec3 rayOrigin, vec3 rayDirection,
-        float rayPixelWidth, float time, bool inside) {
+vec4 glacialDomeShell(float rayDistance, float sceneLimit, vec3 rayOrigin, vec3 rayDirection,
+        float time, bool inside, float boost) {
     if (rayDistance <= 0.0 || rayDistance > sceneLimit) return vec4(0.0);
-    vec3 local = rayOrigin + rayDirection * rayDistance - FieldCenter;
-    vec3 normal = local / max(FieldRadius, 0.001);
-    float fresnel = pow(clamp(1.0 - abs(dot(normal, rayDirection)), 0.0, 1.0), 2.5);
-    // 比原有 0.06 的胞元密度更高，4 格的小领域也能看到完整的冰裂网。
-    vec3 pattern = local * 0.82;
-    pattern += sin(pattern.yzx * 3.1 + sin(pattern.zxy * 1.9)) * 0.065;
-    vec2 cell = crystalCell(pattern);
-    float aa = min(rayPixelWidth * rayDistance * 0.82, 0.075);
-    float crack = 1.0 - smoothstep(0.012, 0.035 + aa, cell.y);
-    float halo = exp(-cell.y * 19.0);
-    float facet = 1.0 - smoothstep(0.15, 0.95, cell.x);
-    vec2 pulse = outwardPulse(length(local.xz));
-    float glint = pow(0.5 + 0.5 * sin(local.y * 3.7 + local.x * 1.1 - time * 2.0943951), 12.0);
+    vec3 hitRel = rayOrigin + rayDirection * rayDistance - FieldCenter;
+    vec3 n = normalize(hitRel / max(FieldRadius, 0.001));
+
+    float ndotv = abs(dot(n, rayDirection));
+    // 高阶掠射菲涅尔：保持球心视线清澈通透，仅在球壳边缘凝结高折射冰晶冠冕
+    float fresnel = pow(clamp(1.0 - ndotv, 0.0, 1.0), 3.15);
+    float rimThin = pow(clamp(1.0 - ndotv, 0.0, 1.0), 7.5);
+
+    // 地形/立柱与球壳三维相交结冰轮廓线（现代护盾/领域核心锚定特征）
+    float sceneGap = max(sceneLimit - rayDistance, 0.0);
+    float contactLine = exp(-sceneGap * 9.5);
+    float contactGlow = exp(-sceneGap * 2.8) * 0.45;
+
+    // 球壳两组交错倾角的暴风雪急流带（采样离线烘焙各向异性风切贴图）
+    float flowSpeed = 0.22 + 0.08 * boost;
+    vec3 tA = vec3(n.x, n.y * 0.906 - n.z * 0.423, n.y * 0.423 + n.z * 0.906);
+    float azA = atan(tA.z, tA.x) / TAU + 0.5;
+    float latA = clamp(abs(tA.y) * 1.15, 0.02, 0.98);
+    vec4 jetA = textureLod(FrostRibbonSampler, vec2(azA * 2.0 - time * flowSpeed, 1.0 - latA), 0.0);
+
+    vec3 tB = vec3(n.x * 0.899 + n.y * 0.438, -n.x * 0.438 + n.y * 0.899, n.z);
+    float azB = atan(tB.z, tB.x) / TAU + 0.5;
+    float latB = clamp(abs(tB.y) * 1.25, 0.02, 0.98);
+    vec4 jetB = textureLod(FrostRibbonSampler, vec2(azB * 3.0 + time * flowSpeed * 0.78 + 0.37, 1.0 - latB), 0.0);
+
+    float jetBandA = exp(-pow((abs(tA.y) - 0.24) * 3.1, 2.0));
+    float jetBandB = exp(-pow((abs(tB.y) + 0.18) * 3.4, 2.0));
+    float jetStreams = (jetA.r * jetA.a * jetBandA + jetB.r * jetB.a * jetBandB * 0.78) * (0.22 + 0.88 * fresnel);
+    float diamondDust = (jetA.b * jetBandA + jetB.b * jetBandB) * (0.35 + 0.65 * fresnel);
+
+    // 仅在掠射边缘与地形交界处浮现冰裂纹理，彻底告别全屏鸡笼网格感
+    vec4 shellIce = sampleTriplanarIce(hitRel * 0.95, abs(n), 0.26);
+    float edgeCracks = shellIce.r * (fresnel * 0.85 + contactGlow * 1.15);
+
+    vec3 pulse = outwardPulse(length(hitRel.xz));
     float reveal = smoothstep(0.0, 12.0, FieldAge);
-    // 第一人称保留裂纹，同时降低膜面遮盖，内部仍能清楚观察战斗。
-    float visibility = inside ? 0.48 : 1.0;
-    float alpha = (0.035 + facet * 0.045 + fresnel * 0.15 + crack * 0.10) * visibility * reveal;
-    vec3 emission = ICE_LIGHT * (halo * 0.07 + fresnel * 0.20);
-    emission += ICE_WHITE * crack * (0.20 + pulse.x * 0.36 + glint * 0.14);
-    return vec4(mix(ICE_BLUE, ICE_LIGHT, facet) * alpha + emission * visibility * reveal, alpha);
+    float visibility = (inside ? 0.44 : 1.0) * reveal;
+
+    float alpha = clamp((fresnel * 0.22 + jetStreams * 0.14 + edgeCracks * 0.12 + contactLine * 0.34) * visibility, 0.0, 0.68);
+    vec3 shellTint = mix(ABYSS_ICE_DARK, GLACIER_SAPPHIRE, 0.45 + 0.55 * shellIce.b);
+    vec3 emission = GLACIER_SAPPHIRE * (fresnel * 0.26 + jetStreams * 0.34 + contactGlow * 0.28);
+    emission += ARCTIC_CYAN * (rimThin * 0.42 + jetStreams * 0.42 + edgeCracks * (0.28 + pulse.x * 0.45) + contactLine * 0.52);
+    emission += DIAMOND_FROST * (diamondDust * 0.36 + contactLine * 0.48 + pulse.x * (0.24 * fresnel + 0.35 * edgeCracks));
+    emission += AURORA_VIOLET * (pow(clamp(1.0 - ndotv, 0.0, 1.0), 4.5) * 0.22 + pulse.z * 0.18);
+
+    vec3 color = overcoldRollOff(shellTint * alpha + emission * visibility);
+    return vec4(color, alpha);
 }
 
 vec4 over(vec4 front, vec4 back) {
@@ -152,13 +178,11 @@ void main() {
     float sceneLimit = depth < 0.99999 ? max(dot(scenePosition - rayOrigin, rayDirection), 0.0) : 1000000.0;
     float blockLimit = dot(blockPosition - rayOrigin, rayDirection);
 
-    // 导数在任何 discard/非一致分支之前计算，避免边缘像素出现未定义值。
     vec3 dx = dFdx(blockPosition);
     vec3 dy = dFdy(blockPosition);
     vec3 crossNormal = cross(dx, dy);
     vec3 normal = crossNormal / max(length(crossNormal), 0.000001);
     float pixelWidth = max(min(length(dx), length(dy)), 0.002);
-    float rayPixelWidth = max(length(dFdx(rayDirection)), length(dFdy(rayDirection)));
 
     vec3 toCenter = FieldCenter - rayOrigin;
     float projectedCenter = dot(toCenter, rayDirection);
@@ -171,17 +195,17 @@ void main() {
     if (farDistance <= 0.0 || nearDistance > sceneLimit) discard;
 
     float time = FieldTime * 0.05;
+    float boost = clamp((StormStrength - 1.0) / 9.0, 0.0, 1.0);
     bool inside = dot(FieldCenter, FieldCenter) < radiusSquared;
     vec4 result = vec4(0.0);
-    // 使用以格为单位的遮挡容差，避免原先固定深度差在远处把实体也染成地形冰痕。
-    if (blockDepth < 0.99999 && blockLimit <= sceneLimit + 0.025) {
-        result = groundIce(blockPosition, normal, pixelWidth);
-    }
-    vec4 backShell = frozenShell(farDistance, sceneLimit, rayOrigin, rayDirection, rayPixelWidth, time, inside);
-    result = over(backShell * 0.65, result);
-    result = over(frozenShell(nearDistance, sceneLimit, rayOrigin, rayDirection, rayPixelWidth, time, inside), result);
 
-    if (max(max(result.r, result.g), result.b) < 0.001) discard;
-    // 预乘 Alpha 的冰层 + 独立加光项；无需外部 Bloom 即可显示裂纹周围的柔光。
+    if (blockDepth < 0.99999 && blockLimit <= sceneLimit + 0.025) {
+        result = groundPermafrost(blockPosition, normal, pixelWidth, time, boost);
+    }
+    vec4 backShell = glacialDomeShell(farDistance, sceneLimit, rayOrigin, rayDirection, time, inside, boost);
+    result = over(backShell * 0.55, result);
+    result = over(glacialDomeShell(nearDistance, sceneLimit, rayOrigin, rayDirection, time, inside, boost), result);
+
+    if (max(max(result.r, result.g), result.b) < 0.001 && result.a < 0.001) discard;
     fragColor = result;
 }

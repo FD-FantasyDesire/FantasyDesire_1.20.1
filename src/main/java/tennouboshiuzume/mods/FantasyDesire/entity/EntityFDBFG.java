@@ -1,7 +1,6 @@
 package tennouboshiuzume.mods.FantasyDesire.entity;
 
 import mods.flammpfeil.slashblade.entity.Projectile;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
@@ -13,9 +12,9 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
-import tennouboshiuzume.mods.FantasyDesire.particle.FlatSpreadingRingParticleOptions;
+import tennouboshiuzume.mods.FantasyDesire.particle.TechExplosionParticleOptions;
+import tennouboshiuzume.mods.FantasyDesire.particle.TechExplosionParticleOptions.Variant;
 import tennouboshiuzume.mods.FantasyDesire.utils.FDTargetSelector;
 import tennouboshiuzume.mods.FantasyDesire.utils.ParticleUtils;
 
@@ -58,7 +57,7 @@ public class EntityFDBFG extends EntityFDEnergyBullet {
     // 非常！？DOOM？！的BFG
     @Override
     public void customEffectFired() {
-        if (this.level().isClientSide() || !this.getChaining())
+        if (!(this.level() instanceof ServerLevel serverLevel) || !this.getChaining())
             return;
         if (this.tickCount % CHAIN_DAMAGE_INTERVAL != 0)
             return;
@@ -67,8 +66,6 @@ public class EntityFDBFG extends EntityFDEnergyBullet {
         List<LivingEntity> targets = FDTargetSelector.getLivingEntitiesInRadius(this, this.position(), 25, false,
                 excludeList);
         for (LivingEntity target : targets) {
-            // Vec3 start = this.position();
-            // Vec3 end = target.position().add(0, target.getBbHeight() / 2, 0);
             DamageSource damagesource;
             Entity shooter = this.getShooter();
             if (shooter == null) {
@@ -77,12 +74,11 @@ public class EntityFDBFG extends EntityFDEnergyBullet {
                 damagesource = this.damageSources().indirectMagic(this, shooter);
             }
             target.invulnerableTime = 0; // 确保可以被高频攻击
-            target.hurt(damagesource, scaleOutputDamage(this.getDamage() * CHAIN_DAMAGE_RATE)); // 每次闪电造成5%伤害
-            if (this.level() instanceof ServerLevel serverLevel) {
-                // ParticleUtils.LightBoltParticles(serverLevel, start, end, 0x00FF00, 0.1f, 2,
-                // 0.75f, false, 2, 8);
-                serverLevel.sendParticles(ParticleTypes.TOTEM_OF_UNDYING, target.position().x,
-                        target.position().y + target.getBbHeight() / 2, target.position().z, 5, 0, 0, 0, 0.5);
+            if (target.hurt(damagesource, scaleOutputDamage(this.getDamage() * CHAIN_DAMAGE_RATE))) {
+                Vec3 hit = target.position().add(0, target.getBbHeight() / 2.0, 0);
+                long seed = this.getUUID().getLeastSignificantBits() ^ target.getUUID().getMostSignificantBits()
+                        ^ ((long) this.tickCount << 32);
+                sendImpactVisual(serverLevel, hit, 0.82f, 9, 0.72f, seed, Variant.TECH);
             }
         }
     }
@@ -94,13 +90,11 @@ public class EntityFDBFG extends EntityFDEnergyBullet {
         this.exploded = true;
         if (!this.level().isClientSide() && this.level() instanceof ServerLevel serverLevel) {
             float expRadius = this.getExpRadius();
-            if (expRadius <= 0)
+            if (!Float.isFinite(expRadius) || expRadius <= 0)
                 return;
-            int color = this.getColor();
             Vec3 center = this.position();
-            FlatSpreadingRingParticleOptions options = new FlatSpreadingRingParticleOptions(color, expRadius, 0.5f, 10);
-            tennouboshiuzume.mods.FantasyDesire.utils.ParticleUtils.sendForceParticles(serverLevel, options, center.x,
-                    center.y, center.z, 1, 0, 0, 0, 0, 64.0);
+            sendImpactVisual(serverLevel, center, 0.92f, 28, expRadius,
+                    this.getUUID().getLeastSignificantBits(), Variant.ARCANE);
             Entity shooterEntity = this.getShooter();
             List<Entity> excludes = new ArrayList<>();
             excludes.add(this);
@@ -125,6 +119,16 @@ public class EntityFDBFG extends EntityFDEnergyBullet {
                 this.doExplosiveDamage(target, source);
             }
         }
+    }
+
+    private void sendImpactVisual(ServerLevel level, Vec3 center, float alpha, int lifetime, float radius, long seed,
+            Variant variant) {
+        // 粒子参数有独立边界，越界时跳过表现，不影响伤害结算。
+        if (!(radius >= Float.MIN_NORMAL && radius <= TechExplosionParticleOptions.MAX_RADIUS)
+                || !(Math.abs(center.x) <= 3.0E7 && Math.abs(center.y) <= 3.0E7 && Math.abs(center.z) <= 3.0E7)) return;
+        // SlashBlade 投射物保存的是 ARGB，参数粒子只接受 RGB。
+        ParticleUtils.spawnExplosionVisual(level, center,
+                new TechExplosionParticleOptions(this.getColor() & 0xFFFFFF, alpha, lifetime, radius, seed, variant));
     }
 
     @Override

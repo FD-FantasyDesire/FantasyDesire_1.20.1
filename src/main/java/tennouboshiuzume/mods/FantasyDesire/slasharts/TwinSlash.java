@@ -156,7 +156,7 @@ public class TwinSlash {
             ss.setIsCritical(false);
             ss.setOwner(player);
             ss.setRoll(roll);
-            ss.setDamage(FDDamageCalculator.baseDamage(player));
+            ss.setCalculatedDamage(FDDamageCalculator.calculate(player, 1.0));
             ss.setSpeed(1);
             ss.setColor(state.getColorCode());
             ss.setStandbyMode(EntityFDPhantomSword.StandbyMode.WORLD);
@@ -184,16 +184,11 @@ public class TwinSlash {
     }
 
     public static void HitEffect(Entity entity, float radiusMult) {
-        Random rd = new Random();
         float halfLength = (entity.getBbHeight() + entity.getBbWidth()) / 3 * radiusMult;
-        Vec3 base = new Vec3(0, 0, halfLength)
-                .yRot((float) Math.toRadians(rd.nextInt(360))).xRot((float) Math.toRadians(rd.nextInt(360)));
-        Vec3 start = entity.position().add(base).add(0, entity.getBbHeight() / 2, 0);
-        Vec3 end = entity.position().add(base.scale(-1)).add(0, entity.getBbHeight() / 2, 0);
-        Boolean tColor = Math.random() < 0.5;
-        ParticleUtils.spwanBladeRiftParticles(entity.level(), start, end, 10, 0.9f, 0.03f,
-                tColor ? 0x00C8FF : 0xFF0089,
-                tColor ? 0xFF0089 : 0x00C8FF);
+        boolean cyanInner = entity.level().random.nextBoolean();
+        ParticleUtils.spawnRandomBladeRift(entity, halfLength, 10, 0.9f, 0.03f,
+                cyanInner ? 0x00C8FF : 0xFF0089,
+                cyanInner ? 0xFF0089 : 0x00C8FF);
     }
 
     public static Vec3 calculateTeleportPosition(Entity entityIn, LivingEntity target) {

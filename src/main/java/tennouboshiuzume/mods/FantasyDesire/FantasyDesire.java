@@ -1,15 +1,11 @@
 package tennouboshiuzume.mods.FantasyDesire;
 
-import com.google.common.base.CaseFormat;
-import com.mojang.logging.LogUtils;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.core.Registry;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
-import net.minecraftforge.client.event.EntityRenderersEvent;
 import net.minecraftforge.common.capabilities.RegisterCapabilitiesEvent;
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -17,9 +13,7 @@ import net.minecraftforge.fml.DistExecutor;
 import net.minecraftforge.fml.ModLoadingContext;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.config.ModConfig;
-import net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
-import org.slf4j.Logger;
 import tennouboshiuzume.mods.FantasyDesire.client.FDShaderHandler;
 import tennouboshiuzume.mods.FantasyDesire.config.FDConfig;
 import tennouboshiuzume.mods.FantasyDesire.data.FantasySlashBladeDefinition;
@@ -31,7 +25,6 @@ import tennouboshiuzume.mods.FantasyDesire.network.FDNetwork;
 @SuppressWarnings("removal")
 public class FantasyDesire {
     public static final String MODID = "fantasydesire";
-    private static final Logger LOGGER = LogUtils.getLogger();
 
     public static ResourceLocation prefix(String path) {
         return new ResourceLocation(MODID, path);
@@ -40,7 +33,6 @@ public class FantasyDesire {
     public FantasyDesire() {
         ModLoadingContext.get().registerConfig(ModConfig.Type.SERVER, FDConfig.SPEC);
         IEventBus eventBus = FMLJavaModLoadingContext.get().getModEventBus();
-        eventBus.addListener(this::commonSetup);
         FDEntitys.register(eventBus);
         FDParticles.PARTICLES.register(eventBus);
         FDCombo.FD_COMBO_STATES.register(eventBus);
@@ -63,26 +55,6 @@ public class FantasyDesire {
             CapabilityFantasySlashBlade.register(event);
             event.register(tennouboshiuzume.mods.FantasyDesire.capability.IEchoDamageCap.class);
         }
-
-        @SubscribeEvent
-        public static void onRegisterRenderers(final EntityRenderersEvent.RegisterRenderers event) {
-        }
-    }
-
-    private void commonSetup(final FMLCommonSetupEvent event) {
-    }
-
-    private static String classToString(Class<? extends Entity> entityClass) {
-        return CaseFormat.UPPER_CAMEL.to(CaseFormat.LOWER_UNDERSCORE, entityClass.getSimpleName())
-                .replace("entity_", "");
-    }
-
-    public static Registry<FantasySlashBladeDefinition> getFantasySlashBladeDefinitionRegistry(Level level) {
-        if (level.isClientSide())
-            return net.minecraftforge.fml.DistExecutor.unsafeCallWhenOn(
-                    net.minecraftforge.api.distmarker.Dist.CLIENT,
-                    () -> tennouboshiuzume.mods.FantasyDesire.client.FDClientRegistryAccess::getRegistry);
-        return level.registryAccess().registryOrThrow(FantasySlashBladeDefinition.REGISTRY_KEY);
     }
 
     public static Registry<FantasySlashBladeDefinition> getClientSlashBladeRegistry() {

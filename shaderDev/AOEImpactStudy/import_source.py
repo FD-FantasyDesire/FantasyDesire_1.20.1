@@ -15,8 +15,10 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--preset', choices=['wind', 'normal', 'arcane', 'tech', 'prism'])
 parser.add_argument('--materials-only', action='store_true')
 parser.add_argument('--runtime-tech', action='store_true', help='导出不含弹道的 Tech 游戏粒子资源')
+parser.add_argument('--runtime-arcane', action='store_true', help='导出 Arcane 单次命中爆炸')
 OPTIONS = parser.parse_args() if __name__ == '__main__' else argparse.Namespace(preset=None, materials_only=False)
 if getattr(OPTIONS, 'runtime_tech', False):OPTIONS.preset='tech'
+if getattr(OPTIONS, 'runtime_arcane', False):OPTIONS.preset='arcane'
 
 ROOT = Path(__file__).resolve().parent
 REF = ROOT.parent / 'MinecraftShaderLab/build/references/aoe-pack-242246'
@@ -409,13 +411,16 @@ TRACKS=ROOT/'assets/aoeimpact/textures/source/tracks'
 TRACKS.mkdir(exist_ok=True)
 
 
-def build_particles(prefab, root_id=None):
+def build_particles(prefab, root_id=None, *, emitter_delay=False):
     systems={x['id']:x for x in prefab['particles']}
     root=systems[root_id] if root_id is not None else next(x for x in systems.values() if x['name'].startswith('explosion_'))
     particles={k:[] for k in systems}
     rng=random.Random(242246)
     def emit(s, start, anchor, parent_velocity, window):
         modules=s['modules'];initial=modules['InitialModule'];emission=modules['EmissionModule']
+        if emitter_delay and s['delay']['scalar'] != 0:
+            delay = s['delay']
+            start += minmax(delay, 0, rng.random() if delay['minMaxState'] in (2, 3) else 0.5)
         schedule=[]
         for burst in emission['m_Bursts']:
             cycles=max(1,burst['cycleCount'])
@@ -652,6 +657,10 @@ def read_samplers(name):return json.loads((CORE/(name+'.samplers.json')).read_te
 
 
 if __name__ == '__main__':
+    if OPTIONS.runtime_arcane:
+        from export_arcane_runtime import export
+        export(sys.modules[__name__])
+        sys.exit(0)
     if OPTIONS.runtime_tech:
         from export_tech_runtime import export
         export(sys.modules[__name__])

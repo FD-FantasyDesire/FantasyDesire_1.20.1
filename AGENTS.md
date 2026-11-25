@@ -20,7 +20,7 @@
 
 服务端负责资格、战斗、伤害与可信状态；客户端负责表现。校验输入的空值、范围、有限数值和反序列化边界。新增注册沿 `FantasyDesire.java` 与 `init/`，功能通常位于 `specialeffects/effects/<name>/`。SlashBlade 接口行为可查本地 `deplib/SlashBlade_Resharped-master/`。
 
-修改核心 shader 注册或正式渲染路径时读 [渲染契约](docs/systems/rendering/README.md)；修改播放生命周期时读 [运行时视觉](docs/systems/rendering/runtime-vfx.md)。正式 shader 使用 GLSL 150，顶点格式与 JSON 一致，时间/坐标单位明确，重载后不持有失效 GPU 对象，独立 pass 恢复渲染状态。现有渲染诊断沿用 `System.out/err.println`，不为小改动新增日志依赖。
+修改核心 shader 注册或正式渲染路径时读 [渲染契约](docs/systems/rendering/README.md)；修改播放生命周期时读 [运行时视觉](docs/systems/rendering/runtime-vfx.md)。正式 shader 使用 GLSL 150，顶点格式与 JSON 一致，时间/坐标单位明确，重载后不持有失效 GPU 对象，独立 pass 恢复渲染状态。现有渲染诊断沿用 `System.out/err.println`。
 
 特效制作按 [组件、层和 Sequence 工作流](docs/vfx/README.md) 按需执行；允许纹理、模型、Particle、Entity 与程序化材质组合，不预设单 shader 或单 pass。`shaderDev/` 中的 Minecraft 原型默认用公共 ShaderLab 验证；素材创作可使用合适工具，缺少预览能力时评估最小扩展或直接运行端验证，不自动扩建工具。独立工具不加入模组源码集或发布包。
 

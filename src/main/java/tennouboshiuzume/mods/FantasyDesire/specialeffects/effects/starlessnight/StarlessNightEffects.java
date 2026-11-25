@@ -62,8 +62,8 @@ public class StarlessNightEffects {
         }
     }
 
-    // 处理回响伤害的额外效果
-    @SubscribeEvent(priority = EventPriority.LOWEST)
+    // 处理回响伤害的额外效果（NORMAL 优先级，在 EchoHandler 扣减并存伤之前读取真实伤害）
+    @SubscribeEvent(priority = EventPriority.NORMAL)
     public static void onLivingHurt(LivingHurtEvent event) {
         DamageSource source = event.getSource();
         LivingEntity target = event.getEntity();
@@ -117,15 +117,8 @@ public class StarlessNightEffects {
     public static void stackVoidStrike(LivingEntity entity, int stacks) {
         if (stacks <= 0)
             return;
-        MobEffect voidStrike = FDPotionEffects.VOID_STRIKE.get();
-        MobEffectInstance current = entity.getEffect(voidStrike);
-        int duration = VOID_STRIKE_SE.duration();
-        int amplifier = stacks - 1;
-        if (current != null) {
-            amplifier = current.getAmplifier() + stacks;
-        }
-        amplifier = Math.min(amplifier, VoidStrikeEffect.MAX_STACKS - 1);
-        entity.forceAddEffect(new MobEffectInstance(voidStrike, duration, amplifier), null);
+        tennouboshiuzume.mods.FantasyDesire.damagesource.VoidEchoTracker
+                .applyVoidStrike(entity, stacks, VOID_STRIKE_SE.duration());
     }
 
     private static void resetInvulnerable(LivingEntity entity) {
@@ -223,15 +216,5 @@ public class StarlessNightEffects {
     // 获取实体的虚空强袭层数
     private static int getVoidStrikeLayers(LivingEntity entity) {
         return VoidStrikeEffect.getVoidStrikeLayers(entity);
-    }
-
-    private static void HitEffect(Entity entity, float radiusMult, int color) {
-        Random rd = new Random();
-        float halfLength = (entity.getBbHeight() + entity.getBbWidth()) / 3 * radiusMult;
-        Vec3 base = new Vec3(0, 0, halfLength)
-                .yRot((float) Math.toRadians(rd.nextInt(360))).xRot((float) Math.toRadians(rd.nextInt(360)));
-        Vec3 start = entity.position().add(base).add(0, entity.getBbHeight() / 2, 0);
-        Vec3 end = entity.position().add(base.scale(-1)).add(0, entity.getBbHeight() / 2, 0);
-        ParticleUtils.spawnCosmicCleaveParticles(entity.level(), start, end, 20, color);
     }
 }

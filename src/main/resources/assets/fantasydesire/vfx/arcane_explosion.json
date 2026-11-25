@@ -1,0 +1,78 @@
+{
+  "sourceAuthor": "Namu",
+  "sourceAssetUrl": "https://assetstore.unity.com/packages/vfx/particles/fire-explosions/aoe-explosions-pack-1-242246",
+  "sourcePackageSha256": "75a15404d7881e5240ac14b51f16e97adcecafb02bbbb40277a794bafba29e25",
+  "sourcePrefab": "explosion_arcane/impact01",
+  "sourceDuration": 1.1859407589951632,
+  "referenceRadius": 1.537376976402051,
+  "fps": 60,
+  "frames": 193,
+  "layers": [
+    {
+      "id": "flash",
+      "copies": 1,
+      "textures": {
+        "TrackTex": "fantasydesire:textures/vfx/arcane/flash-track.png",
+        "S0": "fantasydesire:textures/vfx/tech/white.png",
+        "S1": "fantasydesire:textures/vfx/tech/white.png",
+        "S2": "fantasydesire:textures/vfx/arcane/point04.png"
+      },
+      "model": null,
+      "sourceId": 8342075076607658860,
+      "sourceMaterial": "Assets/NamuFX/_CommonAssets/Materials/PointMat/Point 4.mat",
+      "sourceGraph": "Assets/NamuFX/_CommonAssets/Shader/MasterShader/SH_Base_Additive.shadergraph",
+      "cull": false
+    },
+    {
+      "id": "sparks",
+      "copies": 20,
+      "textures": {
+        "TrackTex": "fantasydesire:textures/vfx/arcane/sparks-track.png",
+        "S0": "fantasydesire:textures/vfx/tech/white.png",
+        "S1": "fantasydesire:textures/vfx/tech/white.png",
+        "S2": "fantasydesire:textures/vfx/tech/point.png"
+      },
+      "model": null,
+      "sourceId": 8342075075153444693,
+      "sourceMaterial": "Assets/NamuFX/_CommonAssets/Materials/PointMat/Point 2_Alp 02.mat",
+      "sourceGraph": "Assets/NamuFX/_CommonAssets/Shader/MasterShader/SH_Base_Alp.shadergraph",
+      "cull": false
+    },
+    {
+      "id": "stars",
+      "copies": 6,
+      "textures": {
+        "TrackTex": "fantasydesire:textures/vfx/arcane/stars-track.png",
+        "S0": "fantasydesire:textures/vfx/tech/white.png",
+        "S1": "fantasydesire:textures/vfx/tech/white.png",
+        "S2": "fantasydesire:textures/vfx/arcane/flare03.png"
+      },
+      "model": null,
+      "sourceId": 8342075076383355261,
+      "sourceMaterial": "Assets/NamuFX/_CommonAssets/Materials/Flare/Flare02 2.mat",
+      "sourceGraph": "Assets/NamuFX/_CommonAssets/Shader/MasterShader/SH_Base_Alp.shadergraph",
+      "cull": false
+    },
+    {
+      "id": "shell",
+      "copies": 1,
+      "textures": {
+        "TrackTex": "fantasydesire:textures/vfx/arcane/shell-track.png",
+        "S0": "fantasydesire:textures/vfx/tech/white.png",
+        "S1": "fantasydesire:textures/vfx/tech/white.png",
+        "S2": "fantasydesire:textures/vfx/tech/white.png"
+      },
+      "model": "fantasydesire:models/vfx/arcane/shell.obj",
+      "sourceId": 8342075076419556584,
+      "sourceMaterial": "Assets/NamuFX/_CommonAssets/Materials/LineMat/M_no-tex-alp.mat",
+      "sourceGraph": "Assets/NamuFX/_CommonAssets/Shader/MasterShader/SH_Base_Alp.shadergraph",
+      "cull": true
+    }
+  ],
+  "corrections": [
+    "统一使用源主壳峰值作范围基准",
+    "源中性光和有色强度分别保留，有色部分使用投射物 RGB",
+    "闪光加色，其余层按 Alpha 混合",
+    "星芒源延迟和拉伸火花源 UV"
+  ]
+}

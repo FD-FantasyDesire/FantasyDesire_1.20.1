@@ -2,14 +2,15 @@ package tennouboshiuzume.mods.FantasyDesire.client.compat;
 
 import net.minecraftforge.fml.ModList;
 
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
 import java.lang.reflect.Method;
 
-/** 仅通过公开 API 探测光影，避免将 Oculus/Iris 变成必需依赖。 */
+/** 仅通过公开 API 探测光影，避免将 Oculus/Iris 变成必需依赖；初始化后以 MethodHandle 零装箱查询。 */
 public final class ShaderPackCompat {
     private static boolean resolved;
-    private static Object api;
-    private static Method shaderPackInUse;
-    private static Method renderingShadowPass;
+    private static MethodHandle shaderPackInUse;
+    private static MethodHandle renderingShadowPass;
     private static boolean failureLogged;
 
     private ShaderPackCompat() {
@@ -29,15 +30,15 @@ public final class ShaderPackCompat {
         if (resolved) return;
         resolved = true;
         if (!ModList.get().isLoaded("oculus") && !ModList.get().isLoaded("iris")) return;
+        MethodHandles.Lookup lookup = MethodHandles.publicLookup();
         for (String name : new String[]{"net.irisshaders.iris.api.v0.IrisApi", "net.coderbot.iris.api.v0.IrisApi"}) {
             try {
                 Class<?> type = Class.forName(name);
                 Object instance = type.getMethod("getInstance").invoke(null);
                 Method inUse = type.getMethod("isShaderPackInUse");
                 Method shadowPass = type.getMethod("isRenderingShadowPass");
-                api = instance;
-                shaderPackInUse = inUse;
-                renderingShadowPass = shadowPass;
+                shaderPackInUse = lookup.unreflect(inUse).bindTo(instance);
+                renderingShadowPass = lookup.unreflect(shadowPass).bindTo(instance);
                 return;
             } catch (ReflectiveOperationException | LinkageError ignored) {
                 // 新旧包名逐个探测；两者都失败时保留原版路径并给出一次诊断。
@@ -46,11 +47,11 @@ public final class ShaderPackCompat {
         logFailure("Iris API was not found; custom effects will use the vanilla rendering path.");
     }
 
-    private static boolean query(Method method) {
-        if (api == null || method == null) return false;
+    private static boolean query(MethodHandle handle) {
+        if (handle == null) return false;
         try {
-            return Boolean.TRUE.equals(method.invoke(api));
-        } catch (ReflectiveOperationException | LinkageError e) {
+            return (boolean) handle.invokeExact();
+        } catch (Throwable e) {
             logFailure("Iris API query failed: " + e.getClass().getSimpleName());
             return false;
         }

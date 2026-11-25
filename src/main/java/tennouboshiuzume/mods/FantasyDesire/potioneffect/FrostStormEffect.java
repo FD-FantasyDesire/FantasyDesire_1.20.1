@@ -9,6 +9,7 @@ import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import tennouboshiuzume.mods.FantasyDesire.config.FDConfig;
 import tennouboshiuzume.mods.FantasyDesire.entity.EntityFDPhantomSword;
@@ -125,30 +126,44 @@ public class FrostStormEffect extends MobEffect {
                         * (1.0D + (amplifier + 1) * 0.03D) * effectiveStrength;
                 float damagePerSword = FDDamageCalculator.calculate(entity,
                         ratioPerSecond / (10.0D * swordCount));
+                Vec3 fieldCenter = getFieldCenter(entity, 1.0F);
+                double safeRadius = Math.max(0.25D, r - 0.35D);
                 for (int s = 0; s < swordCount; s++) {
                     Vec3 spawnPos;
                     LivingEntity target = null;
+                    boolean outsideStorm = false;
 
                     if (!waveTargets.isEmpty() || !remainingTargets.isEmpty()) {
                         // 冰刺覆盖目标优先且有放回；普通目标仍保持本批无放回。
                         target = !waveTargets.isEmpty()
                                 ? waveTargets.get(entity.getRandom().nextInt(waveTargets.size()))
                                 : remainingTargets.remove(entity.getRandom().nextInt(remainingTargets.size()));
-                        // 在敌人头顶r/4范围内随机选取生成位置
-                        double quarterRange = r / 4.0;
-                        double spawnAngle = entity.getRandom().nextDouble() * 2 * Math.PI;
-                        double spawnDist = entity.getRandom().nextDouble() * quarterRange;
-                        double spawnX = target.getX() + spawnDist * Math.cos(spawnAngle);
-                        double spawnZ = target.getZ() + spawnDist * Math.sin(spawnAngle);
-                        spawnPos = new Vec3(spawnX, target.getY() + target.getBbHeight()
-                                + Math.min(4 + amplifier, 8), spawnZ);
+                        Vec3 targetAim = target.position().add(0.0D, target.getBbHeight() * 0.5D, 0.0D);
+                        outsideStorm = targetAim.distanceToSqr(fieldCenter) > r * r;
+
+                        if (outsideStorm) {
+                            // 超 SA 连携锁定风暴范围外的敌人：在风暴球壳内部朝目标一侧的上半球选点并向外发射。
+                            spawnPos = pickInStormLaunchPos(serverLevel, entity, fieldCenter, safeRadius, targetAim);
+                        } else {
+                            // 风暴范围内目标：在目标上方选点，并严格钳制在风暴球壳内部。
+                            double quarterRange = safeRadius / 4.0D;
+                            double spawnAngle = entity.getRandom().nextDouble() * 2.0D * Math.PI;
+                            double spawnDist = entity.getRandom().nextDouble() * quarterRange;
+                            double spawnX = target.getX() + spawnDist * Math.cos(spawnAngle);
+                            double spawnZ = target.getZ() + spawnDist * Math.sin(spawnAngle);
+                            Vec3 candidate = new Vec3(spawnX, target.getY() + target.getBbHeight()
+                                    + Math.min(4 + amplifier, 8), spawnZ);
+                            spawnPos = clampInsideSphere(fieldCenter, safeRadius, candidate);
+                        }
                     } else {
-                        // 没有剩余目标：保留默认随机落雨，不复用已分配的目标。
-                        double spawnAngle = entity.getRandom().nextDouble() * 2 * Math.PI;
-                        double spawnDist = entity.getRandom().nextDouble() * r;
-                        double spawnX = entity.getX() + spawnDist * Math.cos(spawnAngle);
-                        double spawnZ = entity.getZ() + spawnDist * Math.sin(spawnAngle);
-                        spawnPos = new Vec3(spawnX, yPos, spawnZ);
+                        // 没有剩余目标：在风暴球壳内部随机落雨，不超出领域球边界。
+                        double spawnAngle = entity.getRandom().nextDouble() * 2.0D * Math.PI;
+                        double spawnDist = Math.sqrt(entity.getRandom().nextDouble()) * safeRadius * 0.92D;
+                        double spawnX = fieldCenter.x + spawnDist * Math.cos(spawnAngle);
+                        double spawnZ = fieldCenter.z + spawnDist * Math.sin(spawnAngle);
+                        double maxVertical = Math.sqrt(Math.max(0.04D, safeRadius * safeRadius - spawnDist * spawnDist));
+                        double desiredY = Math.min(yPos, fieldCenter.y + maxVertical * (0.65D + 0.35D * entity.getRandom().nextDouble()));
+                        spawnPos = clampInsideSphere(fieldCenter, safeRadius, new Vec3(spawnX, desiredY, spawnZ));
                     }
 
                     // 生成幻影剑
@@ -158,11 +173,13 @@ public class FrostStormEffect extends MobEffect {
                     // 完整浮点伤害已包含拔刀倍率，命中时不取整、不重复乘倍率。
                     ss.setCalculatedDamage(damagePerSword);
                     ss.setScale(0.66f);
-                    ss.setSpeed(2.0f);
-                    ss.setDelay(20);
+                    ss.setSpeed(outsideStorm ? 2.75f : 2.0f);
+                    ss.setDelay(outsideStorm ? 45 : 20);
                     ss.setHasTail(true);
                     ss.setStandbyMode(EntityFDPhantomSword.StandbyMode.WORLD);
-                    ss.setMovingMode(EntityFDPhantomSword.MovingMode.NORMAL);
+                    ss.setMovingMode(outsideStorm
+                            ? EntityFDPhantomSword.MovingMode.SEEK
+                            : EntityFDPhantomSword.MovingMode.NORMAL);
                     ss.setNoClip(false);
                     ss.setColor(0x6699FF);
                     ss.setDelayTicks(0);
@@ -170,9 +187,10 @@ public class FrostStormEffect extends MobEffect {
 
                     if (target != null) {
                         Vec3 toTarget = target.position().add(0, target.getBbHeight() * 0.5, 0)
-                                .subtract(spawnPos).normalize();
-                        float yaw = (float) (Math.atan2(-toTarget.x, toTarget.z) * (180f / Math.PI));
-                        float pitch = (float) (Math.asin(-toTarget.y) * (180f / Math.PI));
+                                .subtract(spawnPos);
+                        Vec3 aimDir = toTarget.lengthSqr() > 1.0E-6D ? toTarget.normalize() : new Vec3(0.0D, -1.0D, 0.0D);
+                        float yaw = (float) (Math.atan2(-aimDir.x, aimDir.z) * (180f / Math.PI));
+                        float pitch = (float) (Math.asin(Mth.clamp(-aimDir.y, -1.0D, 1.0D)) * (180f / Math.PI));
                         ss.setStandbyYawPitch(yaw, pitch);
                         ss.setTargetId(target.getId());
                     } else {
@@ -241,6 +259,36 @@ public class FrostStormEffect extends MobEffect {
         float cap = Math.max(FROST_STORM.strengthCap(), INITIAL_STORM_STRENGTH);
         return (float) Math.min(INITIAL_STORM_STRENGTH + currentGrowth
                 + FROST_STORM.strengthGrowthPerSecond() / 20.0F, cap);
+    }
+
+    /** 超 SA 连携命中领域外敌人时，在风暴球壳内朝向目标的上半区域生成发射点，避免在领域外直接刷出幻影剑。 */
+    private static Vec3 pickInStormLaunchPos(ServerLevel level, LivingEntity owner,
+            Vec3 fieldCenter, double safeRadius, Vec3 targetAim) {
+        Vec3 delta = targetAim.subtract(fieldCenter);
+        Vec3 forward = delta.lengthSqr() > 1.0E-6D ? delta.normalize() : new Vec3(0.0D, 0.0D, 1.0D);
+        Vec3 refUp = Math.abs(forward.y) > 0.95D ? new Vec3(1.0D, 0.0D, 0.0D) : new Vec3(0.0D, 1.0D, 0.0D);
+        Vec3 side = forward.cross(refUp).normalize();
+
+        for (int attempt = 0; attempt < 4; attempt++) {
+            double fwdDist = (0.28D + owner.getRandom().nextDouble() * 0.48D) * safeRadius;
+            double latDist = (owner.getRandom().nextDouble() * 2.0D - 1.0D) * 0.42D * safeRadius;
+            double liftDist = (0.18D + owner.getRandom().nextDouble() * 0.44D) * safeRadius;
+            Vec3 candidate = clampInsideSphere(fieldCenter, safeRadius,
+                    fieldCenter.add(forward.scale(fwdDist)).add(side.scale(latDist)).add(0.0D, liftDist, 0.0D));
+            if (level.noCollision(new AABB(candidate, candidate).inflate(0.15D))) {
+                return candidate;
+            }
+        }
+        return clampInsideSphere(fieldCenter, safeRadius, owner.getEyePosition());
+    }
+
+    private static Vec3 clampInsideSphere(Vec3 center, double maxRadius, Vec3 point) {
+        Vec3 offset = point.subtract(center);
+        double distSq = offset.lengthSqr();
+        if (distSq <= maxRadius * maxRadius || distSq < 1.0E-12D) {
+            return point;
+        }
+        return center.add(offset.scale(maxRadius / Math.sqrt(distSq)));
     }
 
     /** 效果移除/过期时清理属性修改器，避免客户端残留渲染 */

@@ -13,12 +13,11 @@ import tennouboshiuzume.mods.FantasyDesire.specialeffects.effects.crimsonscythe.
 import tennouboshiuzume.mods.FantasyDesire.specialeffects.effects.crimsonscythe.CrimsonGardenState.*;
 import static tennouboshiuzume.mods.FantasyDesire.specialeffects.effects.crimsonscythe.CrimsonGardenState.*;
 
-/** 协议18：中心花范围放大且仅中心引爆；节点局部坐标，实体世界坐标，时间为游戏 tick。 */
+/** 永恒庭院同步消息：节点为局部坐标，实体为世界坐标，时间为游戏 tick。 */
 public final class CrimsonGardenMessages {
     private CrimsonGardenMessages() { }
     public static boolean valid(Vec3 p) {
-        return p != null && Double.isFinite(p.x) && Double.isFinite(p.y) && Double.isFinite(p.z)
-                && Math.abs(p.x) <= 30000000 && Math.abs(p.z) <= 30000000 && Math.abs(p.y) <= 20000000;
+        return FDNetworkBuf.isValidCoord(p, FDNetworkBuf.WORLD_HORIZONTAL_LIMIT, FDNetworkBuf.WORLD_VERTICAL_LIMIT);
     }
     private static boolean size(float v) { return Float.isFinite(v) && v >= .1F && v <= 16; }
     public record Tether(int node, int id, UUID uuid, Vec3 position, float width, float height, long start) {
@@ -102,9 +101,7 @@ public final class CrimsonGardenMessages {
             return new Snapshot(dim,owner,cast,gen,revision,start,active,end,hard,stop,phase,center,shape,interval,nodes,links,charge);
         }
         public static void handle(Snapshot m,Supplier<NetworkEvent.Context> supplier) {
-            var context=supplier.get();
-            context.enqueueWork(()->DistExecutor.unsafeRunWhenOn(Dist.CLIENT,()->()->CrimsonGardenRenderer.accept(m)));
-            context.setPacketHandled(true);
+            FDNetworkBuf.enqueueClient(supplier, ()->()->CrimsonGardenRenderer.accept(m));
         }
     }
     public record Pulse(ResourceLocation dimension, UUID owner, UUID castId, int revision, long tick,
@@ -117,18 +114,16 @@ public final class CrimsonGardenMessages {
         }
         public static void encode(Pulse m,FriendlyByteBuf b) {
             b.writeResourceLocation(m.dimension); b.writeUUID(m.owner); b.writeUUID(m.castId); b.writeVarInt(m.revision);
-            b.writeLong(m.tick); b.writeByte(m.mode); write(b,m.position); write(b,m.destination); b.writeFloat(m.radius);
+            b.writeLong(m.tick); b.writeByte(m.mode); FDNetworkBuf.writeVec(b,m.position); FDNetworkBuf.writeVec(b,m.destination); b.writeFloat(m.radius);
         }
         public static Pulse decode(FriendlyByteBuf b) {
             return new Pulse(b.readResourceLocation(),b.readUUID(),b.readUUID(),b.readVarInt(),b.readLong(),
-                    b.readUnsignedByte(),read(b),read(b),b.readFloat());
+                    b.readUnsignedByte(),FDNetworkBuf.readVec(b),FDNetworkBuf.readVec(b),b.readFloat());
         }
         public static void handle(Pulse m,Supplier<NetworkEvent.Context> supplier) {
-            var context=supplier.get();
-            context.enqueueWork(()->DistExecutor.unsafeRunWhenOn(Dist.CLIENT,()->()->CrimsonGardenRenderer.accept(m)));
-            context.setPacketHandled(true);
+            FDNetworkBuf.enqueueClient(supplier, ()->()->CrimsonGardenRenderer.accept(m));
         }
     }
-    private static void write(FriendlyByteBuf b,Vec3 p) { b.writeDouble(p.x); b.writeDouble(p.y); b.writeDouble(p.z); }
-    private static Vec3 read(FriendlyByteBuf b) { return new Vec3(b.readDouble(),b.readDouble(),b.readDouble()); }
+    private static void write(FriendlyByteBuf b,Vec3 p) { FDNetworkBuf.writeVec(b,p); }
+    private static Vec3 read(FriendlyByteBuf b) { return FDNetworkBuf.readVec(b); }
 }

@@ -10,7 +10,8 @@ public class FDSlashArtRegistry {
         public static final DeferredRegister<SlashArts> FD_SLASH_ARTS = DeferredRegister.create(SlashArts.REGISTRY_KEY,
                         FantasyDesire.MODID);
         public static final RegistryObject<SlashArts> WING_TO_THE_FUTURE = FD_SLASH_ARTS.register("wing_to_the_future",
-                        () -> new FDSlashArts((e) -> FDCombo.WING_TO_THE_FUTURE.getId(), true));
+                        () -> new FDSlashArts((e) -> FDCombo.WING_TO_THE_FUTURE.getId(), true)
+                                        .setComboStateSuper((e) -> FDCombo.SEALED_FATE.getId()));
         public static final RegistryObject<SlashArts> RAINBOW_STAR = FD_SLASH_ARTS.register("rainbow_star",
                         () -> new FDSlashArts((e) -> FDCombo.RAINBOW_STAR.getId(), true)
                                         .setComboStateSuper((e) -> FDCombo.RAINBOW_BOMBARDMENT.getId()));

@@ -48,6 +48,10 @@ public final class CosmicCleaveParticle extends Particle {
         return (age + partialTick) * 0.05F;
     }
 
+    public float lifetimeSeconds() {
+        return lifetime * 0.05F;
+    }
+
     @Override
     public boolean shouldCull() {
         return false;

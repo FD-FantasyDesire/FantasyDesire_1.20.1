@@ -1,231 +1,449 @@
 {
-  "shader": "../../src/main/resources/assets/fantasydesire/shaders/core/fd_pure_snow_prism.json",
-  "target": "screen",
+  "shader": "../../src/main/resources/assets/fantasydesire/shaders/core/fd_puresnow_crystal.json",
+  "resourceRoots": [
+    "../../src/main/resources"
+  ],
+  "textures": {
+    "BeamSampler": "fantasydesire:textures/vfx/puresnow/optical_beam.png"
+  },
+  "target": "quad",
   "state": {
-    "depthWrite": false,
     "depthTest": false,
+    "depthWrite": false,
     "cull": false
   },
   "scene": {
+    "terrain": true,
     "entity": true,
     "background": true,
-    "terrain": true,
-    "terrainRadius": 20
+    "terrainRadius": 18
   },
   "camera": {
-    "yaw": 25,
-    "distance": 23,
-    "pitch": 18,
-    "fov": 58
+    "yaw": 24,
+    "pitch": 9,
+    "distance": 24.0,
+    "fov": 60
   },
-  "uniforms": {
-    "Source0": [
-      2.358395403072132,
-      7.4882397654278785,
-      1.7217134337781121
-    ],
-    "Normal0": [
-      0.786131801024044,
-      0.22941325514262612,
-      0.5739044779260374
-    ],
-    "Source1": [
-      -0.8381628134101915,
-      8.488294454538297,
-      2.33391193771135
-    ],
-    "Normal1": [
-      -0.27938760447006383,
-      0.5627648181794324,
-      0.7779706459037833
-    ],
-    "Source2": [
-      -0.8030720595584284,
-      7.62059814150563,
-      -2.771586902356499
-    ],
-    "Normal2": [
-      -0.26769068651947614,
-      0.2735327138352099,
-      -0.9238623007854996
-    ],
-    "Source3": [
-      -1.8528140916873734,
-      8.279746893625708,
-      -1.837778297959185
-    ],
-    "Normal3": [
-      -0.6176046972291245,
-      0.4932489645419028,
-      -0.612592765986395
-    ],
-    "Source4": [
-      -1.6260959268952337,
-      4.454642254132485,
-      -0.9247210825075729
-    ],
-    "Normal4": [
-      -0.5420319756317445,
-      -0.7817859152891717,
-      -0.30824036083585765
-    ],
-    "Source5": [
-      0.7229828606099422,
-      6.742936406178529,
-      -2.9110203588302923
-    ],
-    "Normal5": [
-      0.24099428686998073,
-      -0.019021197940490064,
-      -0.9703401196100975
-    ],
-    "Source6": [
-      -2.434198091786409,
-      5.241386087741186,
-      0.8033693561847371
-    ],
-    "Normal6": [
-      -0.8113993639288031,
-      -0.519537970752938,
-      0.2677897853949124
-    ],
-    "PrismScale": 1.75,
-    "Meeting0": [
-      0,
-      0,
-      0,
-      0
-    ],
-    "Target0": [
-      -7,
-      1,
-      4,
-      1
-    ],
-    "Entry0": [
-      -7,
-      1,
-      4
-    ],
-    "Meeting1": [
-      0,
-      0,
-      0,
-      0
-    ],
-    "Target1": [
-      -5,
-      1,
-      7,
-      1
-    ],
-    "Entry1": [
-      -5,
-      1,
-      7
-    ],
-    "Meeting2": [
-      0,
-      0,
-      0,
-      0
-    ],
-    "Target2": [
-      -3,
-      1,
-      9,
-      1
-    ],
-    "Entry2": [
-      -3,
-      1,
-      9
-    ],
-    "Meeting3": [
-      0,
-      0,
-      0,
-      0
-    ],
-    "Target3": [
-      0,
-      1,
-      10,
-      1
-    ],
-    "Entry3": [
-      0,
-      1,
-      10
-    ],
-    "Meeting4": [
-      0,
-      0,
-      0,
-      0
-    ],
-    "Target4": [
-      3,
-      1,
-      9,
-      1
-    ],
-    "Entry4": [
-      3,
-      1,
-      9
-    ],
-    "Meeting5": [
-      0,
-      0,
-      0,
-      0
-    ],
-    "Target5": [
-      5,
-      1,
-      7,
-      1
-    ],
-    "Entry5": [
-      5,
-      1,
-      7
-    ],
-    "Meeting6": [
-      0,
-      0,
-      0,
-      0
-    ],
-    "Target6": [
-      7,
-      1,
-      4,
-      1
-    ],
-    "Entry6": [
-      7,
-      1,
-      4
-    ],
-    "RainbowActive": 0,
-    "GeometryEnabled": 0,
-    "ContinuousBeam": 1,
-    "Intensity": 1,
-    "EffectScale": 1,
-    "RaySteps": 80,
-    "Duration": 30
-  },
-  "bindings": {
-    "InverseViewProjection": "inverse_view_projection",
-    "CameraPosition": "camera_position",
-    "Time": "seconds",
-    "Age": "seconds"
-  },
-  "textures": {
-    "DepthSampler": "@scene_depth",
-    "GeometrySampler": "@scene_color",
-    "SceneSampler": "@scene_color"
+  "sequence": {
+    "duration": 5.4,
+    "loop": false,
+    "layers": [
+      {
+        "id": "sky-corona",
+        "preview": "components/sky-corona.preview.json",
+        "start": 0.0,
+        "duration": 5.36,
+        "curves": {
+          "CoronaStrength": {
+            "interpolation": "smooth",
+            "keys": [
+              {
+                "time": 0.0,
+                "value": 0.0
+              },
+              {
+                "time": 0.45,
+                "value": 1.0
+              },
+              {
+                "time": 4.55,
+                "value": 1.0
+              },
+              {
+                "time": 5.35,
+                "value": 0.0
+              },
+              {
+                "time": 5.36,
+                "value": 0.0
+              }
+            ]
+          },
+          "FocusBoost": {
+            "interpolation": "smooth",
+            "keys": [
+              {
+                "time": 0.0,
+                "value": 0.0
+              },
+              {
+                "time": 2.1,
+                "value": 0.0
+              },
+              {
+                "time": 2.46,
+                "value": 1.0
+              },
+              {
+                "time": 5.36,
+                "value": 1.0
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "optical-prisms",
+        "preview": "components/optical-prisms.preview.json",
+        "start": 0.0,
+        "duration": 5.36,
+        "curves": {
+          "InternalCharge": {
+            "interpolation": "smooth",
+            "keys": [
+              {
+                "time": 0.0,
+                "value": 0.0
+              },
+              {
+                "time": 0.28,
+                "value": 0.3
+              },
+              {
+                "time": 0.46,
+                "value": 1.55
+              },
+              {
+                "time": 0.62,
+                "value": 1.0
+              },
+              {
+                "time": 4.5,
+                "value": 1.0
+              },
+              {
+                "time": 5.36,
+                "value": 0.2
+              }
+            ]
+          },
+          "Focus": {
+            "interpolation": "smooth",
+            "keys": [
+              {
+                "time": 0.0,
+                "value": 0.0
+              },
+              {
+                "time": 2.1,
+                "value": 0.0
+              },
+              {
+                "time": 2.46,
+                "value": 1.0
+              },
+              {
+                "time": 5.36,
+                "value": 1.0
+              }
+            ]
+          },
+          "NexusPoint": {
+            "interpolation": "smooth",
+            "keys": [
+              {
+                "time": 0.0,
+                "value": [
+                  0.0,
+                  3.509,
+                  4.366,
+                  0.0
+                ]
+              },
+              {
+                "time": 2.1,
+                "value": [
+                  0.0,
+                  3.509,
+                  4.366,
+                  0.0
+                ]
+              },
+              {
+                "time": 2.46,
+                "value": [
+                  0.0,
+                  3.509,
+                  4.366,
+                  1.0
+                ]
+              },
+              {
+                "time": 5.36,
+                "value": [
+                  0.0,
+                  3.509,
+                  4.366,
+                  1.0
+                ]
+              }
+            ]
+          },
+          "ShutterClose": {
+            "interpolation": "smooth",
+            "keys": [
+              {
+                "time": 0.0,
+                "value": 0.0
+              },
+              {
+                "time": 4.55,
+                "value": 0.0
+              },
+              {
+                "time": 5.35,
+                "value": 1.0
+              },
+              {
+                "time": 5.36,
+                "value": 1.0
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "collimated-beams",
+        "preview": "components/collimated-beams.preview.json",
+        "start": 0.12,
+        "duration": 5.24,
+        "curves": {
+          "PumpGain": {
+            "interpolation": "smooth",
+            "keys": [
+              {
+                "time": 0.0,
+                "value": 0.0
+              },
+              {
+                "time": 0.34,
+                "value": 1.25
+              },
+              {
+                "time": 0.5,
+                "value": 1.0
+              },
+              {
+                "time": 5.24,
+                "value": 1.0
+              }
+            ]
+          },
+          "BeamIgnite": {
+            "interpolation": "smooth",
+            "keys": [
+              {
+                "time": 0.0,
+                "value": 0.0
+              },
+              {
+                "time": 0.4,
+                "value": 0.0
+              },
+              {
+                "time": 0.54,
+                "value": 1.0
+              },
+              {
+                "time": 5.24,
+                "value": 1.0
+              }
+            ]
+          },
+          "Focus": {
+            "interpolation": "smooth",
+            "keys": [
+              {
+                "time": 0.0,
+                "value": 0.0
+              },
+              {
+                "time": 1.98,
+                "value": 0.0
+              },
+              {
+                "time": 2.34,
+                "value": 1.0
+              },
+              {
+                "time": 5.24,
+                "value": 1.0
+              }
+            ]
+          },
+          "RainbowActive": {
+            "interpolation": "smooth",
+            "keys": [
+              {
+                "time": 0.0,
+                "value": 0.0
+              },
+              {
+                "time": 2.06,
+                "value": 0.0
+              },
+              {
+                "time": 2.38,
+                "value": 1.0
+              },
+              {
+                "time": 5.24,
+                "value": 1.0
+              }
+            ]
+          },
+          "ShutterClose": {
+            "interpolation": "smooth",
+            "keys": [
+              {
+                "time": 0.0,
+                "value": 0.0
+              },
+              {
+                "time": 4.38,
+                "value": 0.0
+              },
+              {
+                "time": 5.16,
+                "value": 1.0
+              },
+              {
+                "time": 5.24,
+                "value": 1.0
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "optical-flares",
+        "preview": "components/optical-flares.preview.json",
+        "start": 0.15,
+        "duration": 5.21,
+        "curves": {
+          "BeamIgnite": {
+            "interpolation": "smooth",
+            "keys": [
+              {
+                "time": 0.0,
+                "value": 0.0
+              },
+              {
+                "time": 0.37,
+                "value": 0.0
+              },
+              {
+                "time": 0.52,
+                "value": 1.0
+              },
+              {
+                "time": 5.21,
+                "value": 1.0
+              }
+            ]
+          },
+          "FlareBoost": {
+            "interpolation": "smooth",
+            "keys": [
+              {
+                "time": 0.0,
+                "value": 0.0
+              },
+              {
+                "time": 0.24,
+                "value": 0.0
+              },
+              {
+                "time": 0.32,
+                "value": 1.45
+              },
+              {
+                "time": 0.46,
+                "value": 0.0
+              },
+              {
+                "time": 1.95,
+                "value": 0.0
+              },
+              {
+                "time": 2.22,
+                "value": 1.25
+              },
+              {
+                "time": 2.45,
+                "value": 0.0
+              },
+              {
+                "time": 5.21,
+                "value": 0.0
+              }
+            ]
+          },
+          "Focus": {
+            "interpolation": "smooth",
+            "keys": [
+              {
+                "time": 0.0,
+                "value": 0.0
+              },
+              {
+                "time": 1.95,
+                "value": 0.0
+              },
+              {
+                "time": 2.31,
+                "value": 1.0
+              },
+              {
+                "time": 5.21,
+                "value": 1.0
+              }
+            ]
+          },
+          "RainbowActive": {
+            "interpolation": "smooth",
+            "keys": [
+              {
+                "time": 0.0,
+                "value": 0.0
+              },
+              {
+                "time": 2.03,
+                "value": 0.0
+              },
+              {
+                "time": 2.35,
+                "value": 1.0
+              },
+              {
+                "time": 5.21,
+                "value": 1.0
+              }
+            ]
+          },
+          "ShutterClose": {
+            "interpolation": "smooth",
+            "keys": [
+              {
+                "time": 0.0,
+                "value": 0.0
+              },
+              {
+                "time": 4.35,
+                "value": 0.0
+              },
+              {
+                "time": 5.15,
+                "value": 1.0
+              },
+              {
+                "time": 5.21,
+                "value": 1.0
+              }
+            ]
+          }
+        }
+      }
+    ]
   }
 }

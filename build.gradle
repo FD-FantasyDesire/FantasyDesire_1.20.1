@@ -85,6 +85,8 @@ minecraft {
             // You can set various levels here.
             // Please read: https://stackoverflow.com/questions/2031163/when-to-use-the-different-log-levels
             property 'forge.logging.console.level', 'debug'
+            property 'mixin.env.remapRefMap', 'true'
+            property 'mixin.env.refMapRemappingFile', "${projectDir}/build/createSrgToMcp/output.srg"
 
             mods {
                 "${mod_id}" {
@@ -168,19 +170,20 @@ dependencies {
     // If the group id is "net.minecraft" and the artifact id is one of ["client", "server", "joined"],
     // then special handling is done to allow a setup of a vanilla dependency without the use of an external repository.
     minecraft "net.minecraftforge:forge:${minecraft_version}-${forge_version}"
-    //开发环境jei
-    implementation fg.deobf("curse.maven:jei-238222:6075247")
-    //拔刀剑重锋依赖
+    // 开发环境 JEI（仅编译期与运行期使用，不作为强制传递依赖导出）
+    compileOnly fg.deobf("curse.maven:jei-238222:6075247")
+    runtimeOnly fg.deobf("curse.maven:jei-238222:6075247")
+    // 拔刀剑重锋依赖
     implementation fg.deobf("curse.maven:slashblade-resharped-1022428:7363505")
-    //IngameNBT
-    implementation fg.deobf("curse.maven:NBTEdit-678133:5984630")
-    implementation fg.deobf("curse.maven:MoonLight-499980:6380635")
-    implementation fg.deobf("curse.maven:Dummy-225738:6237015")
-    implementation fg.deobf("curse.maven:freecam-557076:4643128")
-    implementation fg.deobf("curse.maven:DamageNumber-998849:8417693")
+    // 纯开发调试辅助模组（仅运行期加载）
+    runtimeOnly fg.deobf("curse.maven:NBTEdit-678133:5984630")
+    runtimeOnly fg.deobf("curse.maven:MoonLight-499980:6380635")
+    runtimeOnly fg.deobf("curse.maven:Dummy-225738:6237015")
+    runtimeOnly fg.deobf("curse.maven:freecam-557076:4643128")
+    runtimeOnly fg.deobf("curse.maven:DamageNumber-998849:8417693")
     // ModernUI 在 datagen 环境中会尝试访问尚未创建的客户端窗口。
     if (!isDataGeneration) {
-        implementation fg.deobf("curse.maven:modernui-352491:6956345")
+        runtimeOnly fg.deobf("curse.maven:modernui-352491:6956345")
     }
     annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
     // MixinExtras 注入点也必须参与注解处理，才能生成正式环境使用的 SRG 方法映射。
@@ -188,29 +191,6 @@ dependencies {
     compileOnly 'io.github.llamalad7:mixinextras-common:0.3.6'
     implementation(jarJar('io.github.llamalad7:mixinextras-forge:0.3.6')) {
         jarJar.ranged(it, '[0.3.6,)')
-    }
-}
-
-minecraft {
-    runs {
-        client {
-            property 'mixin.env.remapRefMap', 'true'
-            property 'mixin.env.refMapRemappingFile', "${projectDir}/build/createSrgToMcp/output.srg"
-        }
-
-        client2 {
-            property 'mixin.env.remapRefMap', 'true'
-            property 'mixin.env.refMapRemappingFile', "${projectDir}/build/createSrgToMcp/output.srg"
-        }
-
-        server {
-            property 'mixin.env.remapRefMap', 'true'
-            property 'mixin.env.refMapRemappingFile', "${projectDir}/build/createSrgToMcp/output.srg"
-        }
-        data {
-            property 'mixin.env.remapRefMap', 'true'
-            property 'mixin.env.refMapRemappingFile', "${projectDir}/build/createSrgToMcp/output.srg"
-        }
     }
 }
 
@@ -235,12 +215,11 @@ tasks.named('processResources', ProcessResources).configure {
 
 // Example for how to get properties into the manifest for reading at runtime.
 tasks.named('jar', Jar).configure {
-    archiveFileName.set("${mod_id}-260916 R2 Preview.jar")
     manifest {
         attributes([
                 'Specification-Title'     : mod_id,
                 'Specification-Vendor'    : mod_authors,
-                'Specification-Version'   : 'r1', // We are version 1 of ourselves
+                'Specification-Version'   : '1', // We are version 1 of ourselves
                 'Implementation-Title'    : project.name,
                 'Implementation-Version'  : project.jar.archiveVersion,
                 'Implementation-Vendor'   : mod_authors,

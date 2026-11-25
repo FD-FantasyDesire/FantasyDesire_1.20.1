@@ -3,8 +3,7 @@ package tennouboshiuzume.mods.FantasyDesire.network;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.fml.DistExecutor;
+import net.minecraftforge.network.NetworkDirection;
 import net.minecraftforge.network.NetworkEvent;
 import net.minecraftforge.network.NetworkRegistry;
 import net.minecraftforge.network.PacketDistributor;
@@ -12,14 +11,14 @@ import net.minecraftforge.network.simple.SimpleChannel;
 import tennouboshiuzume.mods.FantasyDesire.FantasyDesire;
 import tennouboshiuzume.mods.FantasyDesire.client.PlayerVisualStateCache;
 
-import java.util.UUID;
 import java.util.Optional;
-import net.minecraftforge.network.NetworkDirection;
+import java.util.UUID;
 import java.util.function.Supplier;
 
 public final class FDNetwork {
-    // 幻影剑出生数据及权威轨迹同步改版，拒绝使用旧实体数据布局的客户端。
-    private static final String PROTOCOL_VERSION = "34";
+    // 新增 SmartPistol 超 SA 外骨骼纯表现事件协议。
+    private static final String PROTOCOL_VERSION = "37";
+
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(FantasyDesire.MODID, "main"),
             () -> PROTOCOL_VERSION,
@@ -30,22 +29,11 @@ public final class FDNetwork {
     }
 
     public static void register() {
-        CHANNEL.registerMessage(8, PureSnowPrismMessage.class, PureSnowPrismMessage::encode,
-                PureSnowPrismMessage::decode, PureSnowPrismMessage::handle,
-                Optional.of(NetworkDirection.PLAY_TO_CLIENT));
-        CHANNEL.registerMessage(9, GlacierWaveMessages.Wave.class, GlacierWaveMessages.Wave::encode,
-                GlacierWaveMessages.Wave::decode, GlacierWaveMessages.Wave::handle,
-                Optional.of(NetworkDirection.PLAY_TO_CLIENT));
-        CHANNEL.registerMessage(6, CrimsonGardenMessages.Snapshot.class, CrimsonGardenMessages.Snapshot::encode,
-                CrimsonGardenMessages.Snapshot::decode, CrimsonGardenMessages.Snapshot::handle,
-                Optional.of(NetworkDirection.PLAY_TO_CLIENT));
-        CHANNEL.registerMessage(7, CrimsonGardenMessages.Pulse.class, CrimsonGardenMessages.Pulse::encode,
-                CrimsonGardenMessages.Pulse::decode, CrimsonGardenMessages.Pulse::handle,
-                Optional.of(NetworkDirection.PLAY_TO_CLIENT));
         CHANNEL.registerMessage(0, PlayerVisualStateMessage.class,
                 PlayerVisualStateMessage::encode,
                 PlayerVisualStateMessage::decode,
-                PlayerVisualStateMessage::handle);
+                PlayerVisualStateMessage::handle,
+                Optional.of(NetworkDirection.PLAY_TO_CLIENT));
         CHANNEL.registerMessage(1, StarlessMessages.Snapshot.class, StarlessMessages.Snapshot::encode,
                 StarlessMessages.Snapshot::decode, StarlessMessages.Snapshot::handle,
                 Optional.of(NetworkDirection.PLAY_TO_CLIENT));
@@ -60,6 +48,24 @@ public final class FDNetwork {
                 Optional.of(NetworkDirection.PLAY_TO_CLIENT));
         CHANNEL.registerMessage(5, TwinBladeMessages.Pulse.class, TwinBladeMessages.Pulse::encode,
                 TwinBladeMessages.Pulse::decode, TwinBladeMessages.Pulse::handle,
+                Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        CHANNEL.registerMessage(6, CrimsonGardenMessages.Snapshot.class, CrimsonGardenMessages.Snapshot::encode,
+                CrimsonGardenMessages.Snapshot::decode, CrimsonGardenMessages.Snapshot::handle,
+                Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        CHANNEL.registerMessage(7, CrimsonGardenMessages.Pulse.class, CrimsonGardenMessages.Pulse::encode,
+                CrimsonGardenMessages.Pulse::decode, CrimsonGardenMessages.Pulse::handle,
+                Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        CHANNEL.registerMessage(8, PureSnowPrismMessage.class, PureSnowPrismMessage::encode,
+                PureSnowPrismMessage::decode, PureSnowPrismMessage::handle,
+                Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        CHANNEL.registerMessage(9, GlacierWaveMessages.Wave.class, GlacierWaveMessages.Wave::encode,
+                GlacierWaveMessages.Wave::decode, GlacierWaveMessages.Wave::handle,
+                Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        CHANNEL.registerMessage(10, SealedFateMessages.Snapshot.class, SealedFateMessages.Snapshot::encode,
+                SealedFateMessages.Snapshot::decode, SealedFateMessages.Snapshot::handle,
+                Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        CHANNEL.registerMessage(11, SmartPistolMessages.VisualEvent.class, SmartPistolMessages.VisualEvent::encode,
+                SmartPistolMessages.VisualEvent::decode, SmartPistolMessages.VisualEvent::handle,
                 Optional.of(NetworkDirection.PLAY_TO_CLIENT));
     }
 
@@ -82,10 +88,7 @@ public final class FDNetwork {
         }
 
         public static void handle(PlayerVisualStateMessage message, Supplier<NetworkEvent.Context> contextSupplier) {
-            NetworkEvent.Context context = contextSupplier.get();
-            context.enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT,
-                    () -> () -> PlayerVisualStateCache.set(message.playerId, message.flags)));
-            context.setPacketHandled(true);
+            FDNetworkBuf.enqueueClient(contextSupplier, () -> () -> PlayerVisualStateCache.set(message.playerId, message.flags));
         }
     }
 }

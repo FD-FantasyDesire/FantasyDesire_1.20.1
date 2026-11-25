@@ -36,8 +36,8 @@ public final class GlacierWaveMessages {
             buffer.writeUUID(message.owner);
             buffer.writeUUID(message.castId);
             buffer.writeLong(message.startTick);
-            writeVec(buffer, message.center);
-            writeVec(buffer, message.direction);
+            FDNetworkBuf.writeVec(buffer, message.center);
+            FDNetworkBuf.writeVec(buffer, message.direction);
             buffer.writeInt(message.seed);
             buffer.writeBoolean(message.radial);
             buffer.writeBoolean(message.airborne);
@@ -46,14 +46,11 @@ public final class GlacierWaveMessages {
 
         public static Wave decode(FriendlyByteBuf buffer) {
             return new Wave(buffer.readResourceLocation(), buffer.readUUID(), buffer.readUUID(), buffer.readLong(),
-                    readVec(buffer), readVec(buffer), buffer.readInt(), buffer.readBoolean(), buffer.readBoolean(), readTerrain(buffer));
+                    FDNetworkBuf.readVec(buffer), FDNetworkBuf.readVec(buffer), buffer.readInt(), buffer.readBoolean(), buffer.readBoolean(), readTerrain(buffer));
         }
 
         public static void handle(Wave message, Supplier<NetworkEvent.Context> supplier) {
-            NetworkEvent.Context context = supplier.get();
-            context.enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT,
-                    () -> () -> GlacierWaveRenderer.accept(message)));
-            context.setPacketHandled(true);
+            FDNetworkBuf.enqueueClient(supplier, () -> () -> GlacierWaveRenderer.accept(message));
         }
     }
 
@@ -64,18 +61,6 @@ public final class GlacierWaveMessages {
     }
 
     private static boolean valid(Vec3 point) {
-        return point != null && Double.isFinite(point.x) && Double.isFinite(point.y) && Double.isFinite(point.z)
-                && Math.abs(point.x) <= 30_000_000 && Math.abs(point.z) <= 30_000_000
-                && Math.abs(point.y) <= 20_000_000;
-    }
-
-    private static void writeVec(FriendlyByteBuf buffer, Vec3 point) {
-        buffer.writeDouble(point.x);
-        buffer.writeDouble(point.y);
-        buffer.writeDouble(point.z);
-    }
-
-    private static Vec3 readVec(FriendlyByteBuf buffer) {
-        return new Vec3(buffer.readDouble(), buffer.readDouble(), buffer.readDouble());
+        return FDNetworkBuf.isValidCoord(point, FDNetworkBuf.WORLD_HORIZONTAL_LIMIT, FDNetworkBuf.WORLD_VERTICAL_LIMIT);
     }
 }

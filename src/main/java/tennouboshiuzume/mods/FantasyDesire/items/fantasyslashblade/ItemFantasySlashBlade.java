@@ -23,6 +23,7 @@ import net.minecraftforge.common.capabilities.CapabilityManager;
 import net.minecraftforge.common.capabilities.CapabilityToken;
 import net.minecraftforge.common.capabilities.ICapabilityProvider;
 import net.minecraftforge.common.util.LazyOptional;
+import net.minecraftforge.fml.DistExecutor;
 import org.jetbrains.annotations.NotNull;
 import tennouboshiuzume.mods.FantasyDesire.FantasyDesire;
 import tennouboshiuzume.mods.FantasyDesire.client.text.RichTextClient;
@@ -35,12 +36,7 @@ import java.util.EnumSet;
 import java.util.List;
 
 public class ItemFantasySlashBlade extends ItemSlashBlade {
-    public static final Capability<IFantasySlashBladeState> FDBLADESTATE = CapabilityManager
-            .get(new CapabilityToken<IFantasySlashBladeState>() {
-            });
-    public static final Capability<ISlashBladeState> BLADESTATE = CapabilityManager
-            .get(new CapabilityToken<ISlashBladeState>() {
-            });
+    public static final Capability<IFantasySlashBladeState> FDBLADESTATE = CapabilityFantasySlashBlade.FDBLADESTATE;
 
     public ItemFantasySlashBlade(Tier tier, int attackDamageIn, float attackSpeedIn, Properties builder) {
         super(tier, attackDamageIn, attackSpeedIn, builder);
@@ -49,7 +45,9 @@ public class ItemFantasySlashBlade extends ItemSlashBlade {
     @Override
     public Component getName(ItemStack stack) {
         String key = this.getDescriptionId(stack);
-        return RichTextClient.fallbackTranslatable(key);
+        Component clientName = DistExecutor.unsafeCallWhenOn(Dist.CLIENT,
+                () -> () -> RichTextClient.fallbackTranslatable(key));
+        return clientName != null ? clientName : Component.translatable(key);
     }
 
     @Override
@@ -171,15 +169,15 @@ public class ItemFantasySlashBlade extends ItemSlashBlade {
         if (!s.getSpecialEffects().isEmpty()) {
             Minecraft mcinstance = Minecraft.getInstance();
             Player player = mcinstance.player;
+            int playerLevel = player != null ? player.experienceLevel : 0;
             s.getSpecialEffects().forEach((se) -> {
                 boolean showingLevel = SpecialEffect.getRequestLevel(se) > 0;
                 Component seComp = SpecialEffect.getDescription(se);
                 if (se.getNamespace().equals(FantasyDesire.MODID) && FDSpecialEffectBase.hasAltName(se)
-                        && SpecialEffect.isEffective(se, player.experienceLevel)) {
+                        && SpecialEffect.isEffective(se, playerLevel)) {
                     String key = "se.fantasydesire." + se.getPath() + ".alt";
                     String level = showingLevel ? String.valueOf(SpecialEffect.getRequestLevel(se)) : "";
-                    String levelColor = SpecialEffect.isEffective(se, player.experienceLevel) ? "#FF5555" : "#555555";
-                    String richLevel = "<style color=\"" + levelColor + "\">" + level + "</style>";
+                    String richLevel = "<style color=\"#FF5555\">" + level + "</style>";
                     tooltip.add(RichTextClient.formatted(key + "@special_effect",
                             "slashblade.tooltip.special_effect", Style.EMPTY.applyFormat(ChatFormatting.GRAY),
                             RichTextClient.rawTranslation(key), richLevel));
@@ -191,7 +189,7 @@ public class ItemFantasySlashBlade extends ItemSlashBlade {
                 tooltip.add(Component.translatable("slashblade.tooltip.special_effect",
                         new Object[] { seComp,
                                 Component.literal(showingLevel ? String.valueOf(SpecialEffect.getRequestLevel(se)) : "")
-                                        .withStyle(SpecialEffect.isEffective(se, player.experienceLevel)
+                                        .withStyle(SpecialEffect.isEffective(se, playerLevel)
                                                 ? ChatFormatting.RED
                                                 : ChatFormatting.DARK_GRAY) })
                         .withStyle(ChatFormatting.GRAY));

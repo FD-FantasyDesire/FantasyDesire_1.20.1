@@ -23,32 +23,7 @@ public class SpreadingRingParticle extends Particle {
     private final float maxRadius;
     private final float thickness;
 
-    public static final ParticleRenderType SPREADING_RING = new ParticleRenderType() {
-        @Override
-        public void begin(BufferBuilder bufferBuilder, TextureManager textureManager) {
-            RenderSystem.enableDepthTest();
-            RenderSystem.depthMask(false);
-            RenderSystem.disableCull();
-            RenderSystem.enableBlend();
-            RenderSystem.blendFunc(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE);
-            RenderSystem.setShader(GameRenderer::getPositionColorShader);
-            bufferBuilder.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
-        }
-
-        @Override
-        public void end(Tesselator tesselator) {
-            tesselator.end();
-            RenderSystem.disableBlend();
-            RenderSystem.defaultBlendFunc();
-            RenderSystem.enableCull();
-            RenderSystem.depthMask(true);
-        }
-
-        @Override
-        public String toString() {
-            return "fantasydesire:spreading_ring";
-        }
-    };
+    public static final ParticleRenderType SPREADING_RING = GlowingLineParticle.GLOWING_LINE;
 
     public SpreadingRingParticle(ClientLevel level, double x, double y, double z, int color, float maxRadius,
             float thickness, int lifetime) {

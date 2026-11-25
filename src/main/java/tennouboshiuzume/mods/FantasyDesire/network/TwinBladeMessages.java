@@ -41,7 +41,7 @@ public final class TwinBladeMessages {
             buffer.writeBoolean(message.active);
             buffer.writeVarInt(message.targetId);
             if (message.target != null) buffer.writeUUID(message.target);
-            writeVec(buffer, message.center);
+            FDNetworkBuf.writeVec(buffer, message.center);
             buffer.writeFloat(message.charge);
         }
 
@@ -54,14 +54,11 @@ public final class TwinBladeMessages {
             int targetId = buffer.readVarInt();
             UUID target = targetId >= 0 ? buffer.readUUID() : null;
             return new Snapshot(dimension, owner, castId, revision, start, expire, active, targetId, target,
-                    readVec(buffer), buffer.readFloat());
+                    FDNetworkBuf.readVec(buffer), buffer.readFloat());
         }
 
         public static void handle(Snapshot message, Supplier<NetworkEvent.Context> supplier) {
-            NetworkEvent.Context context = supplier.get();
-            context.enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT,
-                    () -> () -> TwinBladeMirrorRenderer.accept(message)));
-            context.setPacketHandled(true);
+            FDNetworkBuf.enqueueClient(supplier, () -> () -> TwinBladeMirrorRenderer.accept(message));
         }
     }
 
@@ -85,8 +82,8 @@ public final class TwinBladeMessages {
             buffer.writeVarInt(message.revision);
             buffer.writeLong(message.tick);
             buffer.writeByte(message.mode);
-            writeVec(buffer, message.center);
-            writeVec(buffer, message.origin);
+            FDNetworkBuf.writeVec(buffer, message.center);
+            FDNetworkBuf.writeVec(buffer, message.origin);
             buffer.writeFloat(message.roll);
             buffer.writeFloat(message.strength);
             buffer.writeFloat(message.radius);
@@ -94,25 +91,12 @@ public final class TwinBladeMessages {
 
         public static Pulse decode(FriendlyByteBuf buffer) {
             return new Pulse(buffer.readResourceLocation(), buffer.readUUID(), buffer.readUUID(), buffer.readVarInt(),
-                    buffer.readLong(), buffer.readUnsignedByte(), readVec(buffer), readVec(buffer), buffer.readFloat(),
+                    buffer.readLong(), buffer.readUnsignedByte(), FDNetworkBuf.readVec(buffer), FDNetworkBuf.readVec(buffer), buffer.readFloat(),
                     buffer.readFloat(), buffer.readFloat());
         }
 
         public static void handle(Pulse message, Supplier<NetworkEvent.Context> supplier) {
-            NetworkEvent.Context context = supplier.get();
-            context.enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT,
-                    () -> () -> TwinBladeMirrorRenderer.accept(message)));
-            context.setPacketHandled(true);
+            FDNetworkBuf.enqueueClient(supplier, () -> () -> TwinBladeMirrorRenderer.accept(message));
         }
-    }
-
-    private static void writeVec(FriendlyByteBuf buffer, Vec3 point) {
-        buffer.writeDouble(point.x);
-        buffer.writeDouble(point.y);
-        buffer.writeDouble(point.z);
-    }
-
-    private static Vec3 readVec(FriendlyByteBuf buffer) {
-        return new Vec3(buffer.readDouble(), buffer.readDouble(), buffer.readDouble());
     }
 }

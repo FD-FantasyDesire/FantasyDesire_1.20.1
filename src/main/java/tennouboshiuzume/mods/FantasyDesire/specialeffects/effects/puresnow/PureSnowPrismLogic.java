@@ -17,11 +17,11 @@ public final class PureSnowPrismLogic {
     public static final int DAMAGE_INTERVAL = 10;
     public static final int MAX_HITS_PER_PRISM = 16;
     public static final double BEAM_RADIUS = .25;
-    public static final double PRISM_ORBIT_RADIUS = 3;
-    public static final double PRISM_ORBIT_SPEED = .9;
-    public static final double PRISM_HEIGHT_ABOVE_HEAD = 5;
+    public static final double PRISM_ORBIT_RADIUS = 2.65;
+    public static final double PRISM_ORBIT_SPEED = 1.05;
+    public static final double PRISM_HEIGHT_ABOVE_HEAD = 2.8;
     public static final float PRISM_SCALE = 1.75F;
-    public static final double CONVERGENCE_DISTANCE = 5;
+    public static final double CONVERGENCE_DISTANCE = 4.5;
     // 单色和不足七色的合束按每通道 0.2 倍；完整虹彩公共段按七种各 0.25 倍。
     public static final float DAMAGE_RATIO = .2F;
     public static final float RAINBOW_DAMAGE_RATIO = .25F;
@@ -42,25 +42,32 @@ public final class PureSnowPrismLogic {
         return center.add(orbitNormal(castId, slot, ageSeconds).scale(PRISM_ORBIT_RADIUS));
     }
 
-    /** 施放时固定圆轨道的倾角、平面偏移和相位；时间为游戏秒，线速度为格/游戏秒。 */
+    /**
+     * 倾角进动七曜星冕浑仪轨：七枚棱镜共享同一倾角星盘平面并按 2π/7 光谱顺序同向匀速公转，
+     * 辅以缓慢浑仪进动与三阶谐波微起伏，彻底消除随机轨道结团、互穿与光束乱麻交叉。
+     */
     public static Vec3 orbitNormal(UUID castId, int slot, double ageSeconds) {
         if (castId == null || slot < 0 || slot >= PRISM_COUNT || !Double.isFinite(ageSeconds))
             throw new IllegalArgumentException("棱镜球面运动参数无效");
-        long seed = castId.getMostSignificantBits() ^ Long.rotateLeft(castId.getLeastSignificantBits(), 23)
-                ^ (0x9E3779B97F4A7C15L * (slot + 1));
-        double time = Math.max(0, Math.min(DURATION / 20.0, ageSeconds));
-        double azimuth = randomSigned(seed + 11) * Math.PI;
-        double tilt = .30 + Math.abs(randomSigned(seed + 23)) * .75;
-        Vec3 axis = new Vec3(Math.sin(tilt) * Math.cos(azimuth), Math.cos(tilt), Math.sin(tilt) * Math.sin(azimuth));
-        Vec3 right = new Vec3(-Math.sin(azimuth), 0, Math.cos(azimuth));
-        Vec3 up = axis.cross(right);
-        double offset = randomSigned(seed + 37) * .28;
-        double radius = Math.sqrt(1 - offset * offset);
-        double direction = randomSigned(seed + 53) < 0 ? -1 : 1;
-        double angle = slot * Math.PI * 2 / PRISM_COUNT + randomSigned(seed) * Math.PI
-                + direction * time * PRISM_ORBIT_SPEED / (PRISM_ORBIT_RADIUS * radius);
-        // 圆半径按球面交线求解，距头顶上方球心始终为 3 格。
-        return axis.scale(offset).add(right.scale(Math.cos(angle) * radius)).add(up.scale(Math.sin(angle) * radius));
+        long castSeed = castId.getMostSignificantBits() ^ Long.rotateLeft(castId.getLeastSignificantBits(), 23);
+        double time = Math.max(0.0, Math.min(DURATION / 20.0, ageSeconds));
+        double baseAzimuth = randomSigned(castSeed + 11) * Math.PI;
+        double basePhase = randomSigned(castSeed + 29) * Math.PI;
+        double spinSign = randomSigned(castSeed + 53) < 0 ? -1.0 : 1.0;
+
+        double azimuth = baseAzimuth + spinSign * time * 0.16;
+        double tilt = 0.288;
+        Vec3 ringAxis = new Vec3(Math.sin(tilt) * Math.cos(azimuth), Math.cos(tilt), Math.sin(tilt) * Math.sin(azimuth));
+        Vec3 right = new Vec3(-Math.sin(azimuth), 0.0, Math.cos(azimuth));
+        Vec3 forward = ringAxis.cross(right);
+
+        double theta = basePhase + slot * (Math.PI * 2.0 / PRISM_COUNT)
+                + spinSign * time * (PRISM_ORBIT_SPEED / PRISM_ORBIT_RADIUS);
+        double wave = 0.085 * Math.sin(theta * 3.0 - time * 1.35);
+        double ringRadius = Math.sqrt(1.0 - wave * wave);
+        return ringAxis.scale(wave)
+                .add(right.scale(Math.cos(theta) * ringRadius))
+                .add(forward.scale(Math.sin(theta) * ringRadius));
     }
 
     private static double randomSigned(long value) {

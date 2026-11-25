@@ -13,7 +13,7 @@
   "camera": {
     "yaw": 25,
     "pitch": -85,
-    "distance": 10,
+    "distance": 26,
     "fov": 110
   },
   "textures": {

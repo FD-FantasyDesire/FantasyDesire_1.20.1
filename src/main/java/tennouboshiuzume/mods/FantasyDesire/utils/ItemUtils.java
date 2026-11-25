@@ -9,13 +9,11 @@ import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import mods.flammpfeil.slashblade.slasharts.SlashArts;
-import tennouboshiuzume.mods.FantasyDesire.FantasyDesire;
 import tennouboshiuzume.mods.FantasyDesire.init.FDSpecialEffectsRegistry;
 
 import java.util.HashMap;
@@ -23,12 +21,6 @@ import java.util.Map;
 
 //用于填充创造物品栏和获取物品的工具类
 public class ItemUtils {
-    public static ItemStack CustomEffectShard(ItemStack stack, SpecialEffect effect) {
-        CompoundTag tag = stack.getOrCreateTag();
-        tag.putString("SpecialEffectType", effect.toString());
-        return stack;
-    }
-
     public static ItemStack CustomSlashArtSphere(ItemStack stack, SlashArts slashArt) {
         CompoundTag tag = stack.getOrCreateTag();
         tag.putString("SpecialAttackType", slashArt.toString());
@@ -87,13 +79,5 @@ public class ItemUtils {
             return blade2;
         }
         return blade1;
-    }
-
-    // 替换拔刀剑模型
-    public static void ConvertModel(ItemStack blade, String model) {
-        if (blade.getItem() instanceof ItemSlashBlade) {
-            ISlashBladeState state = CapabilityUtils.getBladeState(blade);
-            state.setModel(new ResourceLocation(FantasyDesire.MODID, model));
-        }
     }
 }

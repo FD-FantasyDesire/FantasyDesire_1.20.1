@@ -1,19 +1,16 @@
 package tennouboshiuzume.mods.FantasyDesire.entity;
 
 import mods.flammpfeil.slashblade.entity.EntitySlashEffect;
-import mods.flammpfeil.slashblade.util.AttackManager;
-import net.minecraft.world.entity.Entity;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.Level;
 import tennouboshiuzume.mods.FantasyDesire.damagesource.FDDamageSource;
 import tennouboshiuzume.mods.FantasyDesire.utils.FDAttackManager;
 
-import java.util.List;
 import net.minecraft.world.phys.Vec3;
 import tennouboshiuzume.mods.FantasyDesire.slasharts.StarlessStar;
 import tennouboshiuzume.mods.FantasyDesire.utils.FDTargetSelector;
-import tennouboshiuzume.mods.FantasyDesire.specialeffects.effects.starlessnight.StarlessConstellation;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
@@ -66,6 +63,11 @@ public class EntityEnderSlashEffect extends EntityFDSlashEffect {
     }
 
     @Override
+    protected DamageSource resolveCustomDamageSource(LivingEntity shooter) {
+        return FDDamageSource.getEntityDamageSource(shooter.level(), FDDamageSource.ECHO, shooter);
+    }
+
+    @Override
     protected void handleAttack() {
         if (level().isClientSide()) return;
         if (isStarlessDirected()) {
@@ -82,7 +84,7 @@ public class EntityEnderSlashEffect extends EntityFDSlashEffect {
                 Vec3 point = target.getBoundingBox().getCenter();
                 double along = lengthSq < 1.0E-8 ? 0 : net.minecraft.util.Mth.clamp(
                         point.subtract(position()).dot(segment) / lengthSq, 0, 1);
-                if (!StarlessConstellation.canAttackEnemy(owner, target)
+                if (!FDTargetSelector.canAttackEnemy(owner, target)
                         || point.distanceToSqr(position().add(segment.scale(along))) > width * width) continue;
                 FDAttackManager.doMeleeAttackWithSource(owner, target, true, false, (float) getDamage(),
                         FDDamageSource.getEntityDamageSource(level(), FDDamageSource.ECHO, owner));
@@ -90,24 +92,6 @@ public class EntityEnderSlashEffect extends EntityFDSlashEffect {
             }
             return;
         }
-        if (this.tickCount % 2 == 0) {
-            boolean forceHit = true;
-            List<Entity> hits;
-            if (!getIndirect() && getShooter() instanceof LivingEntity shooter) {
-                float ratio = (float) getDamage() * (getIsCritical() ? 1.1f : 1.0f);
-                hits = FDAttackManager.areaAttackScaled(shooter, this.getAction().action, this.position(),
-                        this.getLookAngle(), this.getScale(), ratio,
-                        forceHit, false, true,
-                        getAlreadyHits(), FDDamageSource.getEntityDamageSource(shooter.level(),FDDamageSource.ECHO,shooter));
-            } else {
-                hits = AttackManager.areaAttack(this, this.getAction().action, 4.0 * this.getScale(), forceHit,
-                        false,
-                        getAlreadyHits());
-            }
-
-            if (!this.doCycleHit()) {
-                getAlreadyHits().addAll(hits);
-            }
-        }
+        super.handleAttack();
     }
 }

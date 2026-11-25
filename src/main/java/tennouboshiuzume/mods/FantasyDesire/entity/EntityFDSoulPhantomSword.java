@@ -34,8 +34,23 @@ public class EntityFDSoulPhantomSword extends EntityFDPhantomSword {
     private float explosionAlpha = 1;
     private int explosionLifetime = TechExplosionParticleOptions.DEFAULT_LIFETIME;
     private Long explosionSeed;
+    private int debugFeatherIndex = 0;
+    private int debugFeatherTotal = 0;
     public EntityFDSoulPhantomSword(EntityType<? extends Projectile> entityTypeIn, Level worldIn) {
         super(entityTypeIn, worldIn);
+    }
+
+    public void setDebugFeatherInfo(int index, int total) {
+        this.debugFeatherIndex = index;
+        this.debugFeatherTotal = total;
+    }
+
+    public int getDebugFeatherIndex() {
+        return this.debugFeatherIndex;
+    }
+
+    public int getDebugFeatherTotal() {
+        return this.debugFeatherTotal;
     }
 
     /** 颜色沿用剑的 getColor，范围沿用 ExpRadius；这里设置爆炸透明度与 tick 寿命。 */
@@ -82,18 +97,22 @@ public class EntityFDSoulPhantomSword extends EntityFDPhantomSword {
         ParticleUtils.spawnTechExplosion(server, center,
                 new TechExplosionParticleOptions(getColor() & 0xFFFFFF, explosionAlpha, explosionLifetime, radius, getExplosionSeed()));
         server.playSound(null, center.x, center.y, center.z, SoundEvents.GENERIC_EXPLODE, SoundSource.PLAYERS, 1, 1.15F);
-        float damage = getImpactDamage();
-        if (!Float.isFinite(damage) || damage <= 0) return;
+        float baseDamage = getImpactDamage();
+        if ((!Float.isFinite(baseDamage) || baseDamage <= 0) && getMaxHealthPercent() <= 0.0F) return;
         Entity shooter = getShooter();
         DamageSource source = FDDamageSource.source(server, FDDamageSource.DIMENSION, this, shooter != null ? shooter : this);
         var seen = new HashSet<UUID>();
         for (LivingEntity target : server.getEntitiesOfClass(LivingEntity.class, new AABB(center, center).inflate(radius))) {
             if (!seen.add(target.getUUID()) || !isExplosionTarget(target, shooter)
                     || target.getBoundingBox().distanceToSqr(center) > (double) radius * radius) continue;
+            float targetDamage = getImpactDamage(target);
+            if (!Float.isFinite(targetDamage) || targetDamage <= 0.0F) continue;
+            tennouboshiuzume.mods.FantasyDesire.specialeffects.effects.chikeflare.ChikeFlareDamageLog
+                    .logWingFeatherHit(this, target, targetDamage);
             int previousInvulnerability = target.invulnerableTime;
             target.invulnerableTime = 0;
             try {
-                if (doHurt(target, source, damage)) {
+                if (doHurt(target, source, targetDamage)) {
                     if (shooter instanceof LivingEntity living) living.setLastHurtMob(target);
                     affectEntity(target, getPotionEffects(), 1);
                 }

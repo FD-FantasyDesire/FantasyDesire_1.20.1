@@ -1,12 +1,23 @@
 {
-  "shader":"../../../src/main/resources/assets/fantasydesire/shaders/core/fd_frost_field.json",
-  "target":"screen",
-  "state":{"depthTest":false,"depthWrite":false,"cull":false},
-  "uniforms":{"FieldRadius":3.5,"FieldAge":240,"PulseRadius":1.6,"DepthUvScale":[1,1]},
-  "bindings":{
-    "InvViewProj":"inverse_view_projection_rotation",
-    "PatternOrigin":"camera_position",
-    "FieldCenter":{"source":"camera_relative","value":[0,0.5,0]},
-    "FieldTime":"ticks"
+  "shader": "../../../src/main/resources/assets/fantasydesire/shaders/core/fd_frost_field.json",
+  "target": "screen",
+  "state": { "depthTest": false, "depthWrite": false, "cull": false },
+  "textures": {
+    "IceSheetSampler": "fantasydesire:textures/vfx/overcold/ice_sheet.png",
+    "FrostRibbonSampler": "fantasydesire:textures/vfx/overcold/frost_ribbon.png",
+    "SigilSampler": "fantasydesire:textures/vfx/overcold/permafrost_sigil.png"
+  },
+  "uniforms": {
+    "FieldRadius": 3.5,
+    "FieldAge": 240,
+    "PulseRadius": 1.85,
+    "StormStrength": 4.0,
+    "DepthUvScale": [1, 1]
+  },
+  "bindings": {
+    "InvViewProj": "inverse_view_projection_rotation",
+    "PatternOrigin": "camera_position",
+    "FieldCenter": { "source": "camera_relative", "value": [0, 0.5, 0] },
+    "FieldTime": "ticks"
   }
 }

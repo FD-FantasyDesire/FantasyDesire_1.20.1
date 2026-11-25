@@ -5,6 +5,7 @@
     "compatibilityLevel": "JAVA_17",
     "refmap": "fantasydesire.refmap.json",
     "mixins": [
+        "AttackHelperDamageSourceMixin",
         "PlayerGlidingMixin",
         "CrimsonLivingDamageMixin",
         "LivingDeathAccessor",

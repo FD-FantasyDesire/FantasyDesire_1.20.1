@@ -68,20 +68,12 @@ public class GunBladeEffects {
         IFantasySlashBladeState fdState = ctx.fantasyState;
 
         int ammo = fdState.getSpecialCharge();
-        boolean TripleOn = CapabilityUtils.SEConditionMatcher.of(blade, player)
-                .requireSE(FDSpecialEffectsRegistry.TripleBullet)
-                .requireSA(FDSlashArtRegistry.CHARGE_SHOT.get())
-                .match() != null;
-        boolean EnergyOn = CapabilityUtils.SEConditionMatcher.of(blade, player)
-                .requireSE(FDSpecialEffectsRegistry.EnergyBullet)
-                .requireSA(FDSlashArtRegistry.OVER_CHARGE.get())
-                .match() != null;
-        boolean ExplosiveOn = CapabilityUtils.SEConditionMatcher.of(blade, player)
-                .requireSE(FDSpecialEffectsRegistry.ExplosiveBullet)
-                .match() != null;
-        boolean ThunderOn = CapabilityUtils.SEConditionMatcher.of(blade, player)
-                .requireSE(FDSpecialEffectsRegistry.ThunderBullet)
-                .match() != null;
+        boolean TripleOn = CapabilityUtils.isSpecialEffectActive(state, FDSpecialEffectsRegistry.TripleBullet, player)
+                && FDSlashArtRegistry.CHARGE_SHOT.get().equals(state.getSlashArts());
+        boolean EnergyOn = CapabilityUtils.isSpecialEffectActive(state, FDSpecialEffectsRegistry.EnergyBullet, player)
+                && FDSlashArtRegistry.OVER_CHARGE.get().equals(state.getSlashArts());
+        boolean ExplosiveOn = CapabilityUtils.isSpecialEffectActive(state, FDSpecialEffectsRegistry.ExplosiveBullet, player);
+        boolean ThunderOn = CapabilityUtils.isSpecialEffectActive(state, FDSpecialEffectsRegistry.ThunderBullet, player);
 
         int cost = TripleOn && !EnergyOn ? TRIPLE_BULLET.ammoCost() : ENERGY_BULLET.ammoCost();
         int soulcost = TRIPLE_BULLET.reloadSoulCost();
@@ -268,7 +260,7 @@ public class GunBladeEffects {
         ss.setTailNodes(tailNodes);
     }
 
-    private static Entity selectTarget(Player player,
+    public static Entity selectTarget(Player player,
             ISlashBladeState state,
             List<LivingEntity> targets,
             boolean explosive,
@@ -296,7 +288,7 @@ public class GunBladeEffects {
                         .orElse(targets.get(0)));
     }
 
-    private static void applyMissileLock(LivingEntity target) {
+    public static void applyMissileLock(LivingEntity target) {
         MobEffectInstance existing = target.getEffect(FDPotionEffects.MISSILE_LOCKED.get());
 
         int amp = existing == null ? 0 : Math.min(existing.getAmplifier() + 1, 18);

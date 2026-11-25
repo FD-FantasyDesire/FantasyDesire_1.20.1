@@ -144,7 +144,9 @@ public class ClientHandler {
 
     @SubscribeEvent
     public static void onRegisterFactories(RegisterParticleProvidersEvent event) {
-        event.registerSpecial(FDParticles.TECH_EXPLOSION.get(), new TechExplosionParticle.Provider());
+        var explosionProvider = new TechExplosionParticle.Provider();
+        event.registerSpecial(FDParticles.TECH_EXPLOSION.get(), explosionProvider);
+        event.registerSpecial(FDParticles.ARCANE_EXPLOSION.get(), explosionProvider);
         event.registerSpecial(FDParticles.GLOWING_LINE.get(), new GlowingLineParticleProvider());
         event.registerSpecial(FDParticles.SPREADING_RING.get(), new SpreadingRingParticleProvider());
         event.registerSpecial(FDParticles.FLAT_SPREADING_RING.get(), new FlatSpreadingRingParticleProvider());

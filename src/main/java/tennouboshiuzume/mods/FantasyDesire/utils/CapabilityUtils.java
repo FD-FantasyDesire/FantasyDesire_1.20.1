@@ -7,21 +7,16 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.common.capabilities.Capability;
-import net.minecraftforge.common.capabilities.CapabilityManager;
-import net.minecraftforge.common.capabilities.CapabilityToken;
 import net.minecraftforge.registries.RegistryObject;
+import tennouboshiuzume.mods.FantasyDesire.items.fantasyslashblade.CapabilityFantasySlashBlade;
 import tennouboshiuzume.mods.FantasyDesire.items.fantasyslashblade.IFantasySlashBladeState;
 
 import javax.annotation.Nullable;
 import java.util.Optional;
 
 public class CapabilityUtils {
-    public static final Capability<IFantasySlashBladeState> FDBLADESTATE = CapabilityManager
-            .get(new CapabilityToken<IFantasySlashBladeState>() {
-            });
-    public static final Capability<ISlashBladeState> BLADESTATE = CapabilityManager
-            .get(new CapabilityToken<ISlashBladeState>() {
-            });
+    public static final Capability<IFantasySlashBladeState> FDBLADESTATE = CapabilityFantasySlashBlade.FDBLADESTATE;
+    public static final Capability<ISlashBladeState> BLADESTATE = ItemSlashBlade.BLADESTATE;
 
     // ------------------ 基础获取方法 ------------------
     public static ISlashBladeState getBladeState(ItemStack blade) {
@@ -380,7 +375,7 @@ public class CapabilityUtils {
                 return null;
             if (requireTranslationKey != null && !state.getTranslationKey().equals(requireTranslationKey))
                 return null;
-            if (requireModel != null && !state.getModel().equals(requireModel))
+            if (requireModel != null && !state.getModel().map(requireModel::equals).orElse(false))
                 return null;
             if (requireSE != null && !isSpecialEffectActive(state, requireSE, entity))
                 return null;

@@ -1,0 +1,23 @@
+{
+  "blend": {
+    "func": "add",
+    "srcrgb": "one",
+    "dstrgb": "1-srcalpha",
+    "srcalpha": "one",
+    "dstalpha": "1-srcalpha"
+  },
+  "vertex": "fantasydesire:fd_puresnow_sky",
+  "fragment": "fantasydesire:fd_puresnow_sky",
+  "attributes": ["Position", "UV0"],
+  "samplers": [
+    { "name": "SkySampler" }
+  ],
+  "uniforms": [
+    { "name": "ModelViewMat", "type": "matrix4x4", "count": 16, "values": [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1] },
+    { "name": "ProjMat", "type": "matrix4x4", "count": 16, "values": [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1] },
+    { "name": "Time", "type": "float", "count": 1, "values": [1.5] },
+    { "name": "CoronaStrength", "type": "float", "count": 1, "values": [1.0] },
+    { "name": "FocusBoost", "type": "float", "count": 1, "values": [0.0] },
+    { "name": "Seed", "type": "float", "count": 1, "values": [17.0] }
+  ]
+}

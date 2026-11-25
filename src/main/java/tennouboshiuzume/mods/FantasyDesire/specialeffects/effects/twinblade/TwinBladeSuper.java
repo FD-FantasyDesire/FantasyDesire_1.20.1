@@ -34,7 +34,6 @@ import tennouboshiuzume.mods.FantasyDesire.init.FDEntitys;
 import tennouboshiuzume.mods.FantasyDesire.network.FDNetwork;
 import tennouboshiuzume.mods.FantasyDesire.network.TwinBladeMessages;
 import tennouboshiuzume.mods.FantasyDesire.slasharts.TwinSlash;
-import tennouboshiuzume.mods.FantasyDesire.specialeffects.effects.starlessnight.StarlessConstellation;
 import tennouboshiuzume.mods.FantasyDesire.utils.CapabilityUtils;
 import tennouboshiuzume.mods.FantasyDesire.utils.FDTargetSelector;
 import tennouboshiuzume.mods.FantasyDesire.utils.FDAttackManager;
@@ -68,18 +67,6 @@ public final class TwinBladeSuper {
         owner.playSound(SoundEvents.RESPAWN_ANCHOR_CHARGE, 0.8F, 1.7F);
     }
 
-    /** 在全局伤害转换器清零原刀光前保存系数，只匹配同 tick、同 roll 与暴击状态的真实刀光。 */
-    public static void captureConvertedSlash(LivingEntity entity, float roll, boolean critical, double ratio) {
-        if (!(entity instanceof ServerPlayer owner) || !Float.isFinite(roll)
-                || !Double.isFinite(ratio) || ratio <= 0) return;
-        Session session = SESSIONS.get(owner.getUUID());
-        if (session == null || !isActive(session, owner)) return;
-        long now = session.level.getGameTime();
-        session.converted.removeIf(slash -> slash.tick != now);
-        if (session.converted.size() < 64)
-            session.converted.add(new ConvertedSlash(now, roll, critical, ratio));
-    }
-
     /** 捕获实际生成的刀光，包含不派发 DoSlashEvent 的副手共击和附加刀光。 */
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onSlashSpawn(EntityJoinLevelEvent event) {
@@ -94,7 +81,7 @@ public final class TwinBladeSuper {
             return;
         }
         updateTarget(session, owner);
-        double ratio = originalDamage(session, source);
+        double ratio = source.getDamage();
         if (spawnMirroredSlash(owner, session.center, source, ratio)
                 && session.energy.clash(session.level.getGameTime(), ratio)) {
             session.lastRoll = source.getRotationRoll();
@@ -107,24 +94,6 @@ public final class TwinBladeSuper {
             broadcast(session, snapshot(session));
             discharge(session, owner, false);
         }
-    }
-
-    private static double originalDamage(Session session, EntitySlashEffect source) {
-        long now = session.level.getGameTime();
-        session.converted.removeIf(slash -> slash.tick != now);
-        double ratio = source.getDamage();
-        if (ratio == 0) {
-            for (int i = session.converted.size() - 1; i >= 0; i--) {
-                ConvertedSlash converted = session.converted.get(i);
-                if (Float.compare(converted.roll, source.getRotationRoll()) == 0
-                        && converted.critical == source.getIsCritical()) {
-                    ratio = converted.ratio;
-                    session.converted.remove(i);
-                    break;
-                }
-            }
-        }
-        return ratio;
     }
 
     private static boolean spawnMirroredSlash(ServerPlayer owner, Vec3 center, EntitySlashEffect source,
@@ -315,7 +284,6 @@ public final class TwinBladeSuper {
             updateTarget(session, owner);
             discharge(session, owner, false);
             long now = session.level.getGameTime();
-            session.converted.removeIf(slash -> slash.tick != now);
             if (now % 20 == 0) {
                 session.revision++;
                 broadcast(session, snapshot(session));
@@ -355,7 +323,7 @@ public final class TwinBladeSuper {
     }
 
     private static boolean canAttack(ServerPlayer owner, LivingEntity target) {
-        return StarlessConstellation.canAttackEnemy(owner, target) && TargetSelector.test.test(owner, target)
+        return FDTargetSelector.canAttackEnemy(owner, target) && TargetSelector.test.test(owner, target)
                 && TwinBladeMirror.valid(target.getBoundingBox().getCenter())
                 && sessionChunkLoaded(owner.serverLevel(), target.position());
     }
@@ -393,8 +361,6 @@ public final class TwinBladeSuper {
         }
     }
 
-    private record ConvertedSlash(long tick, float roll, boolean critical, double ratio) { }
-
     private static final class Session {
         final ServerLevel level;
         final UUID owner, castId = UUID.randomUUID();
@@ -402,7 +368,6 @@ public final class TwinBladeSuper {
         final TwinBladeDuel energy;
         final float burstRadius, burstDamageRatio;
         final Set<UUID> viewers = new HashSet<>();
-        final List<ConvertedSlash> converted = new ArrayList<>();
         boolean active = true;
         boolean detonating;
         float lastRoll;

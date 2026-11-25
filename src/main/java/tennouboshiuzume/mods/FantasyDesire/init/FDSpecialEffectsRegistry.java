@@ -32,7 +32,7 @@ public class FDSpecialEffectsRegistry {
         // Over Cold
         // 配合其特有的进化点数机制改变形态和属性，并且强化SA效果
         public static final RegistryObject<SpecialEffect> EvolutionIce = SPECIAL_EFFECT.register("evolution_ice",
-                        () -> new FDSpecialEffectBase(1, false, false));
+                        () -> new FDSpecialEffectBase(0, false, false));
         // 攻击附加异常并且根据异常效果层数，辅助其叠加进化点数
         public static final RegistryObject<SpecialEffect> ColdLeak = SPECIAL_EFFECT.register("cold_leak",
                         () -> new FDSpecialEffectBase(1, false, false));

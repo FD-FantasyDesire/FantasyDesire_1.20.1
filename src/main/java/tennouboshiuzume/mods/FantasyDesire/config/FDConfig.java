@@ -32,6 +32,7 @@ public final class FDConfig {
 
     // ---- slash_art.fantasydesire.* ----
     public static final WingToTheFuture WING_TO_THE_FUTURE;
+    public static final SealedFate SEALED_FATE;
     public static final CrimsonStrikeSa CRIMSON_STRIKE_SA;
     public static final CrimsonGarden CRIMSON_GARDEN;
     public static final RainbowStar RAINBOW_STAR;
@@ -74,6 +75,7 @@ public final class FDConfig {
         SHIN = new Shin(builder);
         MANG = new Mang(builder);
         WING_TO_THE_FUTURE = new WingToTheFuture(builder);
+        SEALED_FATE = new SealedFate(builder);
         CRIMSON_STRIKE_SA = new CrimsonStrikeSa(builder);
         CRIMSON_GARDEN = new CrimsonGarden(builder);
         RAINBOW_STAR = new RainbowStar(builder);
@@ -202,6 +204,8 @@ public final class FDConfig {
         public final ForgeConfigSpec.ConfigValue<Double> counterChanceCapRatio;
         public final ForgeConfigSpec.ConfigValue<Integer> counterFixedCharge;
         public final ForgeConfigSpec.ConfigValue<Double> counterSuccessDamageRatio;
+        public final ForgeConfigSpec.ConfigValue<Double> counterWeaponRatio;
+        public final ForgeConfigSpec.ConfigValue<Double> counterHealthPercent;
         public final ForgeConfigSpec.ConfigValue<Integer> counterSuccessChargeCap;
         public final ForgeConfigSpec.ConfigValue<Double> counterFailDamageCap;
         public final ForgeConfigSpec.ConfigValue<Integer> counterFailChargeCap;
@@ -209,12 +213,14 @@ public final class FDConfig {
 
         private SoulShield(ForgeConfigSpec.Builder builder) {
             push(builder, "se", "soul_shield",
-                    "灵魂之盾(SoulShield)。受击时获得灵魂碎片充能，按充能程度概率自动反击；反击失败时最终伤害封顶，溢出伤害转化为充能。");
+                    "灵魂之盾(SoulShield)。受击时获得灵魂碎片充能，按充能程度概率自动反击（百分比+武器倍率+反伤）；反击失败时最终伤害封顶，溢出伤害转化为充能。");
             counterChanceMin = builder.defineInRange("counter_chance_min", 5.0D, 0.0D, 100.0D);
             counterChanceMax = builder.defineInRange("counter_chance_max", 95.0D, 0.0D, 100.0D);
             counterChanceCapRatio = builder.defineInRange("counter_chance_cap_ratio", 0.75D, 0.0D, 1.0D);
             counterFixedCharge = builder.defineInRange("counter_fixed_charge", 6, 0, Integer.MAX_VALUE);
             counterSuccessDamageRatio = builder.defineInRange("counter_success_damage_ratio", 0.33D, 0.0D, 10.0D);
+            counterWeaponRatio = builder.defineInRange("counter_weapon_ratio", 1.0D, 0.0D, 100.0D);
+            counterHealthPercent = builder.defineInRange("counter_health_percent", 0.02D, 0.0D, 1.0D);
             counterSuccessChargeCap = builder.defineInRange("counter_success_charge_cap", 60, 0, Integer.MAX_VALUE);
             counterFailDamageCap = builder.defineInRange("counter_fail_damage_cap", 5.0D, 0.0D, 10000.0D);
             counterFailChargeCap = builder.defineInRange("counter_fail_charge_cap", 60, 0, Integer.MAX_VALUE);
@@ -240,6 +246,14 @@ public final class FDConfig {
 
         public float counterSuccessDamageRatio() {
             return counterSuccessDamageRatio.get().floatValue();
+        }
+
+        public float counterWeaponRatio() {
+            return counterWeaponRatio.get().floatValue();
+        }
+
+        public float counterHealthPercent() {
+            return counterHealthPercent.get().floatValue();
         }
 
         public int counterSuccessChargeCap() {
@@ -323,20 +337,24 @@ public final class FDConfig {
         }
     }
 
-    /** 暴君一击(TyrantStrike)：消耗充能追加目标最大生命百分比的次元伤害 */
+    /** 暴君一击(TyrantStrike)：消耗充能召唤穿界钉地长枪，造成百分比+武器倍率的次元伤害 */
     public static class TyrantStrike {
         public final ForgeConfigSpec.ConfigValue<Double> triggerRatio;
         public final ForgeConfigSpec.ConfigValue<Double> consumeRatio;
         public final ForgeConfigSpec.ConfigValue<Double> healthPercent;
+        public final ForgeConfigSpec.ConfigValue<Double> weaponDamageRatio;
+        public final ForgeConfigSpec.ConfigValue<Integer> pinDurationTicks;
         public final ForgeConfigSpec.ConfigValue<Double> chargeDamageScale;
         public final ForgeConfigSpec.ConfigValue<Double> phantomDamage;
 
         private TyrantStrike(ForgeConfigSpec.Builder builder) {
             push(builder, "se", "tyrant_strike",
-                    "暴君一击(TyrantStrike)。灵魂碎片达到比例时，每次命中消耗最大充能比例，追加目标最大生命百分比 + 消耗量×系数 的次元伤害并召唤幻影长枪。");
+                    "暴君一击(TyrantStrike)。灵魂碎片达到比例时消耗充能，召唤无视地形穿刺钉地的幻影长枪，造成 目标最大生命百分比 + 统一基准伤害×weapon_damage_ratio 的次元伤害；charge_damage_scale/phantom_damage 仅为旧配置兼容保留。");
             triggerRatio = builder.defineInRange("trigger_ratio", 0.95D, 0.0D, 1.0D);
             consumeRatio = builder.defineInRange("consume_ratio", 0.20D, 0.0D, 1.0D);
             healthPercent = builder.defineInRange("health_percent", 0.08D, 0.0D, 1.0D);
+            weaponDamageRatio = builder.defineInRange("weapon_damage_ratio", 1.5D, 0.0D, 100.0D);
+            pinDurationTicks = builder.defineInRange("pin_duration_ticks", 50, 1, 600);
             chargeDamageScale = builder.defineInRange("charge_damage_scale", 0.25D, 0.0D, 100.0D);
             phantomDamage = builder.defineInRange("phantom_damage", 1.0D, 0.0D, 1.0E9D);
             builder.pop(3);
@@ -352,6 +370,14 @@ public final class FDConfig {
 
         public float healthPercent() {
             return healthPercent.get().floatValue();
+        }
+
+        public float weaponDamageRatio() {
+            return weaponDamageRatio.get().floatValue();
+        }
+
+        public int pinDurationTicks() {
+            return pinDurationTicks.get();
         }
 
         public float chargeDamageScale() {
@@ -723,10 +749,12 @@ public final class FDConfig {
         }
     }
 
-    /** 翱向未来之翼(WingToTheFuture)：羽翼幻影剑轰炸 */
+    /** 翱向未来之翼(WingToTheFuture)：羽翼幻影剑轰炸（百分比+武器倍率） */
     public static class WingToTheFuture {
         public final ForgeConfigSpec.ConfigValue<Double> swordDamageBase;
         public final ForgeConfigSpec.ConfigValue<Double> swordDamageAttackRatio;
+        public final ForgeConfigSpec.ConfigValue<Double> weaponDamageRatio;
+        public final ForgeConfigSpec.ConfigValue<Double> healthPercent;
         public final ForgeConfigSpec.ConfigValue<Double> targetRange;
         public final ForgeConfigSpec.ConfigValue<Double> targetAngle;
         public final ForgeConfigSpec.ConfigValue<Double> expRadius;
@@ -734,9 +762,11 @@ public final class FDConfig {
 
         private WingToTheFuture(ForgeConfigSpec.Builder builder) {
             push(builder, "slash_art", "wing_to_the_future",
-                    "SA 翱向未来之翼 (Wing To The Future) FinalDMG = Base + BladeStat * Ratio * Hardcode Extra Buff + Vanilla Explosive Damage");
+                    "SA 翱向未来之翼(WingToTheFuture)。每把羽翼魂剑造成 目标最大生命×health_percent + 统一基准伤害×weapon_damage_ratio 的球形次元冲击；sword_damage_base/sword_damage_attack_ratio 仅为旧配置兼容保留。");
             swordDamageBase = builder.defineInRange("sword_damage_base", 1.0D, 0.0D, 100.0D);
             swordDamageAttackRatio = builder.defineInRange("sword_damage_attack_ratio", 0.5D, 0.0D, 10.0D);
+            weaponDamageRatio = builder.defineInRange("weapon_damage_ratio", 0.35D, 0.0D, 100.0D);
+            healthPercent = builder.defineInRange("health_percent", 0.0025D, 0.0D, 1.0D);
             targetRange = builder.defineInRange("target_range", 35.0D, 1.0D, 512.0D);
             targetAngle = builder.defineInRange("target_angle", 20.0D, 1.0D, 180.0D);
             expRadius = builder.defineInRange("exp_radius", 3.0D, 0.0D, 64.0D);
@@ -750,6 +780,14 @@ public final class FDConfig {
 
         public float swordDamageAttackRatio() {
             return swordDamageAttackRatio.get().floatValue();
+        }
+
+        public float weaponDamageRatio() {
+            return weaponDamageRatio.get().floatValue();
+        }
+
+        public float healthPercent() {
+            return healthPercent.get().floatValue();
         }
 
         public float targetRange() {
@@ -766,6 +804,54 @@ public final class FDConfig {
 
         public float speed() {
             return speed.get().floatValue();
+        }
+    }
+
+    /** 尘封天命(SealedFate)：保存神域、九钉阶梯、灵魂暴君循环与三拍必中终审（全节点百分比+武器倍率） */
+    public static final class SealedFate {
+        public final ForgeConfigSpec.IntValue openingTicks, baseDuration, maxDuration, nailExtension,
+                autoSpearInterval, hitSoulGain, parrySoulGain, saSoulGain, maxNails;
+        public final ForgeConfigSpec.DoubleValue sanctumRadius, finaleReach, minParryChance,
+                vulnPerNail, spearWeaponRatio, spearHealthPercent,
+                overdriveWeaponRatio, overdriveHealthPercent, overdriveRadius,
+                finaleBaseWeaponRatio, ledgerWeaponPerSpear, ledgerWeaponPerTyrant,
+                ledgerHpPctPerSpear, ledgerHpPctCap,
+                presMultPerSpear, presMultPerTyrant, presMultCap,
+                extractWeaponPerNail, extractHpPctPerNail, cometFinaleMult;
+
+        private SealedFate(ForgeConfigSpec.Builder b) {
+            push(b, "slash_art", "sealed_fate",
+                    "尘封天命(SealedFate)：固定施放点展开保存神域，长枪即钉穿墙钉地，全部伤害采用 百分比+武器倍率 设计。");
+            openingTicks = b.defineInRange("opening_ticks", 14, 1, 60);
+            baseDuration = b.defineInRange("base_duration", 240, 40, 2400);
+            maxDuration = b.defineInRange("max_duration", 900, 60, 3600);
+            nailExtension = b.defineInRange("nail_extension", 15, 0, 200);
+            autoSpearInterval = b.defineInRange("auto_spear_interval", 25, 5, 200);
+            sanctumRadius = b.defineInRange("sanctum_radius", 36.0, 8.0, 64.0);
+            finaleReach = b.defineInRange("finale_reach", 64.0, 16.0, 128.0);
+            maxNails = b.defineInRange("max_nails", 9, 1, 9);
+            hitSoulGain = b.defineInRange("hit_soul_gain", 40, 0, 1000);
+            parrySoulGain = b.defineInRange("parry_soul_gain", 120, 0, 1000);
+            saSoulGain = b.defineInRange("sa_soul_gain", 120, 0, 1000);
+            minParryChance = b.defineInRange("min_parry_chance", 80.0, 0.0, 100.0);
+            vulnPerNail = b.defineInRange("vuln_per_nail", 0.08, 0.0, 1.0);
+            spearWeaponRatio = b.defineInRange("spear_weapon_ratio", 1.5, 0.0, 100.0);
+            spearHealthPercent = b.defineInRange("spear_health_percent", 0.04, 0.0, 1.0);
+            overdriveWeaponRatio = b.defineInRange("overdrive_weapon_ratio", 1.5, 0.0, 100.0);
+            overdriveHealthPercent = b.defineInRange("overdrive_health_percent", 0.03, 0.0, 1.0);
+            overdriveRadius = b.defineInRange("overdrive_radius", 4.5, 0.5, 24.0);
+            finaleBaseWeaponRatio = b.defineInRange("finale_base_weapon_ratio", 6.0, 0.0, 200.0);
+            ledgerWeaponPerSpear = b.defineInRange("ledger_weapon_per_spear", 1.2, 0.0, 50.0);
+            ledgerWeaponPerTyrant = b.defineInRange("ledger_weapon_per_tyrant", 1.5, 0.0, 50.0);
+            ledgerHpPctPerSpear = b.defineInRange("ledger_hp_pct_per_spear", 0.01, 0.0, 0.5);
+            ledgerHpPctCap = b.defineInRange("ledger_hp_pct_cap", 0.30, 0.0, 1.0);
+            presMultPerSpear = b.defineInRange("pres_mult_per_spear", 0.08, 0.0, 2.0);
+            presMultPerTyrant = b.defineInRange("pres_mult_per_tyrant", 0.15, 0.0, 2.0);
+            presMultCap = b.defineInRange("pres_mult_cap", 10.0, 1.0, 50.0);
+            extractWeaponPerNail = b.defineInRange("extract_weapon_per_nail", 1.2, 0.0, 50.0);
+            extractHpPctPerNail = b.defineInRange("extract_hp_pct_per_nail", 0.03, 0.0, 0.5);
+            cometFinaleMult = b.defineInRange("comet_finale_mult", 1.25, 1.0, 5.0);
+            b.pop(3);
         }
     }
 
@@ -1113,9 +1199,9 @@ public final class FDConfig {
 
         private CometElytra(ForgeConfigSpec.Builder builder) {
             push(builder, "effect", "comet_elytra",
-                    "彗星羽翼(CometElytra)");
+                    "彗星羽翼(CometElytra)。撞击猛击造成 目标最大生命×clash_health_percent + 撞击原伤 + 统一基准伤害×clash_weapon_damage_mult 的次元伤害，并追加穿刺钉地长枪。");
             baseDuration = builder.defineInRange("base_duration", 1200, 0, Integer.MAX_VALUE);
-            clashWeaponDamageMult = builder.defineInRange("clash_weapon_damage_mult", 10.0D, 0.0D, 1000.0D);
+            clashWeaponDamageMult = builder.defineInRange("clash_weapon_damage_mult", 4.0D, 0.0D, 1000.0D);
             clashExplosionRadius = builder.defineInRange("clash_explosion_radius", 15.0D, 0.0D, 128.0D);
             clashHealthPercent = builder.defineInRange("clash_health_percent", 0.1D, 0.0D, 1.0D);
             builder.pop(3);

@@ -32,16 +32,10 @@ public class CrimsonStrike {
     }
 
     public static void HitEffect(Entity entity, float radiusMult) {
-        Random rd = new Random();
-        Boolean tColor = Math.random() < 0.5;
-        float halfLength = (entity.getBbHeight() + entity.getBbWidth()) / 3 * radiusMult * (tColor ? 0.5f : 1f);
-        Vec3 base = new Vec3(0, 0, halfLength)
-                .yRot((float) Math.toRadians(rd.nextInt(360))).xRot((float) Math.toRadians(rd.nextInt(360)));
-        Vec3 start = entity.position().add(base).add(0, entity.getBbHeight() / 2, 0);
-        Vec3 end = entity.position().add(base.scale(-1)).add(0, entity.getBbHeight() / 2, 0);
-        ParticleUtils.spwanBladeRiftParticles(entity.level(), start, end, 20, 1.5f, 0.03f,
-                tColor ? 0xFFFFFF : 0x000000,
-                0xFF0000);
+        boolean whiteCore = entity.level().random.nextBoolean();
+        float halfLength = (entity.getBbHeight() + entity.getBbWidth()) / 3 * radiusMult * (whiteCore ? 0.5f : 1f);
+        ParticleUtils.spawnRandomBladeRift(entity, halfLength, 20, 1.5f, 0.03f,
+                whiteCore ? 0xFFFFFF : 0x000000, 0xFF0000);
     }
 
     public static void ShootHunterSword(LivingEntity player) {
@@ -61,7 +55,7 @@ public class CrimsonStrike {
         for (int i = 0; i < count; i++) {
             EntityFDHuntSword sword = new EntityFDHuntSword(FDEntitys.FDHuntSword.get(), player.level());
             sword.setOwner(player);
-            sword.setDamage(state.getBaseAttackModifier());
+            sword.setDamage(0);
             sword.setColor(state.getColorCode());
             // 斐波那契球面算法计算相对坐标
             double y = 1 - (i / (double) (count - 1)) * 2; // y 取值从 1 到 -1

@@ -77,6 +77,19 @@ public class VoidStrikeEffect extends MobEffect {
     }
 
     public static int getVoidStrikeLayers(LivingEntity entity) {
+        if (entity == null) {
+            return 0;
+        }
+        // 服务端优先读取穿透药水免疫的权威 Capability 层数。
+        if (!entity.level().isClientSide()) {
+            int capStacks = entity.getCapability(tennouboshiuzume.mods.FantasyDesire.capability.EchoDamageProvider.ECHO_DAMAGE)
+                    .resolve()
+                    .map(cap -> cap.getVoidStrikeTicks() > 0 ? cap.getVoidStrikeStacks() : 0)
+                    .orElse(0);
+            if (capStacks > 0) {
+                return Math.min(MAX_STACKS, capStacks);
+            }
+        }
         AttributeInstance stack = entity.getAttribute(FDAttributes.VOID_STRIKE_STACK.get());
         if (stack != null && stack.getValue() > 0.0D) {
             return Math.min(MAX_STACKS, Math.max(0, (int) Math.round(stack.getValue())));
@@ -115,11 +128,18 @@ public class VoidStrikeEffect extends MobEffect {
         syncStackAttribute(entity, amplifier);
     }
 
-    /** 与寒霜风暴一致，在实际移除或过期的生命周期中清理，取消移除时不会误清。 */
+    /** 若权威 Capability 仍有剩余层数则不清理属性，否则在药水正常移除时清理。 */
     @Override
     public void removeAttributeModifiers(LivingEntity entity, AttributeMap attributeMap, int amplifier) {
         super.removeAttributeModifiers(entity, attributeMap, amplifier);
         if (entity.level().isClientSide()) {
+            return;
+        }
+        boolean stillActiveInCap = entity.getCapability(tennouboshiuzume.mods.FantasyDesire.capability.EchoDamageProvider.ECHO_DAMAGE)
+                .resolve()
+                .map(cap -> cap.getVoidStrikeTicks() > 0 && cap.getVoidStrikeStacks() > 0)
+                .orElse(false);
+        if (stillActiveInCap) {
             return;
         }
         AttributeInstance attribute = entity.getAttribute(FDAttributes.VOID_STRIKE_STACK.get());

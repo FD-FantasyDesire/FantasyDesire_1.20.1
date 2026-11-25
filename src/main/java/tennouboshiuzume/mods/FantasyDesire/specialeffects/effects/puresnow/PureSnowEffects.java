@@ -170,9 +170,8 @@ public class PureSnowEffects {
             CapabilityUtils.tryConsumeSpecialCharge(fdState, fdState.getMaxSpecialCharge());
             if (target == null)
                 return;
-            float baseModif = state.getBaseAttackModifier();
-            float magicDamage = COLOR_FLUX.swordDamageBase()
-                    + (baseModif * COLOR_FLUX.swordDamageAttackRatio());
+            tennouboshiuzume.mods.FantasyDesire.utils.FDDamageSnapshot snapshot =
+                    tennouboshiuzume.mods.FantasyDesire.utils.FDDamageCalculator.snapshot(player);
             float directionAngel = RandomUtils.nextBoolean() ? 120f : -120f;
             for (int i = 0; i < 7; i++) {
                 Vec3 direction = new Vec3(0, 0, 1)
@@ -191,7 +190,7 @@ public class PureSnowEffects {
                 ss.setStandbyMode(EntityFDPhantomSword.StandbyMode.WORLD);
                 ss.setStandbyYawPitch(yaw, pitch);
                 ss.setColor(state.getColorCode());
-                ss.setDamage(magicDamage);
+                ss.setSnapshotDamage(snapshot, 0.2F);
                 ss.setRoll(45f);
                 ss.setSeekAngle(36);
                 ss.setDamageType(FDDamageSource.fromString(damageTypes[i]).location().toString());
@@ -213,15 +212,8 @@ public class PureSnowEffects {
     }
 
     private static void HitEffect(Entity entity, float radiusMult, int color) {
-        Random rd = new Random();
         float halfLength = (entity.getBbHeight() + entity.getBbWidth()) / 3 * radiusMult;
-        Vec3 base = new Vec3(0, 0, halfLength)
-                .yRot((float) Math.toRadians(rd.nextInt(360))).xRot((float) Math.toRadians(rd.nextInt(360)));
-        Vec3 start = entity.position().add(base).add(0, entity.getBbHeight() / 2, 0);
-        Vec3 end = entity.position().add(base.scale(-1)).add(0, entity.getBbHeight() / 2, 0);
-        ParticleUtils.spwanBladeRiftParticles(entity.level(), start, end, 20, 1.5f, 0.03f,
-                0xFFFFFF,
-                color);
+        ParticleUtils.spawnRandomBladeRift(entity, halfLength, 20, 1.5f, 0.03f, 0xFFFFFF, color);
     }
 
     // 棱光通量

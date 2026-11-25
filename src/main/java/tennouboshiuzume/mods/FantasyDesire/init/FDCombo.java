@@ -116,6 +116,17 @@ public class FDCombo extends ComboStateRegistry {
                                                         .put(0, AttackManager::playQuickSheathSoundAction).build())
                                         .releaseAction(ComboState::releaseActionQuickCharge)::build);
 
+        // 奇克芙蕾雅超 SA「尘封天命」：首帧开启保存神域会话，短起手后恢复自由移动、挥刀与滑翔。
+        public static final RegistryObject<ComboState> SEALED_FATE = FD_COMBO_STATES.register(
+                        "sealed_fate",
+                        ComboState.Builder.newInstance().startAndEnd(400, 418).priority(120)
+                                        .motionLoc(DefaultResources.ExMotionLocation)
+                                        .next(entity -> SlashBlade.prefix("none"))
+                                        .nextOfTimeout(entity -> SlashBlade.prefix("none"))
+                                        .addTickAction(ComboState.TimeLineTickAction.getBuilder()
+                                                        .put(0, tennouboshiuzume.mods.FantasyDesire.specialeffects.effects.chikeflare.SealedFateSanctum::begin)
+                                                        .build())::build);
+
         // 独立会话在首帧建立；动作不生成攻击，随后恢复普通连段。
         public static final RegistryObject<ComboState> ETERNAL_GARDEN = FD_COMBO_STATES.register("eternal_garden",
                         ComboState.Builder.newInstance().startAndEnd(2200, 2218).priority(120)
@@ -191,7 +202,7 @@ public class FDCombo extends ComboStateRegistry {
                         "crimson_strike_end",
                         ComboState.Builder.newInstance().startAndEnd(218, 281).priority(50).aerial()
                                         .next(entity -> SlashBlade.prefix("none"))
-                                        .nextOfTimeout(entity -> SlashBlade.prefix("crimson_strike_end2"))
+                                        .nextOfTimeout(entity -> FantasyDesire.prefix("crimson_strike_end2"))
                                         .addTickAction(ComboState.TimeLineTickAction.getBuilder()
                                                         .put(0, AttackManager::playQuickSheathSoundAction).build())
                                         .releaseAction(ComboState::releaseActionQuickCharge)::build);
@@ -527,7 +538,7 @@ public class FDCombo extends ComboStateRegistry {
                                                                 TwinSlash.DOOM_SLASH_DAMAGE_RATIO);
                                                 TwinSlash.DominateStep(entityIn, entityIn.getMainHandItem());
                                                 if (entityIn instanceof Player player) {
-                                                        player.hurt(player.damageSources().inFire(),
+                                                        player.hurt(player.damageSources().playerAttack(player),
                                                                         TWIN_SYSTEM_R.doomSelfDamage());
                                                 }
                                         }).put(1, entityIn -> {
@@ -664,7 +675,7 @@ public class FDCombo extends ComboStateRegistry {
                                                         .put(6, (entityIn) -> EchoingVoid.doEnderSlash(
                                                                         entityIn,
                                                                         0,
-                                                                        entityIn.getYRot(), +360, 0x8000FF, 0,
+                                                                        entityIn.getYRot() + 360, 0, 0x8000FF, 0,
                                                                         Vec3.ZERO,
                                                                         false, false,
                                                                         EchoingVoid.THIRD_SLASH_DAMAGE,

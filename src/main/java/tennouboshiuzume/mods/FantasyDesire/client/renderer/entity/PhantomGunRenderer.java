@@ -11,15 +11,22 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
+import tennouboshiuzume.mods.FantasyDesire.client.renderer.SmartPistolExoRenderer;
 import tennouboshiuzume.mods.FantasyDesire.entity.EntityPhantomGun;
 
-/** 使用依赖的模型管理器，每帧重新取模型以支持资源重载。 */
+/**
+ * 幻影枪实体渲染器：新外骨骼双桶着色器就绪时交由 {@link SmartPistolExoRenderer} 统一同帧绘制，
+ * 避免实体与外骨骼支架之间的深度乱序或插值错位；着色器加载失败时自动回退原有模型渲染。
+ */
 public final class PhantomGunRenderer extends EntityRenderer<EntityPhantomGun> {
     private static final ResourceLocation MODEL = new ResourceLocation("fantasydesire", "models/smartpistol.obj");
     private static final ResourceLocation TEXTURE = new ResourceLocation("fantasydesire", "models/smartpistol_phantom.png");
     public PhantomGunRenderer(EntityRendererProvider.Context context) { super(context); }
     @Override public ResourceLocation getTextureLocation(EntityPhantomGun gun) { return TEXTURE; }
     @Override public void render(EntityPhantomGun gun, float yaw, float partial, PoseStack pose, MultiBufferSource buffers, int light) {
+        if (SmartPistolExoRenderer.isTakingOver()) {
+            return;
+        }
         pose.pushPose();
         try {
             var owner = gun.owner();

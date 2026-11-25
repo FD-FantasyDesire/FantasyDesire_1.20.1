@@ -1,11 +1,47 @@
 {
-  "shader":"../../src/main/resources/assets/fantasydesire/shaders/core/fd_twin_duel.json",
-  "target":"quad",
-  "scale":1,
-  "mesh":{"width":8,"height":0.9,"uv":[-1,-1,1,1],"billboard":true},
-  "state":{"depthTest":true,"depthWrite":false,"cull":false},
-  "camera":{"yaw":25,"pitch":15,"distance":8,"fov":60},
-  "scene":{"terrain":true,"entity":false,"background":true},
-  "bindings":{"TimeSeconds":"seconds","AgeTicks":"ticks"},
-  "uniforms":{"Mode":1,"Charge":1,"Extent":[4,0.45]}
+  "shader": "../../src/main/resources/assets/fantasydesire/shaders/core/fd_twin_celestial.json",
+  "resourceRoots": [
+    "../../src/main/resources"
+  ],
+  "textures": {
+    "CoronaSampler": "fantasydesire:textures/vfx/twinblade/celestial_corona.png",
+    "BladeArcSampler": "fantasydesire:textures/vfx/twinblade/binary_blade_arc.png",
+    "StarSampler": "fantasydesire:textures/vfx/twinblade/constellation_star.png"
+  },
+  "target": "quad",
+  "state": {
+    "depthTest": false,
+    "depthWrite": false,
+    "cull": false
+  },
+  "scene": {
+    "terrain": true,
+    "entity": true,
+    "background": true,
+    "terrainRadius": 20
+  },
+  "camera": {
+    "yaw": 32,
+    "pitch": 21,
+    "distance": 9.0,
+    "fov": 56
+  },
+  "sequence": {
+    "duration": 2.4,
+    "loop": false,
+    "layers": [
+      {
+        "id": "astrolabe",
+        "preview": "components/astrolabe.preview.json",
+        "start": 0.0,
+        "duration": 2.4
+      },
+      {
+        "id": "gravity-streams",
+        "preview": "components/gravity-streams.preview.json",
+        "start": 0.0,
+        "duration": 2.4
+      }
+    ]
+  }
 }

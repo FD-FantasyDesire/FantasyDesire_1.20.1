@@ -2,8 +2,6 @@ package tennouboshiuzume.mods.FantasyDesire.recipe;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
-import mods.flammpfeil.slashblade.SlashBladeConfig;
-import mods.flammpfeil.slashblade.item.ItemSlashBlade;
 import mods.flammpfeil.slashblade.registry.slashblade.SlashBladeDefinition;
 import net.minecraft.core.NonNullList;
 import net.minecraft.core.RegistryAccess;
@@ -15,8 +13,6 @@ import net.minecraft.world.Container;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.*;
-import net.minecraft.world.item.enchantment.Enchantment;
-import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.level.Level;
 import net.minecraftforge.registries.ForgeRegistries;
 import org.jetbrains.annotations.NotNull;
@@ -78,79 +74,7 @@ public class SpecialTransformRecipe implements Recipe<Container> {
 
     @Override
     public @NotNull ItemStack assemble(Container pContainer, RegistryAccess pRegistryAccess) {
-        ItemStack resultStack = getResultItem(pRegistryAccess).copy();
-
-        if (this.outputBlade != null && resultStack.getItem() instanceof ItemSlashBlade) {
-            var resultState = resultStack.getCapability(ItemSlashBlade.BLADESTATE).orElse(null);
-            if (resultState != null) {
-                boolean sumRefine = SlashBladeConfig.DO_CRAFTING_SUM_REFINE.get();
-                int proudSoul = resultState.getProudSoulCount();
-                int killCount = resultState.getKillCount();
-                int refine = resultState.getRefine();
-
-                for (int i = 0; i < pContainer.getContainerSize(); i++) {
-                    ItemStack stack = pContainer.getItem(i);
-                    if (stack.isEmpty() || !(stack.getItem() instanceof ItemSlashBlade)) {
-                        continue;
-                    }
-                    var ingredientState = stack.getCapability(ItemSlashBlade.BLADESTATE).orElse(null);
-                    if (ingredientState != null) {
-                        proudSoul += ingredientState.getProudSoulCount();
-                        killCount += ingredientState.getKillCount();
-                        if (sumRefine) {
-                            refine += ingredientState.getRefine();
-                        } else {
-                            refine = Math.max(refine, ingredientState.getRefine());
-                        }
-                        updateEnchantment(resultStack, stack);
-                    }
-                    var fdIngredientState = stack.getCapability(
-                            tennouboshiuzume.mods.FantasyDesire.items.fantasyslashblade.ItemFantasySlashBlade.FDBLADESTATE)
-                            .orElse(null);
-                    var fdResultState = resultStack.getCapability(
-                            tennouboshiuzume.mods.FantasyDesire.items.fantasyslashblade.ItemFantasySlashBlade.FDBLADESTATE)
-                            .orElse(null);
-                    if (fdIngredientState != null && fdResultState != null) {
-                        fdResultState.setSpecialCharge(
-                                Math.max(fdResultState.getSpecialCharge(), fdIngredientState.getSpecialCharge()));
-                        resultStack.getOrCreateTag().put("fdBladeState", fdResultState.serializeNBT());
-                    }
-                }
-                resultState.setProudSoulCount(proudSoul);
-                resultState.setKillCount(killCount);
-                resultState.setRefine(refine);
-                resultStack.getOrCreateTag().put("bladeState", resultState.serializeNBT());
-            }
-        }
-        return resultStack;
-    }
-
-    private void updateEnchantment(ItemStack result, ItemStack ingredient) {
-        var newItemEnchants = result.getAllEnchantments();
-        var oldItemEnchants = ingredient.getAllEnchantments();
-        for (Enchantment enchantIndex : oldItemEnchants.keySet()) {
-
-            int destLevel = newItemEnchants.getOrDefault(enchantIndex, 0);
-            int srcLevel = oldItemEnchants.get(enchantIndex);
-
-            srcLevel = Math.max(srcLevel, destLevel);
-            srcLevel = Math.min(srcLevel, enchantIndex.getMaxLevel());
-
-            boolean canApplyFlag = enchantIndex.canApplyAtEnchantingTable(result);
-            if (canApplyFlag) {
-                for (Enchantment curEnchantIndex : newItemEnchants.keySet()) {
-                    if (curEnchantIndex != enchantIndex
-                            && !enchantIndex.isCompatibleWith(curEnchantIndex)) {
-                        canApplyFlag = false;
-                        break;
-                    }
-                }
-                if (canApplyFlag) {
-                    newItemEnchants.put(enchantIndex, srcLevel);
-                }
-            }
-        }
-        EnchantmentHelper.setEnchantments(newItemEnchants, result);
+        return ItemStack.EMPTY;
     }
 
     @Override

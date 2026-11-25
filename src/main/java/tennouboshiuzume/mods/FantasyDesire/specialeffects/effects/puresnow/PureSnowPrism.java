@@ -40,7 +40,7 @@ import tennouboshiuzume.mods.FantasyDesire.network.FDNetwork;
 import tennouboshiuzume.mods.FantasyDesire.network.PureSnowPrismMessage;
 import tennouboshiuzume.mods.FantasyDesire.network.PureSnowPrismMessage.PrismTarget;
 import tennouboshiuzume.mods.FantasyDesire.slasharts.RainbowStar;
-import tennouboshiuzume.mods.FantasyDesire.specialeffects.effects.starlessnight.StarlessConstellation;
+import tennouboshiuzume.mods.FantasyDesire.utils.FDTargetSelector;
 
 import static tennouboshiuzume.mods.FantasyDesire.specialeffects.effects.puresnow.PureSnowPrismLogic.*;
 
@@ -49,8 +49,6 @@ import static tennouboshiuzume.mods.FantasyDesire.specialeffects.effects.puresno
 public final class PureSnowPrism {
     private record Ray(Vec3 start, Vec3 end) { }
     private static final Map<UUID, Session> SESSIONS = new LinkedHashMap<>();
-    private static final TargetingConditions TARGETS = new TargetSelector.SlashBladeTargetingConditions()
-            .selector(new TargetSelector.AttackablePredicate()).ignoreLineOfSight().ignoreInvisibilityTesting();
     private static long generation;
 
     private static final class Session {
@@ -105,7 +103,7 @@ public final class PureSnowPrism {
                 && finite(owner.position()) && finite(target.position()) && target.isAlive()
                 && target.level() == owner.level() && !target.isRemoved()
                 && owner.serverLevel().hasChunkAt(target.blockPosition()) && owner.distanceToSqr(target) <= RANGE * RANGE
-                && StarlessConstellation.canAttackEnemy(owner, target) && TARGETS.test(owner, target);
+                && FDTargetSelector.canAttackEnemy(owner, target) && FDTargetSelector.AREA_ATTACK_UNBOUNDED.test(owner, target);
     }
 
     private static boolean finite(Vec3 point) {

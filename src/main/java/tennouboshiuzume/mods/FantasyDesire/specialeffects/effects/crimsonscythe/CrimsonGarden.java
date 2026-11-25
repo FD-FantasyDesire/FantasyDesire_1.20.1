@@ -31,8 +31,8 @@ import tennouboshiuzume.mods.FantasyDesire.network.CrimsonGardenMessages;
 import tennouboshiuzume.mods.FantasyDesire.network.CrimsonGardenMessages.*;
 import tennouboshiuzume.mods.FantasyDesire.network.FDNetwork;
 import tennouboshiuzume.mods.FantasyDesire.slasharts.CrimsonStrike;
-import tennouboshiuzume.mods.FantasyDesire.specialeffects.effects.starlessnight.StarlessConstellation;
 import tennouboshiuzume.mods.FantasyDesire.utils.CapabilityUtils;
+import tennouboshiuzume.mods.FantasyDesire.utils.FDTargetSelector;
 import tennouboshiuzume.mods.FantasyDesire.specialeffects.effects.crimsonscythe.CrimsonGardenState.*;
 
 /** 固定中心的吞噬网络；死亡事件只入队，所有拓扑变化由下一服务端 tick 处理。 */
@@ -224,7 +224,7 @@ public final class CrimsonGarden {
     }
     private static boolean legal(Session s,ServerPlayer owner,LivingEntity target) {
         return target.level()==s.level && s.level.hasChunkAt(target.blockPosition())
-                && StarlessConstellation.canAttackEnemy(owner,target) && TargetSelector.test.test(owner,target);
+                && FDTargetSelector.canAttackEnemy(owner,target) && TargetSelector.test.test(owner,target);
     }
     private static boolean capturable(Session s,ServerPlayer owner,Node node,LivingEntity target,boolean retained) {
         Vec3 root=world(s,node.position()),d=target.position().subtract(root);
@@ -250,18 +250,11 @@ public final class CrimsonGarden {
                 .stream().filter(t->eligible(s,owner,t)).sorted(Comparator.comparingInt(LivingEntity::getId)).toList();
     }
     private static boolean sight(Session s,ServerPlayer owner,Vec3 root,LivingEntity target) {
-        Vec3 from=root.add(0,1,0);
-        for (Vec3 to:List.of(target.position().add(0,.2,0),target.getBoundingBox().getCenter(),target.getEyePosition()))
-            if (clear(s,owner,from,to)) return true;
-        return false;
+        return FDTargetSelector.canSee(s.level,owner,root.add(0,1,0),target);
     }
     /** 在 clip 之前逐格检查，禁止射线间接读取未加载区块。 */
     private static boolean clear(Session s,ServerPlayer owner,Vec3 from,Vec3 to) {
-        int steps=(int)Math.ceil(from.distanceTo(to)*2);
-        if (steps>256) return false;
-        for (int i=0;i<=steps;i++) if (!s.level.hasChunkAt(BlockPos.containing(from.lerp(to,i/(double)Math.max(1,steps))))) return false;
-        return s.level.clip(new ClipContext(from,to,ClipContext.Block.COLLIDER,ClipContext.Fluid.NONE,owner))
-                .getType()==HitResult.Type.MISS;
+        return FDTargetSelector.hasClearLineOfSight(s.level,owner,from,to);
     }
     private static void pull(Session s,ServerPlayer owner) {
         if(s.hasPrey)return;

@@ -115,12 +115,13 @@ public final class CrimsonGardenRenderer {
         double now=currentLevel.getGameTime()+e.getPartialTick();Vec3 camera=e.getCamera().getPosition();
         List<Snapshot> fields=visible(now,camera);if(fields.isEmpty())return;
         boolean pack=ShaderPackCompat.isShaderPackInUse();
+        if(stage!=RenderLevelStageEvent.Stage.AFTER_CUTOUT_BLOCKS
+                &&(!blockDepthReady||stage!=(pack?RenderLevelStageEvent.Stage.AFTER_LEVEL:RenderLevelStageEvent.Stage.AFTER_ENTITIES)))return;
         try(ShaderRenderScope ignored=new ShaderRenderScope()) {
             RenderTarget main=mc.getMainRenderTarget();
             if(stage==RenderLevelStageEvent.Stage.AFTER_CUTOUT_BLOCKS) {
                 blockDepthCopy=ensureDepth(blockDepthCopy,main);blockDepthCopy.copyDepthFrom(main);blockDepthReady=true;return;
             }
-            if(!blockDepthReady||stage!=(pack?RenderLevelStageEvent.Stage.AFTER_LEVEL:RenderLevelStageEvent.Stage.AFTER_ENTITIES))return;
             sceneDepthCopy=ensureDepth(sceneDepthCopy,main);sceneDepthCopy.copyDepthFrom(main);main.bindWrite(true);
             Matrix4f inverse=new Matrix4f(e.getProjectionMatrix()).mul(new Matrix4f(
                     new Matrix3f(RenderSystem.getInverseViewRotationMatrix()).invert())).invert();
@@ -159,7 +160,8 @@ public final class CrimsonGardenRenderer {
         changeLevel(Minecraft.getInstance().level);if(currentLevel==null)return;
         double now=currentLevel.getGameTime()+e.getPartialTick();Vec3 camera=e.getCamera().getPosition();
         List<Snapshot> visible=visible(now,camera);
-        int budget=560000/Math.max(1,visible.size());
+        if(visible.isEmpty())return;
+        int budget=560000/visible.size();
         try(ShaderRenderScope ignored=new ShaderRenderScope()) {
             for(Snapshot s:visible) {
                 boolean detailed=visible.size()<=2&&camera.distanceToSqr(s.center())<48*48;

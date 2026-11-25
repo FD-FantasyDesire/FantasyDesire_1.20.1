@@ -29,7 +29,7 @@ import org.joml.Vector4f;
 import tennouboshiuzume.mods.FantasyDesire.damagesource.FDDamageSource;
 import tennouboshiuzume.mods.FantasyDesire.utils.FDAttackManager;
 
-import java.lang.reflect.Field;
+import javax.annotation.Nullable;
 import java.util.List;
 
 public class EntityFDSlashEffect extends EntitySlashEffect {
@@ -81,8 +81,8 @@ public class EntityFDSlashEffect extends EntitySlashEffect {
         return this.entityData.get(DISABLE_S_LEVEL_CRIT_PARTICLES);
     }
 
-    public void setCustomDamageType(String type) {
-        this.entityData.set(CUSTOM_DAMAGE_TYPE, type);
+    public void setCustomDamageType(@Nullable String type) {
+        this.entityData.set(CUSTOM_DAMAGE_TYPE, type != null ? type : "");
     }
 
     public String getCustomDamageType() {
@@ -196,6 +196,20 @@ public class EntityFDSlashEffect extends EntitySlashEffect {
         }
     }
 
+    @Nullable
+    protected DamageSource resolveCustomDamageSource(LivingEntity shooter) {
+        String typeStr = this.getCustomDamageType();
+        if (typeStr == null || typeStr.isEmpty()) {
+            return null;
+        }
+        ResourceLocation id = ResourceLocation.tryParse(typeStr);
+        if (id == null || !this.level().registryAccess().registryOrThrow(Registries.DAMAGE_TYPE).containsKey(id)) {
+            return null;
+        }
+        ResourceKey<DamageType> damageTypeKey = ResourceKey.create(Registries.DAMAGE_TYPE, id);
+        return FDDamageSource.getEntityDamageSource(this.level(), damageTypeKey, shooter);
+    }
+
     protected void handleAttack() {
         if (tennouboshiuzume.mods.FantasyDesire.specialeffects.effects.twinblade.TwinBladeSuper
                 .handleMirroredAttack(this)) {
@@ -206,19 +220,13 @@ public class EntityFDSlashEffect extends EntitySlashEffect {
             List<Entity> hits;
             if (!getIndirect() && getShooter() instanceof LivingEntity shooter) {
                 float ratio = (float) getDamage() * (getIsCritical() ? 1.1f : 1.0f);
-                DamageSource customSource = null;
-                String typeStr = this.getCustomDamageType();
-                if (!typeStr.isEmpty()) {
-                    ResourceKey<DamageType> damageTypeKey = ResourceKey.create(Registries.DAMAGE_TYPE,
-                            new ResourceLocation(typeStr));
-                    customSource = FDDamageSource.getEntityDamageSource(this.level(), damageTypeKey, shooter);
-                }
-                hits = FDAttackManager.areaAttackScaled(shooter, this.getAction().action, this.position(),
+                DamageSource customSource = resolveCustomDamageSource(shooter);
+                hits = FDAttackManager.areaAttackScaled(shooter, this.getKnockBack().action, this.position(),
                         this.getLookAngle(), this.getScale(), ratio,
                         forceHit, false, true,
                         getAlreadyHits(), customSource);
             } else {
-                hits = AttackManager.areaAttack(this, this.getAction().action, 4.0 * this.getScale(), forceHit,
+                hits = AttackManager.areaAttack(this, this.getKnockBack().action, 4.0 * this.getScale(), forceHit,
                         false,
                         getAlreadyHits());
             }
@@ -229,54 +237,8 @@ public class EntityFDSlashEffect extends EntitySlashEffect {
         }
     }
 
-    private static final Field ALREADY_HITS_FIELD;
-    private static final Field ACTION_FIELD;
-    private static final Field DAMAGE_FIELD;
-
-    static {
-        try {
-            ALREADY_HITS_FIELD = EntitySlashEffect.class.getDeclaredField("alreadyHits");
-            ALREADY_HITS_FIELD.setAccessible(true);
-
-            ACTION_FIELD = EntitySlashEffect.class.getDeclaredField("action");
-            ACTION_FIELD.setAccessible(true);
-
-            DAMAGE_FIELD = EntitySlashEffect.class.getDeclaredField("damage");
-            DAMAGE_FIELD.setAccessible(true);
-        } catch (NoSuchFieldException e) {
-            throw new RuntimeException(e);
-        }
-    }
-
-    public List<Entity> getAlreadyHits() {
-        try {
-            return (List<Entity>) ALREADY_HITS_FIELD.get(this);
-        } catch (Exception e) {
-            throw new RuntimeException(e);
-        }
-    }
-
-    public void setAlreadyHits(List<Entity> value) {
-        try {
-            ALREADY_HITS_FIELD.set(this, value);
-        } catch (Exception e) {
-            throw new RuntimeException(e);
-        }
-    }
-
+    /** 保留旧调用兼容，直接转发至父类公开的 {@link #getKnockBack()}，不再反射读取字段。 */
     public KnockBacks getAction() {
-        try {
-            return (KnockBacks) ACTION_FIELD.get(this);
-        } catch (Exception e) {
-            throw new RuntimeException(e);
-        }
-    }
-
-    public double getDamage() {
-        try {
-            return DAMAGE_FIELD.getDouble(this);
-        } catch (Exception e) {
-            throw new RuntimeException(e);
-        }
+        return this.getKnockBack();
     }
 }

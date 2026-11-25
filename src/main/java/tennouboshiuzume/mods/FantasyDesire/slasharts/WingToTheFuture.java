@@ -42,16 +42,28 @@ public class WingToTheFuture {
                 if (!(player instanceof Player))
                         return;
                 ISlashBladeState state = ctx.state;
-                int wingCount = Mth.clamp((int) (Math.sqrt(Math.abs(((Player) player).experienceLevel))
-                                - EXP_LEVEL_SQRT_OFFSET), 1, 3);
-                float baseModif = state.getBaseAttackModifier();
-                float magicDamage = WING_TO_THE_FUTURE.swordDamageBase()
-                                + (baseModif * WING_TO_THE_FUTURE.swordDamageAttackRatio());
+                Player realPlayer = (Player) player;
+                List<LivingEntity> sanctumTargets = tennouboshiuzume.mods.FantasyDesire.specialeffects.effects.chikeflare.SealedFateSanctum
+                                .onWingToTheFutureCast(realPlayer, ctx.fantasyState);
+                int wingCount = sanctumTargets != null
+                                ? 3
+                                : Mth.clamp((int) (Math.sqrt(Math.abs(realPlayer.experienceLevel))
+                                                - EXP_LEVEL_SQRT_OFFSET), 1, 3);
+                FDDamageSnapshot damageSnapshot = FDDamageCalculator.snapshot(player);
+                float weaponRatio = WING_TO_THE_FUTURE.weaponDamageRatio();
+                float healthPercent = WING_TO_THE_FUTURE.healthPercent();
                 int countdown = 1;
                 int maxFeather = MAX_FEATHER;
+                int totalFeatherCount = wingCount * maxFeather;
+                int spawnedIdx = 0;
+                tennouboshiuzume.mods.FantasyDesire.specialeffects.effects.chikeflare.ChikeFlareDamageLog.logWingCast(
+                                realPlayer, damageSnapshot, wingCount, maxFeather,
+                                weaponRatio, healthPercent, sanctumTargets != null);
 
-                List<LivingEntity> targets = FDTargetSelector.getTargetsInSight((Player) player,
-                                WING_TO_THE_FUTURE.targetRange(), WING_TO_THE_FUTURE.targetAngle(), true, null);
+                List<LivingEntity> targets = (sanctumTargets != null && !sanctumTargets.isEmpty())
+                                ? sanctumTargets
+                                : FDTargetSelector.getTargetsInSight(realPlayer,
+                                                WING_TO_THE_FUTURE.targetRange(), WING_TO_THE_FUTURE.targetAngle(), true, null);
                 for (int i = 0; i < wingCount; i++) {
                         int count = 1;
                         for (int j = 1; j <= maxFeather; j++) {
@@ -83,7 +95,9 @@ public class WingToTheFuture {
                                 ss.setSpeed(WING_TO_THE_FUTURE.speed());
                                 ss.setStandbyYawPitch(-yRotDeg, xRotDeg);
                                 ss.setPos(player.position());
-                                ss.setDamage(magicDamage);
+                                ss.setSnapshotDamage(damageSnapshot, weaponRatio);
+                                ss.setMaxHealthPercent(healthPercent);
+                                ss.setDebugFeatherInfo(++spawnedIdx, totalFeatherCount);
                                 ss.setSeekDelay(20 + countdownValue + 5);
                                 ss.setDelayTicks(20 + countdownValue);
                                 ss.setDelay(100 + countdownValue);

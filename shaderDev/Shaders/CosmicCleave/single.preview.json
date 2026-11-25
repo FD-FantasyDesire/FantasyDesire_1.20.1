@@ -1,5 +1,6 @@
 {
-  "shader": "assets/cosmiccleave/shaders/core/main.json",
+  "shader": "assets/cosmiccleave/shaders/core/composite.json",
+  "resourceRoots": ["../../../src/main/resources"],
   "target": "screen",
   "state": {
     "depthTest": false,
@@ -17,42 +18,22 @@
     "fov": 48
   },
   "uniforms": {
-    "RepeatPreview": 1,
     "InstanceCount": 1,
-    "Rift0": [
-      0,
-      2,
-      0.45,
-      0,
-      0.9,
-      0.435,
-      0,
-      3.1,
-      0,
-      0,
-      1,
-      0.47,
-      0.28,
-      17,
-      0,
-      0
-    ]
+    "Stress": 0
   },
   "bindings": {
     "EffectTime": "seconds",
     "SkyTime": "seconds",
     "InvViewProj": "inverse_view_projection_rotation",
-    "CameraPosition": "camera_position"
+    "PreviewInvViewProj": "inverse_view_projection"
   },
   "textures": {
-    "SceneSampler": "@scene_color",
-    "DepthSampler": "@scene_depth",
-    "LeakSampler": "@data_color",
-    "RiftMaskSampler": "@white"
+    "CoverageSampler": "@geometry_color",
+    "VisibilityDepthSampler": "@scene_depth"
   },
-  "dataPass": {
-    "width": 99,
-    "shader": "assets/cosmiccleave/shaders/core/data.json",
-    "height": 32
+  "geometry": {
+    "shader": "assets/cosmiccleave/shaders/core/coverage.json",
+    "copies": 12,
+    "quadsPerInstance": 12
   }
 }

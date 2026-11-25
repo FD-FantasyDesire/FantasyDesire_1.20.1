@@ -1,149 +1,473 @@
 package tennouboshiuzume.mods.FantasyDesire.client.renderer;
 
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.blaze3d.vertex.VertexBuffer;
 import com.mojang.blaze3d.vertex.VertexFormat;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderStateShard;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.ShaderInstance;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
-import org.joml.Quaternionf;
-import org.joml.Vector3f;
+import org.lwjgl.opengl.GL11;
+import tennouboshiuzume.mods.FantasyDesire.FantasyDesire;
 import tennouboshiuzume.mods.FantasyDesire.client.FDShaderHandler;
+import tennouboshiuzume.mods.FantasyDesire.client.compat.ShaderPackCompat;
+import tennouboshiuzume.mods.FantasyDesire.client.compat.ShaderRenderScope;
+import tennouboshiuzume.mods.FantasyDesire.mixin.client.BlendModeAccessor;
 import tennouboshiuzume.mods.FantasyDesire.network.TwinBladeMessages;
 import tennouboshiuzume.mods.FantasyDesire.specialeffects.effects.twinblade.TwinBladeMirror;
 
-/** 专用着色器绘制相向能流、交锋刃芒与能量爆发；每个实例立即提交，兼容光影延后重放。 */
-final class TwinBladeDuelVisuals {
-    private static final int CYAN = 0x49DFFF, VIOLET = 0xBD64FF, WHITE = 0xFFFFFF;
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * 双子核心超 SA「调和程式 · 天体冲突（Celestial Clash）」轻量零拷贝 VBO 渲染器：
+ * <ul>
+ *   <li>彻底消除离屏 {@code TextureTarget} 分配与全屏 {@code glBlitFramebuffer} 带宽开销；</li>
+ *   <li>{@code fd_twin_celestial}：统一预乘混合驱动三维双星共轨星仪、4 枚众星节点、
+ *       沿真实挥砍平面相向碰撞的三维双新月剑气、向心引力坍缩视界、三维倾斜赤道日冕冲击盘与菲涅尔星冕球壳；</li>
+ *   <li>{@code fd_twin_duel}：16 拷贝轻量参数化双星相向引力牵引流、众星馈能丝与奇点夫琅禾费星针。</li>
+ * </ul>
+ */
+public final class TwinBladeDuelVisuals {
+    private static final int STREAM_BATCH_COPIES = 16;
+    private static final int STAR_BATCH_COPIES = 2;
+
+    private static final ResourceLocation CORONA_TEX =
+            FantasyDesire.prefix("textures/vfx/twinblade/celestial_corona.png");
+    private static final ResourceLocation BLADE_ARC_TEX =
+            FantasyDesire.prefix("textures/vfx/twinblade/binary_blade_arc.png");
+    private static final ResourceLocation STAR_TEX =
+            FantasyDesire.prefix("textures/vfx/twinblade/constellation_star.png");
+    private static final ResourceLocation CELESTIAL_OBJ =
+            FantasyDesire.prefix("models/vfx/twinblade/celestial_clash.obj");
+
+    private static CelestialMeshes objMeshes;
+    private static VertexBuffer streamBatchVbo;
+    private static VertexBuffer starBatchVbo;
+    private static boolean meshLoadFailed;
+    private static boolean texturesPrepared;
+    private static DeferredFrame pendingShaderPackFrame;
+
     private TwinBladeDuelVisuals() { }
 
-    static void charge(PoseStack pose, MultiBufferSource.BufferSource buffer, Vec3 center, Vec3 owner,
-            double tick, float charge, Quaternionf rotation, float opacity) {
-        if (!FDShaderHandler.isTwinDuelShaderLoaded()) return;
-        Basis basis = cameraBasis(rotation);
-        float extent = 1.6F + 0.6F * charge;
-        draw(pose, buffer, center, basis.right, basis.up, extent, extent, WHITE, opacity,
-                0, tick, 0, charge, 1, 0, extent);
-        Vec3 ghost = TwinBladeMirror.reflect(owner, center);
-        beam(pose, buffer, owner, center, basis, CYAN, opacity, 1, tick, 0, charge);
-        beam(pose, buffer, ghost, center, basis, VIOLET, opacity, 1, tick, 0, charge);
-    }
+    record SessionDraw(
+            Vec3 centerRel,
+            Vec3 ownerRel,
+            Vec3 duelAxis,
+            float timeSeconds,
+            float charge,
+            float strength,
+            float seed) { }
 
-    static void pulse(PoseStack pose, MultiBufferSource.BufferSource buffer, TwinBladeMessages.Pulse pulse,
-            Vec3 camera, double age, Quaternionf rotation) {
-        if (!FDShaderHandler.isTwinDuelShaderLoaded()) return;
-        Vec3 center = pulse.center().subtract(camera), origin = pulse.origin().subtract(camera);
-        Basis basis = cameraBasis(rotation);
-        double tick = pulse.tick() + age;
-        if (pulse.mode() == TwinBladeMessages.Pulse.CLASH) {
-            Vec3 axis = center.subtract(origin).normalize();
-            if (axis.lengthSqr() < 1.0E-6) axis = new Vec3(0, 0, 1);
-            Vec3 across = perpendicular(axis), up = axis.cross(across).normalize();
-            double roll = Math.toRadians(pulse.roll());
-            Vec3 slash = across.scale(Math.cos(roll)).add(up.scale(Math.sin(roll)));
-            float screenRoll = (float) Math.atan2(slash.dot(basis.up), slash.dot(basis.right));
-            draw(pose, buffer, center, basis.right, basis.up, 2.6F, 2.6F, WHITE, 1,
-                    2, tick, (float) age, pulse.strength(), 1, screenRoll, 2.6F);
-            beam(pose, buffer, origin, center, basis, CYAN, 1, 4, tick, (float) age, pulse.strength());
-            beam(pose, buffer, TwinBladeMirror.reflect(origin, center), center, basis,
-                    VIOLET, 1, 4, tick, (float) age, pulse.strength());
-        } else {
-            float radius = pulse.radius();
-            float extent = radius * 1.12F;
-            float strength = pulse.strength() * (pulse.mode() == TwinBladeMessages.Pulse.FINALE ? 1.2F : 1);
-            draw(pose, buffer, center, basis.right, basis.up, extent, extent, WHITE, 1,
-                    3, tick, (float) age, 1, strength, 0, radius);
+    record PulseDraw(
+            int mode,
+            Vec3 centerRel,
+            Vec3 originRel,
+            Vec3 duelAxis,
+            float timeSeconds,
+            float ageTicks,
+            float rollRadians,
+            float strength,
+            float radius,
+            float seed) { }
+
+    private record DeferredFrame(
+            ClientLevel level,
+            Matrix4f view,
+            Matrix4f projection,
+            List<SessionDraw> sessions,
+            List<PulseDraw> pulses) { }
+
+    private record ObjVert(float[] pos, int[] col, float[] uv, float[] normal) { }
+
+    private record CelestialMeshes(
+            VertexBuffer astrolabe,
+            VertexBuffer clashCrescents,
+            VertexBuffer burstCelestial) {
+        void closeAll() {
+            astrolabe.close();
+            clashCrescents.close();
+            burstCelestial.close();
         }
     }
 
-    private static void beam(PoseStack pose, MultiBufferSource.BufferSource buffer, Vec3 from, Vec3 to,
-            Basis basis, int color, float opacity, int mode, double tick, float age, float charge) {
-        Vec3 delta = to.subtract(from);
-        double length = delta.length();
-        if (length < 0.02 || length > 384) return;
-        Vec3 axis = delta.scale(1 / length), middle = from.lerp(to, 0.5);
-        Vec3 side = beamSide(axis, middle, basis);
-        draw(pose, buffer, middle, axis, side, (float) length * 0.5F, 0.45F, color, opacity,
-                mode, tick, age, charge, 1, 0, 1);
+    static Vec3 computeDuelAxis(Vec3 centerRel, Vec3 originRel) {
+        Vec3 diff = centerRel.subtract(originRel);
+        double lenSq = diff.lengthSqr();
+        if (!Double.isFinite(lenSq) || lenSq < 1.0E-6D) {
+            return new Vec3(0.0D, 0.0D, 1.0D);
+        }
+        return diff.scale(1.0D / Math.sqrt(lenSq));
     }
 
-    static Vec3 beamSide(Vec3 axis, Vec3 middle, Basis basis) {
-        Vec3 side = axis.cross(middle.scale(-1)).normalize();
-        // 沿轴观察时仍有有限承载面，不产生 NaN 或在画面上翻转的巨大宽条。
-        if (side.lengthSqr() < 1.0E-6) side = axis.cross(basis.right).normalize();
-        if (side.lengthSqr() < 1.0E-6) side = perpendicular(axis);
-        return side;
+    static float computeSeed(long lowBits, int salt) {
+        int h = Long.hashCode(lowBits) ^ (salt * 0x9E3779B9);
+        h ^= (h >>> 16);
+        return (h & 0x7FFF) / 1024.0F;
     }
 
-    private static void draw(PoseStack pose, MultiBufferSource.BufferSource buffer, Vec3 center,
-            Vec3 right, Vec3 up, float width, float height, int color, float opacity,
-            int mode, double tick, float age, float charge, float strength, float roll, float radius) {
-        // getter 每次取得重载后的实例，不在 RenderType 或帧间缓存旧 ShaderInstance。
-        ShaderInstance shader = FDShaderHandler.getTwinDuelShader();
-        if (shader == null || !TwinBladeMirror.valid(center) || width <= 0 || height <= 0) return;
-        shader.safeGetUniform("Mode").set(mode);
-        shader.safeGetUniform("TimeSeconds").set((float) ((tick % 24000) / 20));
-        shader.safeGetUniform("AgeTicks").set(age);
-        shader.safeGetUniform("Charge").set(Mth.clamp(charge, 0, 1));
+    /**
+     * 无光影时在 {@code AFTER_ENTITIES} 直接向当前绑定的世界缓冲零拷贝绘制；
+     * 开启光影包时暂存轻量参数，在 {@code AFTER_LEVEL} 向最终合成主缓冲零拷贝绘制。
+     */
+    static void submitOrDefer(
+            ClientLevel level,
+            Matrix4f view,
+            Matrix4f projection,
+            List<SessionDraw> sessions,
+            List<PulseDraw> pulses) {
+        pendingShaderPackFrame = null;
+        if (!FDShaderHandler.isTwinDuelShaderLoaded()) return;
+        if (sessions.isEmpty() && pulses.isEmpty()) return;
+        if (!view.isFinite() || !projection.isFinite()) return;
+
+        DeferredFrame frame = new DeferredFrame(level, view, projection, sessions, pulses);
+        if (ShaderPackCompat.isShaderPackInUse()) {
+            pendingShaderPackFrame = frame;
+        } else {
+            drawFrame(frame, false);
+        }
+    }
+
+    static void renderDeferredForShaderPack(ClientLevel level) {
+        DeferredFrame frame = pendingShaderPackFrame;
+        pendingShaderPackFrame = null;
+        if (frame == null || frame.level != level || !FDShaderHandler.isTwinDuelShaderLoaded()) return;
+        drawFrame(frame, true);
+    }
+
+    private static void drawFrame(DeferredFrame frame, boolean bindMainTarget) {
+        ShaderInstance celestialShader = FDShaderHandler.getTwinCelestialShader();
+        ShaderInstance duelStreamShader = FDShaderHandler.getTwinDuelShader();
+        if (celestialShader == null || duelStreamShader == null) return;
+
+        Minecraft mc = Minecraft.getInstance();
+        try (ShaderRenderScope ignored = new ShaderRenderScope()) {
+            RenderSystem.disableScissor();
+            if (bindMainTarget) {
+                mc.getMainRenderTarget().bindWrite(true);
+            }
+
+            ensureTextures(mc);
+            ensureGeometry(mc.getResourceManager());
+            if (objMeshes == null || streamBatchVbo == null || starBatchVbo == null) return;
+
+            int coronaTexId = mc.getTextureManager().getTexture(CORONA_TEX).getId();
+            int bladeArcTexId = mc.getTextureManager().getTexture(BLADE_ARC_TEX).getId();
+            int starTexId = mc.getTextureManager().getTexture(STAR_TEX).getId();
+
+            List<PulseDraw> clashes = new ArrayList<>();
+            List<PulseDraw> bursts = new ArrayList<>();
+            for (PulseDraw pulse : frame.pulses) {
+                if (!TwinBladeMirror.valid(pulse.centerRel) || !TwinBladeMirror.valid(pulse.originRel)) continue;
+                if (pulse.mode == TwinBladeMessages.Pulse.CLASH) clashes.add(pulse);
+                else bursts.add(pulse);
+            }
+            if (bursts.size() > 1) {
+                bursts.sort(Comparator.comparingDouble((PulseDraw p) -> p.centerRel.lengthSqr()).reversed());
+            }
+
+            RenderSystem.colorMask(true, true, true, true);
+            RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
+            RenderSystem.enableDepthTest();
+            RenderSystem.depthFunc(GL11.GL_LEQUAL);
+            RenderSystem.depthMask(false);
+            RenderSystem.disableCull();
+            RenderSystem.enableBlend();
+
+            try {
+                // 1. 三维立体网格层（星仪+众星 / 三维双新月剑气碰撞 / 三维天体星爆与终幕双巨新月）
+                celestialShader.setSampler("CoronaSampler", coronaTexId);
+                celestialShader.setSampler("BladeArcSampler", bladeArcTexId);
+                celestialShader.setSampler("StarSampler", starTexId);
+                celestialShader.safeGetUniform("ModelViewMat").set(frame.view);
+                celestialShader.safeGetUniform("ProjMat").set(frame.projection);
+                celestialShader.safeGetUniform("CameraPosition").set(0.0F, 0.0F, 0.0F);
+
+                for (SessionDraw s : frame.sessions) {
+                    if (!TwinBladeMirror.valid(s.centerRel)) continue;
+                    uploadCelestialUniforms(celestialShader, 0, s.centerRel, s.duelAxis,
+                            s.timeSeconds, 0.0F, s.charge, s.strength, 0.0F, 1.0F, s.seed);
+                    drawBuffer(objMeshes.astrolabe, celestialShader);
+                }
+
+                for (PulseDraw c : clashes) {
+                    uploadCelestialUniforms(celestialShader, 1, c.centerRel, c.duelAxis,
+                            c.timeSeconds, c.ageTicks, c.strength, 1.0F, c.rollRadians, 2.6F, c.seed);
+                    drawBuffer(objMeshes.clashCrescents, celestialShader);
+                }
+
+                for (PulseDraw b : bursts) {
+                    int subMode = (b.mode == TwinBladeMessages.Pulse.FINALE) ? 3 : 2;
+                    uploadCelestialUniforms(celestialShader, subMode, b.centerRel, b.duelAxis,
+                            b.timeSeconds, b.ageTicks, 1.0F, Math.max(0.35F, b.strength), b.rollRadians, b.radius, b.seed);
+                    drawBuffer(objMeshes.burstCelestial, celestialShader);
+                }
+
+                // 2. 相向螺旋引力牵引流、众星馈能丝与奇点夫琅禾费星针层
+                duelStreamShader.setSampler("BladeArcSampler", bladeArcTexId);
+                duelStreamShader.setSampler("StarSampler", starTexId);
+                duelStreamShader.safeGetUniform("ModelViewMat").set(frame.view);
+                duelStreamShader.safeGetUniform("ProjMat").set(frame.projection);
+                duelStreamShader.safeGetUniform("CameraPosition").set(0.0F, 0.0F, 0.0F);
+
+                for (SessionDraw s : frame.sessions) {
+                    if (!TwinBladeMirror.valid(s.centerRel) || !TwinBladeMirror.valid(s.ownerRel)) continue;
+                    uploadStreamUniforms(duelStreamShader, 1, s.centerRel, s.ownerRel,
+                            s.timeSeconds, 0.0F, s.charge, s.strength, 1.0F, 0);
+                    drawBuffer(streamBatchVbo, duelStreamShader);
+                }
+
+                for (PulseDraw c : clashes) {
+                    uploadStreamUniforms(duelStreamShader, 4, c.centerRel, c.originRel,
+                            c.timeSeconds, c.ageTicks, c.strength, 1.0F, 2.6F, 0);
+                    drawBuffer(streamBatchVbo, duelStreamShader);
+                }
+
+                for (PulseDraw b : bursts) {
+                    int isFinale = (b.mode == TwinBladeMessages.Pulse.FINALE) ? 1 : 0;
+                    uploadStreamUniforms(duelStreamShader, 3, b.centerRel, b.originRel,
+                            b.timeSeconds, b.ageTicks, 1.0F, Math.max(0.40F, b.strength), b.radius, isFinale);
+                    drawBuffer(starBatchVbo, duelStreamShader);
+                }
+            } finally {
+                VertexBuffer.unbind();
+            }
+        }
+    }
+
+    private static void uploadCelestialUniforms(
+            ShaderInstance shader,
+            int subMode,
+            Vec3 center,
+            Vec3 duelAxis,
+            float timeSec,
+            float ageTicks,
+            float charge,
+            float strength,
+            float rollRad,
+            float radius,
+            float seed) {
+        shader.safeGetUniform("SubMode").set(subMode);
+        shader.safeGetUniform("CenterPoint").set((float) center.x, (float) center.y, (float) center.z);
+        shader.safeGetUniform("DuelAxis").set((float) duelAxis.x, (float) duelAxis.y, (float) duelAxis.z);
+        shader.safeGetUniform("TimeSeconds").set(timeSec);
+        shader.safeGetUniform("AgeTicks").set(ageTicks);
+        shader.safeGetUniform("Charge").set(Mth.clamp(charge, 0.0F, 1.0F));
         shader.safeGetUniform("Strength").set(strength);
-        shader.safeGetUniform("RollRadians").set(roll);
+        shader.safeGetUniform("RollRadians").set(rollRad);
         shader.safeGetUniform("Radius").set(radius);
-        shader.safeGetUniform("Extent").set(width, height);
-        quadGeometry(pose.last().pose(), buffer.getBuffer(EnergyState.TYPE), center, right, up,
-                width, height, color, opacity);
-        // 兼容层在这里冻结本实例的 uniform 与完整四顶点，避免不同生命周期串值。
-        buffer.endBatch(EnergyState.TYPE);
+        shader.safeGetUniform("Seed").set(seed);
     }
 
-    static Basis cameraBasis(Quaternionf rotation) {
-        Vector3f right = new Vector3f(1, 0, 0).rotate(rotation);
-        Vector3f up = new Vector3f(0, 1, 0).rotate(rotation);
-        return new Basis(new Vec3(right.x, right.y, right.z), new Vec3(up.x, up.y, up.z));
+    private static void uploadStreamUniforms(
+            ShaderInstance shader,
+            int mode,
+            Vec3 center,
+            Vec3 origin,
+            float timeSec,
+            float ageTicks,
+            float charge,
+            float strength,
+            float radius,
+            int isFinale) {
+        shader.safeGetUniform("Mode").set(mode);
+        shader.safeGetUniform("CenterPoint").set((float) center.x, (float) center.y, (float) center.z);
+        shader.safeGetUniform("OriginPoint").set((float) origin.x, (float) origin.y, (float) origin.z);
+        shader.safeGetUniform("TimeSeconds").set(timeSec);
+        shader.safeGetUniform("AgeTicks").set(ageTicks);
+        shader.safeGetUniform("Charge").set(Mth.clamp(charge, 0.0F, 1.0F));
+        shader.safeGetUniform("Strength").set(strength);
+        shader.safeGetUniform("Radius").set(radius);
+        shader.safeGetUniform("IsFinale").set(isFinale);
     }
 
-    private static Vec3 perpendicular(Vec3 axis) {
-        return axis.cross(Math.abs(axis.y) < 0.9 ? new Vec3(0, 1, 0) : new Vec3(1, 0, 0)).normalize();
+    private static void drawBuffer(VertexBuffer geometry, ShaderInstance shader) {
+        geometry.bind();
+        BlendModeAccessor.fantasydesire$setLastApplied(null);
+        shader.apply();
+        try {
+            geometry.draw();
+        } finally {
+            shader.clear();
+        }
     }
 
-    /** UV [-1,1] 是程序化效果域；真实轮廓与渐隐均在片元着色器内计算。 */
-    static void quadGeometry(Matrix4f matrix, VertexConsumer vertices, Vec3 center, Vec3 right, Vec3 up,
-            float width, float height, int color, float alpha) {
-        Vec3 x = right.scale(width), y = up.scale(height);
-        vertex(vertices, matrix, center.subtract(x).subtract(y), -1, -1, color, alpha);
-        vertex(vertices, matrix, center.add(x).subtract(y), 1, -1, color, alpha);
-        vertex(vertices, matrix, center.add(x).add(y), 1, 1, color, alpha);
-        vertex(vertices, matrix, center.subtract(x).add(y), -1, 1, color, alpha);
+    private static void ensureTextures(Minecraft mc) {
+        if (texturesPrepared) return;
+        mc.getTextureManager().bindForSetup(CORONA_TEX);
+        mc.getTextureManager().bindForSetup(BLADE_ARC_TEX);
+        mc.getTextureManager().bindForSetup(STAR_TEX);
+        texturesPrepared = true;
     }
 
-    private static void vertex(VertexConsumer vertices, Matrix4f matrix, Vec3 p, float u, float v,
-            int color, float alpha) {
-        vertices.vertex(matrix, (float) p.x, (float) p.y, (float) p.z)
-                .color((color >> 16) & 255, (color >> 8) & 255, color & 255,
-                        (int) (255 * Mth.clamp(alpha, 0, 1))).uv(u, v).endVertex();
+    private static void ensureGeometry(ResourceManager resources) {
+        if (streamBatchVbo == null) streamBatchVbo = createColorBatchQuads(STREAM_BATCH_COPIES);
+        if (starBatchVbo == null) starBatchVbo = createColorBatchQuads(STAR_BATCH_COPIES);
+        if (!meshLoadFailed && objMeshes == null) {
+            try {
+                objMeshes = loadCelestialObj(resources, CELESTIAL_OBJ);
+            } catch (IOException | RuntimeException error) {
+                meshLoadFailed = true;
+                System.err.println("[FantasyDesire] 双子天体冲突 3D 网格加载失败: " + error.getMessage());
+            }
+        }
     }
 
-    record Basis(Vec3 right, Vec3 up) { }
+    private static VertexBuffer createColorBatchQuads(int copies) {
+        VertexBuffer geometry = new VertexBuffer(VertexBuffer.Usage.STATIC);
+        BufferBuilder builder = new BufferBuilder(copies * 6 * 24);
+        builder.begin(VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION_COLOR_TEX);
+        float[][] corners = {
+                {-1, -1, 0, 0}, {1, -1, 1, 0}, {1, 1, 1, 1},
+                {1, 1, 1, 1}, {-1, 1, 0, 1}, {-1, -1, 0, 0}
+        };
+        for (int copy = 0; copy < copies; copy++) {
+            for (float[] c : corners) {
+                builder.vertex(c[0], c[1], 0.0D).color(255, 255, 255, 255).uv(c[2], c[3]).endVertex();
+            }
+        }
+        geometry.bind();
+        geometry.upload(builder.end());
+        VertexBuffer.unbind();
+        return geometry;
+    }
 
-    private static final class EnergyState extends RenderStateShard {
-        private static final TransparencyStateShard ENERGY_BLEND = new TransparencyStateShard("fd_twin_additive",
-                () -> {
-                    RenderSystem.enableBlend();
-                    RenderSystem.blendFuncSeparate(com.mojang.blaze3d.platform.GlStateManager.SourceFactor.ONE,
-                            com.mojang.blaze3d.platform.GlStateManager.DestFactor.ONE,
-                            com.mojang.blaze3d.platform.GlStateManager.SourceFactor.ONE,
-                            com.mojang.blaze3d.platform.GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA);
-                }, () -> { RenderSystem.disableBlend(); RenderSystem.defaultBlendFunc(); });
-        private static final RenderType TYPE = RenderType.create("fd_twin_duel_energy",
-                DefaultVertexFormat.POSITION_COLOR_TEX, VertexFormat.Mode.QUADS, 4096, false, false,
-                RenderType.CompositeState.builder().setShaderState(new ShaderStateShard(FDShaderHandler::getTwinDuelShader))
-                        .setTransparencyState(ENERGY_BLEND).setCullState(NO_CULL)
-                        .setDepthTestState(LEQUAL_DEPTH_TEST).setWriteMaskState(COLOR_WRITE).createCompositeState(false));
-        private EnergyState() { super("fd_twin_duel_energy", () -> { }, () -> { }); }
+    private static CelestialMeshes loadCelestialObj(ResourceManager resources, ResourceLocation location)
+            throws IOException {
+        List<float[]> positions = new ArrayList<>();
+        List<int[]> colors = new ArrayList<>();
+        List<float[]> uvs = new ArrayList<>();
+        List<float[]> normals = new ArrayList<>();
+        Map<String, List<ObjVert>> groups = new HashMap<>();
+        String[] required = {"astrolabe", "clash_crescents", "burst_celestial"};
+        for (String name : required) groups.put(name, new ArrayList<>());
+
+        String currentGroup = "";
+        try (BufferedReader reader = resources.openAsReader(location)) {
+            for (String raw; (raw = reader.readLine()) != null;) {
+                String line = raw.split("#", 2)[0].trim();
+                if (line.isEmpty()) continue;
+                String[] parts = line.split("\\s+");
+                switch (parts[0]) {
+                    case "v" -> {
+                        positions.add(new float[]{
+                                Float.parseFloat(parts[1]),
+                                Float.parseFloat(parts[2]),
+                                Float.parseFloat(parts[3])
+                        });
+                        if (parts.length >= 7) {
+                            int r = Math.round(Mth.clamp(Float.parseFloat(parts[4]), 0.0F, 1.0F) * 255.0F);
+                            int g = Math.round(Mth.clamp(Float.parseFloat(parts[5]), 0.0F, 1.0F) * 255.0F);
+                            int b = Math.round(Mth.clamp(Float.parseFloat(parts[6]), 0.0F, 1.0F) * 255.0F);
+                            int a = parts.length >= 8
+                                    ? Math.round(Mth.clamp(Float.parseFloat(parts[7]), 0.0F, 1.0F) * 255.0F)
+                                    : 255;
+                            colors.add(new int[]{r, g, b, a});
+                        } else {
+                            colors.add(new int[]{255, 255, 255, 255});
+                        }
+                    }
+                    case "vt" -> uvs.add(new float[]{
+                            Float.parseFloat(parts[1]),
+                            1.0F - Float.parseFloat(parts[2])
+                    });
+                    case "vn" -> normals.add(new float[]{
+                            Float.parseFloat(parts[1]),
+                            Float.parseFloat(parts[2]),
+                            Float.parseFloat(parts[3])
+                    });
+                    case "g", "o" -> currentGroup = parts.length > 1 ? parts[1] : "";
+                    case "f" -> {
+                        List<ObjVert> target = groups.get(currentGroup);
+                        if (target == null) continue;
+                        if (parts.length != 4) throw new IOException("celestial_clash.obj 面片必须为三角形");
+                        for (int k = 1; k <= 3; k++) {
+                            String[] idx = parts[k].split("/");
+                            int vi = Integer.parseInt(idx[0]) - 1;
+                            int ti = Integer.parseInt(idx[1]) - 1;
+                            float[] nrm = idx.length > 2 && !idx[2].isEmpty()
+                                    ? normals.get(Integer.parseInt(idx[2]) - 1)
+                                    : new float[]{0.0F, 1.0F, 0.0F};
+                            target.add(new ObjVert(positions.get(vi), colors.get(vi), uvs.get(ti), nrm));
+                        }
+                    }
+                    default -> { }
+                }
+            }
+        }
+
+        for (String name : required) {
+            if (groups.get(name).isEmpty()) {
+                throw new IOException("celestial_clash.obj 缺少必要子模型组: " + name);
+            }
+        }
+
+        List<VertexBuffer> allocated = new ArrayList<>();
+        try {
+            VertexBuffer b0 = uploadObjVerts(groups.get("astrolabe")); allocated.add(b0);
+            VertexBuffer b1 = uploadObjVerts(groups.get("clash_crescents")); allocated.add(b1);
+            VertexBuffer b2 = uploadObjVerts(groups.get("burst_celestial")); allocated.add(b2);
+            return new CelestialMeshes(b0, b1, b2);
+        } catch (RuntimeException error) {
+            for (VertexBuffer vbo : allocated) vbo.close();
+            throw error;
+        }
+    }
+
+    private static VertexBuffer uploadObjVerts(List<ObjVert> verts) {
+        BufferBuilder builder = new BufferBuilder(verts.size() * 28);
+        builder.begin(VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION_TEX_COLOR_NORMAL);
+        for (ObjVert v : verts) {
+            builder.vertex(v.pos[0], v.pos[1], v.pos[2])
+                    .uv(v.uv[0], v.uv[1])
+                    .color(v.col[0], v.col[1], v.col[2], v.col[3])
+                    .normal(v.normal[0], v.normal[1], v.normal[2])
+                    .endVertex();
+        }
+        VertexBuffer vbo = new VertexBuffer(VertexBuffer.Usage.STATIC);
+        try {
+            vbo.bind();
+            vbo.upload(builder.end());
+        } catch (RuntimeException error) {
+            vbo.close();
+            throw error;
+        } finally {
+            VertexBuffer.unbind();
+        }
+        return vbo;
+    }
+
+    public static void onShaderReload() {
+        pendingShaderPackFrame = null;
+        texturesPrepared = false;
+        meshLoadFailed = false;
+        CelestialMeshes oldMeshes = objMeshes;
+        VertexBuffer oldStream = streamBatchVbo;
+        VertexBuffer oldStar = starBatchVbo;
+        objMeshes = null;
+        streamBatchVbo = null;
+        starBatchVbo = null;
+        Runnable dispose = () -> {
+            if (oldMeshes != null) oldMeshes.closeAll();
+            if (oldStream != null) oldStream.close();
+            if (oldStar != null) oldStar.close();
+        };
+        if (RenderSystem.isOnRenderThread()) {
+            dispose.run();
+        } else {
+            RenderSystem.recordRenderCall(dispose::run);
+        }
     }
 }

@@ -13,17 +13,16 @@ import tennouboshiuzume.mods.FantasyDesire.FantasyDesire;
 import tennouboshiuzume.mods.FantasyDesire.config.FDConfig;
 import tennouboshiuzume.mods.FantasyDesire.entity.EntityFDBFG;
 import tennouboshiuzume.mods.FantasyDesire.entity.EntityFDPhantomSword;
-import tennouboshiuzume.mods.FantasyDesire.entity.phantomsword.PiercingHomingFlight;
 import tennouboshiuzume.mods.FantasyDesire.init.FDEntitys;
-import tennouboshiuzume.mods.FantasyDesire.init.FDPotionEffects;
 import tennouboshiuzume.mods.FantasyDesire.init.FDSlashArtRegistry;
 import tennouboshiuzume.mods.FantasyDesire.init.FDSpecialEffectsRegistry;
 import tennouboshiuzume.mods.FantasyDesire.items.fantasyslashblade.IFantasySlashBladeState;
+import tennouboshiuzume.mods.FantasyDesire.specialeffects.effects.gunblade.GunBladeEffects;
+import tennouboshiuzume.mods.FantasyDesire.specialeffects.effects.gunblade.GunShotContext;
+import tennouboshiuzume.mods.FantasyDesire.specialeffects.effects.gunblade.SmartPistolSuper;
 import tennouboshiuzume.mods.FantasyDesire.utils.CapabilityUtils;
 import tennouboshiuzume.mods.FantasyDesire.utils.FDDamageCalculator;
 import tennouboshiuzume.mods.FantasyDesire.utils.FDTargetSelector;
-import tennouboshiuzume.mods.FantasyDesire.specialeffects.effects.gunblade.GunShotContext;
-import tennouboshiuzume.mods.FantasyDesire.specialeffects.effects.gunblade.SmartPistolSuper;
 
 public class SmartPistolMode {
     // 数值来自 FDConfig（服务端同步配置），使用处实时读取
@@ -199,31 +198,11 @@ public class SmartPistolMode {
             float pitch = (float) Math.toDegrees(Math.asin(-dir.y));
             ss.setStandbyYawPitch(yaw, pitch);
 
-            net.minecraft.world.entity.Entity locked = state.getTargetEntity(player.level());
-            if (locked == null && !targets.isEmpty()) {
-                if (!explosiveOn) {
-                    locked = targets.get(i % targets.size());
-                } else {
-                    locked = targets.stream()
-                            .filter(e -> e.getEffect(FDPotionEffects.MISSILE_LOCKED.get()) == null)
-                            .findAny()
-                            .orElseGet(() -> targets.stream()
-                                    .min(java.util.Comparator.comparingInt(e -> {
-                                        MobEffectInstance effect = e.getEffect(FDPotionEffects.MISSILE_LOCKED.get());
-                                        return effect != null ? effect.getAmplifier() : Integer.MAX_VALUE;
-                                    }))
-                                    .orElse(targets.get(0)));
-                }
-            }
-
+            net.minecraft.world.entity.Entity locked = GunBladeEffects.selectTarget(player, state, targets, explosiveOn, i);
             if (locked instanceof LivingEntity living) {
                 ss.setTargetId(locked.getId());
                 if (explosiveOn) {
-                    MobEffectInstance existing = living.getEffect(FDPotionEffects.MISSILE_LOCKED.get());
-                    int amp = existing == null ? 0 : Math.min(existing.getAmplifier() + 1, 18);
-                    living.forceAddEffect(new MobEffectInstance(
-                            FDPotionEffects.MISSILE_LOCKED.get(),
-                            60, amp, false, false, true), null);
+                    GunBladeEffects.applyMissileLock(living);
                 }
             }
 

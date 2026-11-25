@@ -96,10 +96,7 @@ public final class StarlessMessages {
         }
 
         public static void handle(Snapshot message, Supplier<NetworkEvent.Context> supplier) {
-            NetworkEvent.Context context = supplier.get();
-            context.enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT,
-                    () -> () -> StarlessConstellationRenderer.accept(message)));
-            context.setPacketHandled(true);
+            FDNetworkBuf.enqueueClient(supplier, () -> () -> StarlessConstellationRenderer.accept(message));
         }
     }
 
@@ -142,10 +139,7 @@ public final class StarlessMessages {
         }
 
         public static void handle(Burst message, Supplier<NetworkEvent.Context> supplier) {
-            NetworkEvent.Context context = supplier.get();
-            context.enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT,
-                    () -> () -> StarlessConstellationRenderer.accept(message)));
-            context.setPacketHandled(true);
+            FDNetworkBuf.enqueueClient(supplier, () -> () -> StarlessConstellationRenderer.accept(message));
         }
     }
 
@@ -170,13 +164,11 @@ public final class StarlessMessages {
     }
 
     private static void writeVec(FriendlyByteBuf buffer, Vec3 position) {
-        buffer.writeDouble(position.x);
-        buffer.writeDouble(position.y);
-        buffer.writeDouble(position.z);
+        FDNetworkBuf.writeVec(buffer, position);
     }
 
     private static Vec3 readVec(FriendlyByteBuf buffer) {
-        Vec3 position = new Vec3(buffer.readDouble(), buffer.readDouble(), buffer.readDouble());
+        Vec3 position = FDNetworkBuf.readVec(buffer);
         if (!StarlessStar.valid(position))
             throw new IllegalArgumentException("星辰消息坐标无效");
         return position;

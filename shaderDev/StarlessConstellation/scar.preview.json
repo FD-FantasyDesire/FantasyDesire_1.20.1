@@ -1,5 +1,6 @@
 {
-  "shader": "../../src/main/resources/assets/fantasydesire/shaders/core/fd_cosmic_cleave.json",
+  "shader": "../Shaders/CosmicCleave/assets/cosmiccleave/shaders/core/composite.json",
+  "resourceRoots": ["../../src/main/resources"],
   "target": "screen",
   "state": {
     "depthTest": false,
@@ -17,47 +18,22 @@
     "fov": 48
   },
   "uniforms": {
-    "RepeatPreview": 0,
     "InstanceCount": 1,
-    "Rift0": [
-      0,
-      2,
-      0,
-      0,
-      0,
-      -0.7071067812,
-      -0.7071067812,
-      5,
-      0,
-      -0.7071067812,
-      0.7071067812,
-      0.7580645161290321,
-      0.4516129032258065,
-      37,
-      6,
-      0
-    ],
-    "RiftColor0": [
-      0.6784313725490196,
-      0.4745098039215686,
-      1
-    ]
+    "Stress": 0
   },
   "bindings": {
     "EffectTime": "seconds",
     "SkyTime": "seconds",
     "InvViewProj": "inverse_view_projection_rotation",
-    "CameraPosition": "camera_position"
+    "PreviewInvViewProj": "inverse_view_projection"
   },
   "textures": {
-    "SceneSampler": "@scene_color",
-    "DepthSampler": "@scene_depth",
-    "LeakSampler": "@data_color",
-    "RiftMaskSampler": "@white"
+    "CoverageSampler": "@geometry_color",
+    "VisibilityDepthSampler": "@scene_depth"
   },
-  "dataPass": {
-    "width": 99,
-    "shader": "../../src/main/resources/assets/fantasydesire/shaders/core/fd_cosmic_cleave_data.json",
-    "height": 32
+  "geometry": {
+    "shader": "../Shaders/CosmicCleave/assets/cosmiccleave/shaders/core/coverage.json",
+    "copies": 12,
+    "quadsPerInstance": 12
   }
 }

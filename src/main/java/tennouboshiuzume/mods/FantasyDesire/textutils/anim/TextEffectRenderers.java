@@ -19,7 +19,6 @@ public final class TextEffectRenderers {
             SHADOW,
             OUTLINE,
             new ShakeRenderer(),
-            new GlitchRenderer(),
             new WaveRenderer(),
             new TypewriterRenderer());
 

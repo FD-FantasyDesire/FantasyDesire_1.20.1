@@ -99,6 +99,22 @@
       ]
     },
     {
+      "name": "LengthScale",
+      "type": "float",
+      "count": 1,
+      "values": [
+        1
+      ]
+    },
+    {
+      "name": "VelocityScale",
+      "type": "float",
+      "count": 1,
+      "values": [
+        0
+      ]
+    },
+    {
       "name": "Pivot",
       "type": "float",
       "count": 3,

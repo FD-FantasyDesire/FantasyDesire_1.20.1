@@ -35,6 +35,15 @@ public class EchoTimerEffect extends MobEffect {
             return;
         }
 
+        // 若权威 Capability 计时仍在推进则交由 VoidEchoTracker 统一引爆，避免重复触发。
+        boolean stillCounting = pLivingEntity.getCapability(tennouboshiuzume.mods.FantasyDesire.capability.EchoDamageProvider.ECHO_DAMAGE)
+                .resolve()
+                .map(cap -> cap.getEchoTimerTicks() > 0)
+                .orElse(false);
+        if (stillCounting) {
+            return;
+        }
+
         EchoDamageHelper.detonateSingle(pLivingEntity);
     }
 }

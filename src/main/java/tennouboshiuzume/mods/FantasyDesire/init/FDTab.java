@@ -12,6 +12,7 @@ import net.minecraftforge.registries.DeferredRegister;
 import net.minecraftforge.registries.RegistryObject;
 import tennouboshiuzume.mods.FantasyDesire.FantasyDesire;
 import tennouboshiuzume.mods.FantasyDesire.data.FantasySlashBladeDefinition;
+import tennouboshiuzume.mods.FantasyDesire.data.builtin.FantasySlashBladeBuiltInRegistry;
 import tennouboshiuzume.mods.FantasyDesire.utils.ItemUtils;
 
 public class FDTab {
@@ -40,9 +41,11 @@ public class FDTab {
     public static void register(IEventBus eventBus) {
         CREATIVE_MODE_TABS.register(eventBus);
     }
-    private static void fillBlades(CreativeModeTab.ItemDisplayParameters features,CreativeModeTab.Output output) {
-        FantasyDesire.getFantasySlashBladeDefinitionRegistry(features.holders()).listElements().sorted(FantasySlashBladeDefinition.COMPARATOR)
-                .forEach( entry -> {output.accept(entry.value().getBlade()); });
+    private static void fillBlades(CreativeModeTab.ItemDisplayParameters features, CreativeModeTab.Output output) {
+        FantasyDesire.getFantasySlashBladeDefinitionRegistry(features.holders()).listElements()
+                .filter(entry -> !entry.is(FantasySlashBladeBuiltInRegistry.TestBlade))
+                .sorted(FantasySlashBladeDefinition.COMPARATOR)
+                .forEach(entry -> output.accept(entry.value().getBlade()));
     }
 
 }

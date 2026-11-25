@@ -21,6 +21,7 @@ import tennouboshiuzume.mods.FantasyDesire.FantasyDesire;
 import tennouboshiuzume.mods.FantasyDesire.config.FDConfig;
 import tennouboshiuzume.mods.FantasyDesire.entity.*;
 import tennouboshiuzume.mods.FantasyDesire.init.*;
+import tennouboshiuzume.mods.FantasyDesire.network.SmartPistolMessages;
 import tennouboshiuzume.mods.FantasyDesire.slasharts.SmartPistolMode;
 import tennouboshiuzume.mods.FantasyDesire.utils.*;
 
@@ -45,16 +46,9 @@ public final class SmartPistolSuper {
         }
     }
     private static final Map<UUID, Session> SESSIONS = new HashMap<>();
-    private static final net.minecraft.world.entity.ai.targeting.TargetingConditions TARGETS =
-            new TargetSelector.SlashBladeTargetingConditions().ignoreLineOfSight().ignoreInvisibilityTesting()
-                    .selector(new TargetSelector.AttackablePredicate());
-
     private static boolean enemy(Player player, LivingEntity target) {
-        return target != player && target.isAlive() && target.isAttackable() && !target.isSpectator()
-                && !player.isAlliedTo(target) && !target.isAlliedTo(player)
-                && (!(target instanceof TamableAnimal pet) || !player.getUUID().equals(pet.getOwnerUUID()))
-                && (!(target instanceof Player other) || player.canHarmPlayer(other))
-                && TARGETS.test(player, target);
+        return FDTargetSelector.canAttackEnemy(player, target)
+                && FDTargetSelector.AREA_ATTACK_UNBOUNDED.test(player, target);
     }
 
     public static void begin(LivingEntity entity) {
@@ -71,6 +65,18 @@ public final class SmartPistolSuper {
             guns[i].aim(player.getLookAngle());
             if (!player.level().addFreshEntity(guns[i])) { stop(player.getUUID()); return; }
         }
+        sendVisual(player, SmartPistolMessages.VisualEvent.DEPLOY, -1, Vec3.ZERO, false);
+    }
+    private static void sendVisual(ServerPlayer player, int type, int slot, Vec3 targetPos, boolean sa) {
+        Vec3 safeTarget = targetPos == null ? Vec3.ZERO : targetPos;
+        SmartPistolMessages.sendToTrackingAndSelf(player, new SmartPistolMessages.VisualEvent(
+                player.level().dimension().location(),
+                player.getUUID(),
+                type,
+                slot,
+                player.level().getGameTime(),
+                safeTarget,
+                sa));
     }
     private static boolean valid(Session s) {
         return s.player.isAlive() && !s.player.isSpectator() && !s.player.hasDisconnected()
@@ -90,7 +96,12 @@ public final class SmartPistolSuper {
     }
     private static void stop(UUID owner) {
         Session s = SESSIONS.remove(owner);
-        if (s != null) for (var gun : s.guns) if (gun != null) gun.discard();
+        if (s != null) {
+            if (!s.player.hasDisconnected() && s.player.level() != null) {
+                sendVisual(s.player, SmartPistolMessages.VisualEvent.DISENGAGE, -1, Vec3.ZERO, false);
+            }
+            for (var gun : s.guns) if (gun != null) gun.discard();
+        }
     }
     private record Aim(Vec3 point, Vec3 direction) {
         Vec3 from(Vec3 muzzle) { return point == null || point.distanceToSqr(muzzle) < 1e-12 ? direction : point.subtract(muzzle).normalize(); }
@@ -123,10 +134,12 @@ public final class SmartPistolSuper {
             s.guns[i].flipMode();
         }
         for (int i = 2; i < 4; i++) s.guns[i].overclock(player.level().getGameTime() + OVERCLOCK_TICKS);
+        sendVisual(s.player, SmartPistolMessages.VisualEvent.MORPH, -1, Vec3.ZERO, true);
+        sendVisual(s.player, SmartPistolMessages.VisualEvent.OVERCLOCK, -1, Vec3.ZERO, true);
     }
     private static void fireCompanion(Session s, EntityPhantomGun gun, Aim aim, double ratio, boolean sa) {
         long now = s.player.level().getGameTime();
-        if (gun.reloadAt > 0 && now >= gun.reloadAt) { gun.setAmmo(gun.capacity); gun.reloadAt = 0; }
+        if (gun.reloadAt > 0 && now >= gun.reloadAt) { gun.setAmmo(gun.capacity); gun.reloadAt = 0; gun.setReloadUntil(0L); }
         if (gun.reloadAt > now || (!sa && gun.readyAt > now)) return;
         var state = CapabilityUtils.getBladeState(s.blade);
         if (state == null) return;
@@ -135,8 +148,10 @@ public final class SmartPistolSuper {
                 .match() == null) return;
         int cost = gun.modeB() ? FDConfig.ENERGY_BULLET.ammoCost() : FDConfig.TRIPLE_BULLET.ammoCost();
         if (gun.ammo() < (sa ? 1 : cost)) {
-            if (!sa && CapabilityUtils.tryConsumeProudSoul(state, FDConfig.TRIPLE_BULLET.reloadSoulCost(), s.player, null))
+            if (!sa && CapabilityUtils.tryConsumeProudSoul(state, FDConfig.TRIPLE_BULLET.reloadSoulCost(), s.player, null)) {
                 gun.reloadAt = now + Math.max(1, FDConfig.TRIPLE_BULLET.reloadCooldown());
+                gun.setReloadUntil(gun.reloadAt);
+            }
             return;
         }
         // 副本只提供本枪的模式与弹药，不替换玩家主手，伤害属性仍由真实玩家读取。
@@ -159,6 +174,8 @@ public final class SmartPistolSuper {
             } else if (gun.modeB()) GunBladeEffects.shootEnergyBullet(s.player, s.blade, mode, ratio, thunder, new Random());
             else GunBladeEffects.shootSmartBullets(s.player, s.blade, mode, fd, ratio, explosive, new Random());
         });
+        Vec3 visualTarget = aim.point() != null ? aim.point() : muzzle.add(direction.scale(14.0));
+        sendVisual(s.player, SmartPistolMessages.VisualEvent.FIRE, gun.slot(), visualTarget, sa);
         gun.setAmmo(sa ? 0 : gun.ammo() - cost);
         if (!sa && gun.modeB()) gun.readyAt = now + Math.max(1, FDConfig.ENERGY_BULLET.cooldown());
     }
@@ -171,7 +188,7 @@ public final class SmartPistolSuper {
         double sentryRangeSquared = (double) sentryRange * sentryRange;
         for (int i = 0; i < 2; i++) {
             var gun = s.guns[i];
-            if (gun.reloadAt > 0 && now >= gun.reloadAt) { gun.setAmmo(gun.capacity); gun.reloadAt = 0; }
+            if (gun.reloadAt > 0 && now >= gun.reloadAt) { gun.setAmmo(gun.capacity); gun.reloadAt = 0; gun.setReloadUntil(0L); }
         }
         if (now >= s.targetRefresh) {
             s.targets = player.level().getEntitiesOfClass(LivingEntity.class, player.getBoundingBox().inflate(sentryRange),
@@ -207,7 +224,10 @@ public final class SmartPistolSuper {
                 sword.setHardDeadline(now + 40); sword.setPiercingHoming(2, sentryRange); sword.setTargetId(target.getId());
                 sword.setHasTail(true); sword.setTailNodes(SENTRY_TAIL_NODES); sword.setScale(0.35f); sword.tryInit();
                 sword.launchImmediately();
-                if (player.level().addFreshEntity(sword) && !overclocked) gun.setAmmo(gun.ammo() - 1);
+                if (player.level().addFreshEntity(sword)) {
+                    if (!overclocked) gun.setAmmo(gun.ammo() - 1);
+                    sendVisual(player, SmartPistolMessages.VisualEvent.FIRE, i, target.getBoundingBox().getCenter(), overclocked);
+                }
                 gun.readyAt = now + (overclocked ? 1 : 2);
                 break;
             }

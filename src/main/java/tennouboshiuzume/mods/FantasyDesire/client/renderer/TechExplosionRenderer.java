@@ -32,29 +32,36 @@ import tennouboshiuzume.mods.FantasyDesire.client.FDShaderHandler;
 import tennouboshiuzume.mods.FantasyDesire.client.compat.ShaderPackCompat;
 import tennouboshiuzume.mods.FantasyDesire.client.compat.ShaderRenderScope;
 import tennouboshiuzume.mods.FantasyDesire.client.particle.TechExplosionParticle;
+import tennouboshiuzume.mods.FantasyDesire.particle.TechExplosionParticleOptions.Variant;
 
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** 共享静态 Mesh + 源轨迹，五层独立绘制；世界深度与最终颜色分开采集。 */
+/** 共享静态 Mesh 和源轨迹，按预设绘制；世界深度与最终颜色分开采集。 */
 @Mod.EventBusSubscriber(modid = FantasyDesire.MODID, value = Dist.CLIENT)
 public final class TechExplosionRenderer {
     public static final List<String> MATERIALS = List.of("flash", "filled", "outline", "ring", "shell");
     private static final List<TechExplosionParticle> LIVE = new ArrayList<>();
-    private static final List<Layer> LAYERS = new ArrayList<>();
+    private static final Map<Variant, Preset> PRESETS = new EnumMap<>(Variant.class);
+    private static final EnumSet<Variant> FAILED_PRESETS = EnumSet.noneOf(Variant.class);
+    private static final List<String> ARCANE_MATERIALS = List.of("flash", "sparks", "stars", "shell");
     private static ClientLevel currentLevel;
     private static RenderTarget output;
     private static Frame pending;
-    private static float sourceDuration;
-    private static float referenceRadius;
     private static boolean failed;
 
     private TechExplosionRenderer() { }
+
+    public static List<String> materials(Variant variant) {
+        return variant == Variant.ARCANE ? ARCANE_MATERIALS : MATERIALS;
+    }
 
     public static void add(TechExplosionParticle particle, ClientLevel level) {
         changeLevel(level);
@@ -72,9 +79,15 @@ public final class TechExplosionRenderer {
         LIVE.removeIf(p -> !p.isAlive() || !p.belongsTo(currentLevel));
         if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_PARTICLES) {
             pending = null;
-            if (LIVE.isEmpty() || failed || !FDShaderHandler.isTechExplosionLoaded()) return;
+            if (LIVE.isEmpty() || failed) return;
             Vec3 camera = event.getCamera().getPosition();
-            List<TechExplosionParticle> particles = new ArrayList<>(LIVE);
+            List<TechExplosionParticle> particles = new ArrayList<>();
+            for (TechExplosionParticle particle : LIVE) {
+                Variant variant = particle.options.variant();
+                if (particle.options.alpha() > 0 && !FAILED_PRESETS.contains(variant)
+                        && FDShaderHandler.isExplosionLoaded(variant)) particles.add(particle);
+            }
+            if (particles.isEmpty()) return;
             particles.sort(Comparator.comparingDouble((TechExplosionParticle p) -> p.center.distanceToSqr(camera)).reversed());
             RenderTarget main = minecraft.getMainRenderTarget();
             Matrix4f view = new Matrix4f().set(new Matrix3f(RenderSystem.getInverseViewRotationMatrix()).invert());
@@ -85,7 +98,7 @@ public final class TechExplosionRenderer {
                 if (!ShaderPackCompat.isShaderPackInUse()) output.copyDepthFrom(main);
             } catch (RuntimeException error) {
                 failed = true;
-                System.err.println("[FantasyDesire] Tech 爆炸深度准备失败，重载后重试: " + error);
+                System.err.println("[FantasyDesire] 爆炸粒子深度准备失败，重载后重试: " + error);
                 return;
             }
             pending = new Frame(currentLevel, main.width, main.height, camera, view,
@@ -95,11 +108,9 @@ public final class TechExplosionRenderer {
         Frame frame = pending;
         pending = null;
         RenderTarget main = minecraft.getMainRenderTarget();
-        if (frame == null || frame.level != currentLevel || frame.width != main.width || frame.height != main.height
-                || !FDShaderHandler.isTechExplosionLoaded()) return;
+        if (frame == null || frame.level != currentLevel || frame.width != main.width || frame.height != main.height) return;
         try (ShaderRenderScope ignored = new ShaderRenderScope()) {
             RenderSystem.disableScissor();
-            ensureLayers(minecraft.getResourceManager());
             if (ShaderPackCompat.isShaderPackInUse()) output.copyDepthFrom(main);
             blitColor(main, output);
             output.bindWrite(true);
@@ -114,13 +125,16 @@ public final class TechExplosionRenderer {
             try {
                 for (TechExplosionParticle particle : frame.particles) {
                     if (!particle.isAlive() || particle.options.alpha() <= 0) continue;
+                    Variant variant = particle.options.variant();
+                    Preset preset = getPreset(minecraft.getResourceManager(), variant);
+                    if (preset == null) continue;
                     Vec3 center = particle.center.subtract(frame.camera);
-                    float age = particle.progress(frame.partialTick) * sourceDuration;
+                    float age = particle.progress(frame.partialTick) * preset.sourceDuration;
                     // 以主球壳校准整套缩放，保留外环、碎片和闪光的源尺寸比例。
-                    float effectScale = particle.options.radius() / referenceRadius;
+                    float effectScale = particle.options.radius() / preset.referenceRadius;
                     int rgb = particle.options.color();
-                    for (Layer layer : LAYERS) {
-                        ShaderInstance shader = FDShaderHandler.getTechExplosionShader(layer.id);
+                    for (Layer layer : preset.layers) {
+                        ShaderInstance shader = FDShaderHandler.getExplosionShader(variant, layer.id);
                         shader.safeGetUniform("ModelViewMat").set(frame.view);
                         shader.safeGetUniform("ProjMat").set(frame.projection);
                         shader.safeGetUniform("CenterPoint").set((float) center.x, (float) center.y, (float) center.z);
@@ -132,6 +146,8 @@ public final class TechExplosionRenderer {
                                 (rgb & 255) / 255F, particle.options.alpha());
                         layer.textures.forEach((name, texture) -> shader.setSampler(name,
                                 minecraft.getTextureManager().getTexture(texture).getId()));
+                        if (layer.cull) RenderSystem.enableCull();
+                        else RenderSystem.disableCull();
                         layer.geometry.bind();
                         shader.apply();
                         layer.geometry.draw();
@@ -141,16 +157,19 @@ public final class TechExplosionRenderer {
             } finally { VertexBuffer.unbind(); }
             // 只回写颜色；不把独立目标的深度写回世界，也不采样正在写入的附件。
             blitColor(output, main);
-        } catch (IOException | RuntimeException error) {
+        } catch (RuntimeException error) {
             failed = true;
-            System.err.println("[FantasyDesire] Tech 爆炸绘制失败，重载后重试: " + error);
+            System.err.println("[FantasyDesire] 爆炸粒子绘制失败，重载后重试: " + error);
         }
     }
 
     private static void ensureOutput(RenderTarget main) {
-        if (output != null && output.width == main.width && output.height == main.height) return;
+        boolean stencil = main.isStencilEnabled();
+        if (output != null && output.width == main.width && output.height == main.height
+                && output.isStencilEnabled() == stencil) return;
         if (output != null) output.destroyBuffers();
         output = new TextureTarget(main.width, main.height, true, Minecraft.ON_OSX);
+        if (stencil) output.enableStencil();
     }
 
     private static void blitColor(RenderTarget from, RenderTarget to) {
@@ -160,25 +179,41 @@ public final class TechExplosionRenderer {
                 GL11.GL_COLOR_BUFFER_BIT, GL11.GL_NEAREST);
     }
 
-    private static void ensureLayers(ResourceManager resources) throws IOException {
-        if (!LAYERS.isEmpty()) return;
+    private static Preset getPreset(ResourceManager resources, Variant variant) {
+        if (FAILED_PRESETS.contains(variant)) return null;
+        Preset preset = PRESETS.get(variant);
+        if (preset != null) return preset;
+        try {
+            preset = loadPreset(resources, variant);
+            PRESETS.put(variant, preset);
+            return preset;
+        } catch (IOException | RuntimeException error) {
+            FAILED_PRESETS.add(variant);
+            System.err.println("[FantasyDesire] 爆炸预设加载失败 " + variant.id + ": " + error);
+            return null;
+        }
+    }
+
+    private static Preset loadPreset(ResourceManager resources, Variant variant) throws IOException {
         JsonObject manifest;
-        try (var reader = resources.openAsReader(FantasyDesire.prefix("vfx/tech_explosion.json"))) {
+        try (var reader = resources.openAsReader(FantasyDesire.prefix("vfx/" + variant.id + ".json"))) {
             manifest = JsonParser.parseReader(reader).getAsJsonObject();
         }
-        sourceDuration = manifest.get("sourceDuration").getAsFloat();
-        referenceRadius = manifest.get("referenceRadius").getAsFloat();
+        float sourceDuration = manifest.get("sourceDuration").getAsFloat();
+        float referenceRadius = manifest.get("referenceRadius").getAsFloat();
         if (!Float.isFinite(sourceDuration) || sourceDuration <= 0 || sourceDuration > 3.2F)
             throw new IOException("无效的源冲击时长");
         if (!Float.isFinite(referenceRadius) || referenceRadius <= 0)
             throw new IOException("无效的主球壳参考半径");
         List<Layer> loaded = new ArrayList<>();
+        List<String> expected = materials(variant);
         try {
             for (JsonElement entry : manifest.getAsJsonArray("layers")) {
                 JsonObject layer = entry.getAsJsonObject();
                 String id = layer.get("id").getAsString();
                 int copies = layer.get("copies").getAsInt();
-                if (!MATERIALS.contains(id) || copies < 1 || copies > 256) throw new IOException("无效的源组件");
+                if (!expected.contains(id) || loaded.stream().anyMatch(item -> item.id.equals(id))
+                        || copies < 1 || copies > 256) throw new IOException("无效的源组件 " + id);
                 var textures = new LinkedHashMap<String, ResourceLocation>();
                 for (var value : layer.getAsJsonObject("textures").entrySet())
                     textures.put(value.getKey(), new ResourceLocation(value.getValue().getAsString()));
@@ -186,11 +221,12 @@ public final class TechExplosionRenderer {
                 textures.values().forEach(texture -> Minecraft.getInstance().getTextureManager().bindForSetup(texture));
                 List<Vertex> mesh = layer.get("model").isJsonNull() ? quad()
                         : readObj(resources, new ResourceLocation(layer.get("model").getAsString()));
+                boolean cull = layer.has("cull") && layer.get("cull").getAsBoolean();
                 VertexBuffer geometry = createGeometry(mesh, copies);
-                loaded.add(new Layer(id, geometry, textures));
+                loaded.add(new Layer(id, geometry, textures, cull));
             }
-            if (loaded.size() != MATERIALS.size()) throw new IOException("缺少 Tech 冲击组件");
-            LAYERS.addAll(loaded);
+            if (loaded.size() != expected.size()) throw new IOException("缺少爆炸组件 " + variant.id);
+            return new Preset(sourceDuration, referenceRadius, List.copyOf(loaded));
         } catch (IOException | RuntimeException error) {
             loaded.forEach(layer -> layer.geometry.close());
             throw error;
@@ -241,9 +277,19 @@ public final class TechExplosionRenderer {
 
     public static void onShaderReload() {
         LIVE.forEach(TechExplosionParticle::remove); LIVE.clear(); pending = null;
-        LAYERS.forEach(layer -> layer.geometry.close()); LAYERS.clear();
-        if (output != null) { output.destroyBuffers(); output = null; }
+        List<VertexBuffer> geometries = new ArrayList<>();
+        PRESETS.values().forEach(preset -> preset.layers.forEach(layer -> geometries.add(layer.geometry)));
+        PRESETS.clear();
+        FAILED_PRESETS.clear();
+        RenderTarget target = output;
+        output = null;
         failed = false;
+        Runnable dispose = () -> {
+            geometries.forEach(VertexBuffer::close);
+            if (target != null) target.destroyBuffers();
+        };
+        if (RenderSystem.isOnRenderThread()) dispose.run();
+        else RenderSystem.recordRenderCall(dispose::run);
     }
 
     @SubscribeEvent public static void logout(ClientPlayerNetworkEvent.LoggingOut event) { changeLevel(null); }
@@ -253,7 +299,8 @@ public final class TechExplosionRenderer {
     }
 
     private record Vertex(float x, float y, float z, float u, float v) { }
-    private record Layer(String id, VertexBuffer geometry, Map<String, ResourceLocation> textures) { }
+    private record Preset(float sourceDuration, float referenceRadius, List<Layer> layers) { }
+    private record Layer(String id, VertexBuffer geometry, Map<String, ResourceLocation> textures, boolean cull) { }
     private record Frame(ClientLevel level, int width, int height, Vec3 camera, Matrix4f view, Matrix4f projection,
                          List<TechExplosionParticle> particles, float partialTick) { }
 }

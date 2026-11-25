@@ -3,6 +3,8 @@ package tennouboshiuzume.mods.FantasyDesire.utils;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import tennouboshiuzume.mods.FantasyDesire.particle.BladeRiftParticleOptions;
@@ -17,9 +19,13 @@ import java.util.Random;
 public class ParticleUtils {
     /** 一个参数包对应一个完整 Tech 冲击；只在调用方选定的一侧生成。范围单位为格半径。 */
     public static void spawnTechExplosion(Level level, Vec3 center, TechExplosionParticleOptions options) {
+        spawnExplosionVisual(level, center, options);
+    }
+
+    public static void spawnExplosionVisual(Level level, Vec3 center, TechExplosionParticleOptions options) {
         if (level == null || center == null || options == null || !Double.isFinite(center.x) || !Double.isFinite(center.y)
                 || !Double.isFinite(center.z) || Math.abs(center.x) > 3.0E7 || Math.abs(center.y) > 3.0E7
-                || Math.abs(center.z) > 3.0E7) throw new IllegalArgumentException("无效的 Tech 爆炸中心");
+                || Math.abs(center.z) > 3.0E7) throw new IllegalArgumentException("无效的爆炸粒子中心");
         if (level instanceof ServerLevel server) {
             sendForceParticles(server, options, center.x, center.y, center.z, 1, 0, 0, 0, 0, 64 + options.radius());
         } else if (level.isClientSide()) level.addParticle(options, true, center.x, center.y, center.z, 0, 0, 0);
@@ -56,25 +62,19 @@ public class ParticleUtils {
         return j;
     }
 
-    // 生成环形运动的粒子 （我想已经用不上了）
-    public static void generateRingParticles(ParticleOptions particleType, Level level, double x, double y, double z,
-            double radius, int numParticles) {
-        if (!level.isClientSide() && numParticles > 0) {
-            double randomAngle = new Random().nextDouble() * Mth.TWO_PI;
-            for (int i = 0; i < numParticles; i++) {
-                double angle = 2 * Mth.PI * i / numParticles + randomAngle;
-                double offsetX = radius * Math.cos(angle);
-                double offsetZ = radius * Math.sin(angle);
-                ((ServerLevel) level).sendParticles(
-                        particleType,
-                        x,
-                        y,
-                        z,
-                        0,
-                        offsetX, 0, offsetZ,
-                        0.1);
-            }
+    /** 在目标中心生成一道随机朝向的刃裂粒子。 */
+    public static void spawnRandomBladeRift(Entity entity, float halfLength, int lifetime, float length, float width,
+            int innerColor, int outerColor) {
+        if (entity == null || entity.level().isClientSide()) {
+            return;
         }
+        RandomSource random = entity.level().random;
+        Vec3 base = new Vec3(0, 0, halfLength)
+                .yRot((float) Math.toRadians(random.nextInt(360)))
+                .xRot((float) Math.toRadians(random.nextInt(360)));
+        Vec3 center = entity.position().add(0, entity.getBbHeight() * 0.5, 0);
+        spwanBladeRiftParticles(entity.level(), center.add(base), center.subtract(base), lifetime, length, width,
+                innerColor, outerColor);
     }
 
     /** 生成链式的闪电，已经是很old的实现了，未来换掉 */

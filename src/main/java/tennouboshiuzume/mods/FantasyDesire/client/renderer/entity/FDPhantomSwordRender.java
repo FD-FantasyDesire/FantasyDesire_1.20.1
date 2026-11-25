@@ -57,7 +57,8 @@ public class FDPhantomSwordRender<T extends EntityFDPhantomSword> extends Entity
                     head.z - Mth.lerp(partialTicks, entity.zo, entity.getZ()));
         }
         Entity shooter = entity.getShooter();
-        if (shooter != null && entity.getStandbyMode().equals("PLAYER") && !entity.getFired()) {
+        if (shooter != null && entity.getStandbyMode() == EntityFDPhantomSword.StandbyMode.PLAYER
+                && !entity.getFired()) {
             double sX = Mth.lerp(partialTicks, shooter.xo, shooter.getX());
             double sY = Mth.lerp(partialTicks, shooter.yo, shooter.getY());
             double sZ = Mth.lerp(partialTicks, shooter.zo, shooter.getZ());
@@ -100,12 +101,16 @@ public class FDPhantomSwordRender<T extends EntityFDPhantomSword> extends Entity
             // matrixStack.blendEquation(GL14.GL_FUNC_REVERSE_SUBTRACT);
             WavefrontObject model = BladeModelManager.getInstance().getModel(entity.getModelLoc());
             BladeRenderState.setCol(entity.getColor(), false);
-            BladeRenderState.renderOverridedLuminous(ItemStack.EMPTY, model, "ss", getTextureLocation(entity),
+            BladeRenderState.renderOverridedLuminous(ItemStack.EMPTY, model, getModelGroup(), getTextureLocation(entity),
                     matrixStack, bufferIn, packedLightIn);
         } finally {
             matrixStack.popPose();
         }
 
+    }
+
+    protected String getModelGroup() {
+        return "ss";
     }
 
     private void renderTrail(T entity, float partialTicks, PoseStack matrixStack, MultiBufferSource bufferIn,

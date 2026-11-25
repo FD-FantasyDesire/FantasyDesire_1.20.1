@@ -1,0 +1,53 @@
+{
+  "blend": {
+    "func": "add",
+    "srcrgb": "srcalpha",
+    "dstrgb": "1-srcalpha",
+    "srcalpha": "one",
+    "dstalpha": "1-srcalpha"
+  },
+  "vertex": "fantasydesire:fd_smartpistol_chassis",
+  "fragment": "fantasydesire:fd_smartpistol_chassis",
+  "attributes": ["Position", "UV0", "Color", "Normal"],
+  "samplers": [
+    { "name": "ChassisSampler" },
+    { "name": "GunAlbedoSampler" },
+    { "name": "GunMaskSampler" }
+  ],
+  "uniforms": [
+    { "name": "ModelViewMat", "type": "matrix4x4", "count": 16, "values": [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1] },
+    { "name": "ProjMat", "type": "matrix4x4", "count": 16, "values": [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1] },
+    { "name": "CameraPosition", "type": "float", "count": 3, "values": [0.0, 0.0, 0.0] },
+    { "name": "Origin", "type": "float", "count": 3, "values": [0.0, 0.0, 0.0] },
+    { "name": "BodyYaw", "type": "float", "count": 1, "values": [0.0] },
+    { "name": "HeightScale", "type": "float", "count": 1, "values": [1.0] },
+    { "name": "SubMode", "type": "int", "count": 1, "values": [0] },
+    { "name": "VertsPerGun", "type": "int", "count": 1, "values": [6870] },
+    { "name": "VertsPerLimb", "type": "int", "count": 1, "values": [1980] },
+    { "name": "TimeSeconds", "type": "float", "count": 1, "values": [1.0] },
+    { "name": "DeployProgress", "type": "float", "count": 1, "values": [1.0] },
+    { "name": "DissolveProgress", "type": "float", "count": 1, "values": [1.0] },
+    { "name": "OverclockHeat", "type": "float", "count": 1, "values": [0.0] },
+    { "name": "FirstPersonMask", "type": "float", "count": 1, "values": [0.0] },
+    { "name": "SlotModes", "type": "float", "count": 4, "values": [0.0, 1.0, 0.0, 0.0] },
+    { "name": "SlotAmmo", "type": "float", "count": 4, "values": [1.0, 1.0, 1.0, 1.0] },
+    { "name": "SlotRecoil", "type": "float", "count": 4, "values": [0.0, 0.0, 0.0, 0.0] },
+    { "name": "SlotMorph", "type": "float", "count": 4, "values": [0.0, 0.0, 0.0, 0.0] },
+    { "name": "GunDir0", "type": "float", "count": 3, "values": [0.0, 0.0, 1.0] },
+    { "name": "GunDir1", "type": "float", "count": 3, "values": [0.0, 0.0, 1.0] },
+    { "name": "GunDir2", "type": "float", "count": 3, "values": [0.22, -0.05, 0.97] },
+    { "name": "GunDir3", "type": "float", "count": 3, "values": [-0.26, -0.08, 0.96] },
+    { "name": "LimbFoot0", "type": "float", "count": 4, "values": [1.55, 0.00, -0.45, 1.0] },
+    { "name": "LimbFoot1", "type": "float", "count": 4, "values": [-1.55, 0.00, -0.45, 1.0] },
+    { "name": "LimbFoot2", "type": "float", "count": 4, "values": [2.00, 1.08, -1.25, 1.0] },
+    { "name": "LimbFoot3", "type": "float", "count": 4, "values": [-1.42, 1.10, -2.00, 1.0] },
+    { "name": "LimbFoot4", "type": "float", "count": 4, "values": [1.02, 0.00, -1.82, 1.0] },
+    { "name": "LimbFoot5", "type": "float", "count": 4, "values": [-1.02, 0.00, -1.82, 1.0] },
+    { "name": "LimbNorm0", "type": "float", "count": 3, "values": [0.0, 1.0, 0.0] },
+    { "name": "LimbNorm1", "type": "float", "count": 3, "values": [0.0, 1.0, 0.0] },
+    { "name": "LimbNorm2", "type": "float", "count": 3, "values": [-1.0, 0.0, 0.0] },
+    { "name": "LimbNorm3", "type": "float", "count": 3, "values": [0.0, 0.0, 1.0] },
+    { "name": "LimbNorm4", "type": "float", "count": 3, "values": [0.0, 1.0, 0.0] },
+    { "name": "LimbNorm5", "type": "float", "count": 3, "values": [0.0, 1.0, 0.0] }
+  ]
+}

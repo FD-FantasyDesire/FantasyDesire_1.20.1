@@ -8,10 +8,6 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.math.Axis;
-import mods.flammpfeil.slashblade.client.renderer.model.BladeModelManager;
-import mods.flammpfeil.slashblade.client.renderer.model.obj.WavefrontObject;
-import mods.flammpfeil.slashblade.client.renderer.util.BladeRenderState;
-import mods.flammpfeil.slashblade.client.renderer.util.MSAutoCloser;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderStateShard;
 import net.minecraft.client.renderer.RenderType;
@@ -23,7 +19,6 @@ import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.renderer.texture.TextureManager;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
@@ -33,22 +28,25 @@ import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import tennouboshiuzume.mods.FantasyDesire.entity.EntityFDBFG;
 
-import java.awt.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
+import java.util.WeakHashMap;
 import net.minecraft.world.entity.LivingEntity;
 import tennouboshiuzume.mods.FantasyDesire.client.FDShaderHandler;
 
 @SuppressWarnings("removal")
 @OnlyIn(Dist.CLIENT)
 public class FDBFGRender<T extends EntityFDBFG> extends EntityRenderer<T> {
-        private static final ResourceLocation modelLocation = new ResourceLocation("slashblade",
-                        "model/util/slashdim.obj");
         private static final ResourceLocation textureLocation = new ResourceLocation("slashblade",
                         "model/util/slashdim.png");
+        // 对应球体 shader 的 13 条束；每个可见连锁占用一个槽，不能另长出一条游离束。
+        private static final int STRAND_COUNT = 13;
+        private final Map<T, int[]> strandSlots = new WeakHashMap<>();
         private static final ResourceLocation ENERGY_TEX = new ResourceLocation("minecraft",
                         "textures/entity/creeper/creeper_armor.png");
-        private static boolean missingCoronaShaderLogged = false;
-        private static boolean missingBridgeShaderLogged = false;
 
         private static final RenderType BFG_CORONA_RENDER_TYPE = RenderType.create(
                         "fd_bfg_corona_plasma",
@@ -56,7 +54,7 @@ public class FDBFGRender<T extends EntityFDBFG> extends EntityRenderer<T> {
                         VertexFormat.Mode.QUADS,
                         512,
                         false,
-                        true,
+                        false,
                         RenderType.CompositeState.builder()
                                         .setShaderState(new RenderStateShard.ShaderStateShard(
                                                         FDShaderHandler::getBfgCoronaShader))
@@ -123,446 +121,208 @@ public class FDBFGRender<T extends EntityFDBFG> extends EntityRenderer<T> {
         public void render(T entity, float entityYaw, float partialTicks, PoseStack matrixStackIn,
                         @NotNull MultiBufferSource bufferIn, int packedLightIn) {
 
-                try (MSAutoCloser msac = MSAutoCloser.pushMatrix(matrixStackIn)) {
-
-                        if (entity.getFired() && entity.getHasTail()) {
-                                matrixStackIn.pushPose();
-                                renderTrail(entity, partialTicks, matrixStackIn, bufferIn, packedLightIn);
-                                matrixStackIn.popPose();
-                        }
-
-                        matrixStackIn
-                                        .mulPose(Axis.YP.rotationDegrees(
-                                                        Mth.lerp(partialTicks, entity.yRotO, entity.getYRot())
-                                                                        - 90.0F));
-                        matrixStackIn.mulPose(Axis.ZP
-                                        .rotationDegrees(Mth.lerp(partialTicks, entity.xRotO, entity.getXRot())));
-
-                        WavefrontObject model = BladeModelManager.getInstance().getModel(modelLocation);
-
-                        int lifetime = entity.getDelay();
-
-                        double deathTime = lifetime;
-                        // double baseAlpha = Math.sin(Math.PI * 0.5 * (Math.min(deathTime, Math.max(0,
-                        // (lifetime - (entity.ticksExisted) - partialTicks))) / deathTime));
-                        double baseAlpha = (Math.min(deathTime,
-                                        Math.max(0, (lifetime - (entity.tickCount) - partialTicks)))
-                                        / deathTime);
-                        baseAlpha = -Math.pow(baseAlpha - 1, 4.0) + 1.0;
-                        int seed = Math.floorMod(entity.getId() * 47, 360);
-
-                        matrixStackIn.mulPose(Axis.YP.rotationDegrees(seed));
-                        float globalScale = entity.getScale();
-                        float scale = 0.01f * globalScale;
-                        matrixStackIn.scale(scale, scale, scale);
-
-                        int color = entity.getColor() & 0xFFFFFF;
-                        Color col = new Color(color);
-                        float[] hsb = Color.RGBtoHSB(col.getRed(), col.getGreen(), col.getBlue(), null);
-                        int baseColor = Color.HSBtoRGB(0.5f + hsb[0], hsb[1], 0.2f/* hsb[2] */) & 0xFFFFFF;
-
-                        try (MSAutoCloser msacB = MSAutoCloser.pushMatrix(matrixStackIn)) {
-                                for (int l = 0; l < 3; l++) {
-                                        float innerScale = 0.82f;
-                                        matrixStackIn.scale(innerScale, innerScale, innerScale);
-
-                                        BladeRenderState.setCol(baseColor | ((0xFF & (int) (0x42 * baseAlpha)) << 24));
-                                        BladeRenderState.renderOverridedReverseLuminous(ItemStack.EMPTY, model, "base",
-                                                        this.getTextureLocation(entity), matrixStackIn, bufferIn,
-                                                        packedLightIn);
-                                }
-                        }
-
-                        int loop = 2;
-                        for (int l = 0; l < loop; l++) {
-                                try (MSAutoCloser msacB = MSAutoCloser.pushMatrix(matrixStackIn)) {
-                                        float cycleTicks = 15;
-                                        float wave = (entity.tickCount + (cycleTicks / (float) loop * l) + partialTicks)
-                                                        % cycleTicks;
-                                        float waveScale = 0.72f + 0.012f * wave;
-                                        matrixStackIn.scale(waveScale, waveScale, waveScale);
-
-                                        BladeRenderState
-                                                        .setCol(baseColor | ((int) (0x38
-                                                                        * ((cycleTicks - wave) / cycleTicks)
-                                                                        * baseAlpha) << 24));
-                                        BladeRenderState.renderOverridedReverseLuminous(ItemStack.EMPTY, model, "base",
-                                                        this.getTextureLocation(entity), matrixStackIn, bufferIn,
-                                                        packedLightIn);
-                                }
-                        }
-
-                        /*
-                         * int windCount = 5;
-                         * for (int l = 0; l < windCount; l++) {
-                         * try (MSAutoCloser msacB = MSAutoCloser.pushMatrix(matrixStackIn)) {
-                         * 
-                         * matrixStackIn.mulPose(Axis.XP.rotationDegrees((360.0f / windCount) * l));
-                         * matrixStackIn.mulPose(Axis.YP.rotationDegrees(30.0f));
-                         * 
-                         * double rotWind = 360.0 / 20.0;
-                         * 
-                         * double offsetBase = 7;
-                         * 
-                         * double offset = l * offsetBase;
-                         * 
-                         * double motionLen = offsetBase * (windCount - 1);
-                         * 
-                         * double ticks = entity.tickCount + partialTicks + seed;
-                         * double offsetTicks = ticks + offset;
-                         * double progress = (offsetTicks % motionLen) / motionLen;
-                         * 
-                         * double rad = (Math.PI) * 2.0;
-                         * rad *= progress;
-                         * 
-                         * float windScale = (float) (0.4 + progress);
-                         * matrixStackIn.scale(windScale, windScale, windScale);
-                         * 
-                         * matrixStackIn.mulPose(Axis.ZP.rotationDegrees((float) (rotWind *
-                         * offsetTicks)));
-                         * 
-                         * Color cc = new Color(col.getRed(), col.getGreen(), col.getBlue(),
-                         * 0xff & (int) (Math.min(0, 0xFF * Math.sin(rad) * baseAlpha)));
-                         * BladeRenderState.setCol(cc);
-                         * BladeRenderState.renderOverridedColorWrite(ItemStack.EMPTY, model, "wind",
-                         * this.getTextureLocation(entity), matrixStackIn, bufferIn,
-                         * BladeRenderState.MAX_LIGHT);
-                         * }
-                         * }
-                         */
+                if (entity.getFired() && entity.getHasTail()) {
+                        renderTrail(entity, partialTicks, matrixStackIn, bufferIn, packedLightIn);
                 }
 
-                renderBFGEffects(entity, partialTicks, matrixStackIn, bufferIn, packedLightIn);
-        }
-
-        private void renderBFGEffects(T entity, float partialTicks, PoseStack matrixStack, MultiBufferSource bufferIn,
-                        int packedLightIn) {
-                Vec3 entityPos = new Vec3(
-                                Mth.lerp(partialTicks, entity.xo, entity.getX()),
-                                Mth.lerp(partialTicks, entity.yo, entity.getY()),
-                                Mth.lerp(partialTicks, entity.zo, entity.getZ()));
-                Vec3 camPos = this.entityRenderDispatcher.camera.getPosition();
-
-                float time = entity.tickCount + partialTicks;
-
-                renderCoronaPlasmaCore(entity, partialTicks, matrixStack, bufferIn, packedLightIn);
-
-                renderMagneticFieldArcs(entity, time, matrixStack, bufferIn);
-
-                if (entity.clientTargets != null && !entity.clientTargets.isEmpty()) {
-                        for (LivingEntity target : entity.clientTargets) {
-                                Vec3 targetPos = new Vec3(
-                                                Mth.lerp(partialTicks, target.xo, target.getX()),
-                                                Mth.lerp(partialTicks, target.yo, target.getY())
-                                                                + target.getBbHeight() / 2,
-                                                Mth.lerp(partialTicks, target.zo, target.getZ()));
-
-                                renderPlasmaBridge(entity, target, time, matrixStack, bufferIn, camPos, entityPos,
-                                                targetPos);
-                                renderBridgeReleaseArcs(entity, target, time, matrixStack, bufferIn, camPos, entityPos,
-                                                targetPos);
-                        }
-                }
-        }
-
-        private void renderMagneticFieldArcs(T entity, float time, PoseStack matrixStack, MultiBufferSource bufferIn) {
-                VertexConsumer builder = bufferIn.getBuffer(RenderType.lightning());
-                int[] arcColor = getBfgEffectChannels(entity, 0.16f);
-                int arcCount = 26;
-                for (int arc = 0; arc < arcCount; arc++) {
-                        float seed = arc * 12.9898f + entity.getId() * 0.173f;
-                        float radius = entity.getScale() * (0.52f + 0.36f * pseudoRandom(seed));
-                        float arcDegrees = 18.0f + 50.0f * pseudoRandom(seed + 2.31f);
-                        float startDegrees = 360.0f * pseudoRandom(seed + 5.17f)
-                                        + time * (2.4f + 5.8f * pseudoRandom(seed + 7.73f));
-                        float width = entity.getScale() * (0.009f + 0.018f * pseudoRandom(seed + 9.41f));
-                        width *= 0.56f + 0.44f * Mth.sin(time * (0.055f + pseudoRandom(seed + 1.91f) * 0.045f) + seed);
-
-                        matrixStack.pushPose();
-                        matrixStack.mulPose(Axis.XP.rotationDegrees(360.0f * pseudoRandom(seed + 11.0f)));
-                        matrixStack.mulPose(Axis.YP.rotationDegrees(360.0f * pseudoRandom(seed + 13.0f)
-                                        + time * (-5.0f + 10.0f * pseudoRandom(seed + 14.0f))));
-                        matrixStack.mulPose(Axis.ZP.rotationDegrees(360.0f * pseudoRandom(seed + 17.0f)));
-                        Matrix4f mat = matrixStack.last().pose();
-                        int segments = 5 + (int) (pseudoRandom(seed + 19.0f) * 7.0f);
-                        for (int i = 0; i < segments; i++) {
-                                float a0 = (float) Math.toRadians(startDegrees + arcDegrees * i / segments);
-                                float a1 = (float) Math.toRadians(startDegrees + arcDegrees * (i + 1) / segments);
-                                float wobble0 = (float) Math.sin(time * 0.16f + seed + i * 0.8f) * radius * 0.035f;
-                                float wobble1 = (float) Math.sin(time * 0.16f + seed + (i + 1) * 0.8f) * radius
-                                                * 0.035f;
-                                Vec3 p0 = new Vec3(Math.cos(a0) * (radius + wobble0),
-                                                Math.sin(a0 * 1.7f + seed) * radius * 0.10f,
-                                                Math.sin(a0) * (radius - wobble0));
-                                Vec3 p1 = new Vec3(Math.cos(a1) * (radius + wobble1),
-                                                Math.sin(a1 * 1.7f + seed) * radius * 0.10f,
-                                                Math.sin(a1) * (radius - wobble1));
-                                int alpha = (int) (128 + 58 * Mth.sin(time * 0.05f + seed + i * 0.37f));
-                                emitSegment(builder, mat, p0, p1, width, arcColor[0], arcColor[1], arcColor[2], alpha);
-                        }
-                        matrixStack.popPose();
-                }
-        }
-
-        private void renderTendrilLayer(VertexConsumer builder, Matrix4f mat, Vec3 camPos, Vec3 entityPos, Vec3 diff,
-                        int seed, float time, int segments, float width, int r, int g, int b, int alpha) {
-                Vec3 prev = entityPos;
-                for (int i = 0; i < segments; i++) {
-                        float progress = (float) i / segments;
-                        float nextProgress = (float) (i + 1) / segments;
-                        Vec3 next = entityPos.add(diff.scale(nextProgress))
-                                        .add(tendrilOffset(diff, seed, time, nextProgress));
-                        if (i == 0) {
-                                prev = entityPos.add(tendrilOffset(diff, seed, time, progress).scale(0.25));
-                        }
-                        Vec3 segmentDir = next.subtract(prev);
-                        if (segmentDir.length() > 1e-6) {
-                                Vec3 right = camPos.subtract(prev).cross(segmentDir).normalize().scale(width);
-                                Vec3 start = prev.subtract(entityPos);
-                                Vec3 end = next.subtract(entityPos);
-                                emitQuad(builder, mat, start.add(right), start.subtract(right), end.subtract(right),
-                                                end.add(right), r, g, b, alpha);
-                        }
-                        prev = next;
-                }
-        }
-
-        private Vec3 tendrilOffset(Vec3 diff, int seed, float time, float progress) {
-                Vec3 dir = diff.normalize();
-                Vec3 axisA = dir.cross(new Vec3(0.0, 1.0, 0.0));
-                if (axisA.length() <= 1e-6) {
-                        axisA = dir.cross(new Vec3(1.0, 0.0, 0.0));
-                }
-                axisA = axisA.normalize();
-                Vec3 axisB = dir.cross(axisA).normalize();
-                double envelope = Math.sin(Math.PI * progress);
-                double amp = Math.min(0.75, diff.length() * 0.075) * envelope;
-                double phase = seed * 0.137 + time * 0.085;
-                double waveA = Math.sin(progress * Math.PI * (2.1 + pseudoRandom(seed + 4.0f) * 1.7) + phase);
-                double waveB = Math.sin(progress * Math.PI * (3.0 + pseudoRandom(seed + 8.0f) * 1.5) - phase * 1.27);
-                return axisA.scale(waveA * amp).add(axisB.scale(waveB * amp * 0.72));
-        }
-
-        private void renderPlasmaBridge(T entity, LivingEntity target, float time, PoseStack matrixStack,
-                        MultiBufferSource bufferIn, Vec3 camPos, Vec3 entityPos, Vec3 targetPos) {
-                Vec3 diff = targetPos.subtract(entityPos);
-                double dist = diff.length();
-                if (dist <= 1e-4) {
-                        return;
-                }
-
-                if (!FDShaderHandler.isBfgBridgeShaderLoaded()) {
-                        if (!missingBridgeShaderLogged) {
-                                System.err.println(
-                                                "[FantasyDesire] BFG bridge shader is not loaded; using reduced lightning bridge fallback.");
-                                missingBridgeShaderLogged = true;
-                        }
-                        renderReducedLegacyBridge(entity, target, time, matrixStack, bufferIn, camPos, entityPos,
-                                        targetPos);
-                        return;
-                }
-
-                ShaderInstance shader = FDShaderHandler.getBfgBridgeShader();
-                setUniform(shader, "Time", time);
-                setUniform(shader, "Opacity", 0.90f);
-                setUniform(shader, "FlowSpeed", 0.18f);
-                setUniform(shader, "LumpScale", 4.8f + (float) Math.min(dist * 0.18, 3.2));
-                setUniform(shader, "FilamentIntensity", 0.86f);
-                float[] effectColor = getBfgEffectColor(entity);
-                float coreR = mixColor(effectColor[0], 1.0f, 0.72f);
-                float coreG = mixColor(effectColor[1], 1.0f, 0.72f);
-                float coreB = mixColor(effectColor[2], 0.96f, 0.72f);
-                float edgeR = mixColor(effectColor[0], 1.0f, 0.30f);
-                float edgeG = mixColor(effectColor[1], 1.0f, 0.30f);
-                float edgeB = mixColor(effectColor[2], 1.0f, 0.30f);
-                int edgeRi = toColorChannel(edgeR);
-                int edgeGi = toColorChannel(edgeG);
-                int edgeBi = toColorChannel(edgeB);
-                setUniform(shader, "CoreColor", coreR, coreG, coreB, 1.0f);
-                setUniform(shader, "FlowColor", effectColor[0], effectColor[1], effectColor[2], 1.0f);
-                setUniform(shader, "EdgeColor", edgeR, edgeG, edgeB, 1.0f);
-
-                VertexConsumer bridgeBuilder = bufferIn.getBuffer(BFG_BRIDGE_RENDER_TYPE);
-                Matrix4f mat = matrixStack.last().pose();
-
-                Vec3 dir = diff.normalize();
-                Vec3 axisA = stablePerpendicular(dir);
-                Vec3 axisB = dir.cross(axisA).normalize();
-                int samples = Mth.clamp((int) (dist * 2.35), 8, 28);
                 float scale = entity.getScale();
-                int seed = entity.getId() * 31 + target.getId() * 17;
-
-                Vec3 start = entityPos.subtract(dir.scale(scale * 0.030));
-                Vec3 end = targetPos.add(dir.scale(scale * 0.080));
-                Vec3 c1 = entityPos.add(dir.scale(dist * 0.30))
-                                .add(axisA.scale(Math.sin(seed * 0.11) * dist * 0.055))
-                                .add(axisB.scale(Math.cos(seed * 0.07) * dist * 0.040));
-                Vec3 c2 = entityPos.add(dir.scale(dist * 0.74))
-                                .add(axisA.scale(Math.sin(seed * 0.17 + 1.3) * dist * 0.052))
-                                .add(axisB.scale(Math.cos(seed * 0.13 + 2.1) * dist * 0.042));
-
-                Vec3[] points = new Vec3[samples + 1];
-                Vec3[] tangents = new Vec3[samples + 1];
-                Vec3[] rights = new Vec3[samples + 1];
-                float[] widths = new float[samples + 1];
-                int[] alphas = new int[samples + 1];
-
-                for (int i = 0; i <= samples; i++) {
-                        float t = (float) i / samples;
-                        points[i] = bezier(start, c1, c2, end, t)
-                                        .add(bridgeFlowOffset(axisA, axisB, seed, time, t, dist));
-
-                        float envelope = Mth.sin((float) Math.PI * t);
-                        widths[i] = scale * (0.135f + 0.125f * envelope)
-                                        * (0.94f + 0.06f * Mth.sin(time * 0.08f - t * 4.7f + seed));
-                        alphas[i] = (int) (178 + 46 * envelope);
-                }
-
-                for (int i = 0; i <= samples; i++) {
-                        Vec3 prev = points[Math.max(0, i - 1)];
-                        Vec3 next = points[Math.min(samples, i + 1)];
-                        Vec3 tangent = next.subtract(prev);
-                        if (tangent.length() <= 1e-6) {
-                                tangent = i < samples ? points[i + 1].subtract(points[i])
-                                                : points[i].subtract(points[i - 1]);
-                        }
-                        tangents[i] = tangent.length() <= 1e-6 ? dir : tangent.normalize();
-                }
-
-                for (int i = 0; i <= samples; i++) {
-                        Vec3 right = camPos.subtract(points[i]).cross(tangents[i]);
-                        if (right.length() <= 1e-6) {
-                                right = axisA;
-                        } else {
-                                right = right.normalize();
-                        }
-                        if (i > 0 && rights[i - 1].dot(right) < 0.0) {
-                                right = right.scale(-1.0);
-                        }
-                        rights[i] = right;
-                }
-
-                for (int i = 1; i < samples; i++) {
-                        Vec3 smoothed = rights[i - 1].add(rights[i].scale(2.0)).add(rights[i + 1]);
-                        if (smoothed.length() > 1e-6) {
-                                rights[i] = smoothed.normalize();
+                if (!Float.isFinite(scale) || scale <= 0.0f) return;
+                float time = (entity.tickCount + partialTicks) / 20.0f;
+                float phase = pseudoRandom(entity.getId() * 37) * Mth.TWO_PI;
+                Vec3 source = entity.getPosition(partialTicks);
+                StrandLink[] links = entity.getFired() && entity.getChaining()
+                        ? collectLinks(entity, source, partialTicks, time, phase) : null;
+                if (links == null) strandSlots.remove(entity);
+                int mask = 0;
+                if (links != null) {
+                        for (int slot = 0; slot < STRAND_COUNT; ++slot) {
+                                if (links[slot] != null) mask |= 1 << slot;
                         }
                 }
+                renderCoronaPlasmaCore(entity, time, phase, mask, matrixStackIn, bufferIn, packedLightIn);
+                if (mask == 0) return;
 
-                for (int i = 0; i < samples; i++) {
-                        float t0 = (float) i / samples;
-                        float t1 = (float) (i + 1) / samples;
-                        Vec3 p0 = points[i];
-                        Vec3 p1 = points[i + 1];
-
-                        emitBridgeRibbonQuad(bridgeBuilder, mat, entityPos, p0, p1, rights[i], rights[i + 1],
-                                        widths[i], widths[i + 1], 255, 255, 255, alphas[i], alphas[i + 1],
-                                        t0, t1, 0.0f, 1.0f);
-                        emitBridgeRibbonQuad(bridgeBuilder, mat, entityPos, p0, p1, axisA, axisA,
-                                        widths[i] * 0.58f, widths[i + 1] * 0.58f,
-                                        edgeRi, edgeGi, edgeBi, alphas[i] / 2, alphas[i + 1] / 2, t0, t1, 0.16f,
-                                        0.84f);
-                }
-
-                if (bufferIn instanceof MultiBufferSource.BufferSource bufferSource) {
-                        setUniform(shader, "Time", time);
-                        setUniform(shader, "Opacity", 0.90f);
-                        setUniform(shader, "FlowSpeed", 0.18f);
-                        setUniform(shader, "LumpScale", 4.8f + (float) Math.min(dist * 0.18, 3.2));
-                        setUniform(shader, "FilamentIntensity", 0.86f);
-                        setUniform(shader, "CoreColor", coreR, coreG, coreB, 1.0f);
-                        setUniform(shader, "FlowColor", effectColor[0], effectColor[1], effectColor[2], 1.0f);
-                        setUniform(shader, "EdgeColor", edgeR, edgeG, edgeB, 1.0f);
-                        bufferSource.endBatch(BFG_BRIDGE_RENDER_TYPE);
+                Vec3 camera = this.entityRenderDispatcher.camera.getPosition();
+                for (int slot = 0; slot < STRAND_COUNT; ++slot) {
+                        StrandLink link = links[slot];
+                        if (link != null) renderConnectedStrand(entity, link, slot, time, phase, matrixStackIn,
+                                bufferIn, camera, source);
                 }
         }
 
-        private void renderReducedLegacyBridge(T entity, LivingEntity target, float time, PoseStack matrixStack,
-                        MultiBufferSource bufferIn, Vec3 camPos, Vec3 entityPos, Vec3 targetPos) {
-                Vec3 diff = targetPos.subtract(entityPos);
-                double dist = diff.length();
-                if (dist <= 1e-4) {
-                        return;
-                }
-                int[] flowColor = getBfgEffectChannels(entity, 0.10f);
-                VertexConsumer builder = bufferIn.getBuffer(RenderType.lightning());
-                Matrix4f mat = matrixStack.last().pose();
-                Vec3 dir = diff.normalize();
-                Vec3 axisA = stablePerpendicular(dir);
-                Vec3 axisB = dir.cross(axisA).normalize();
-                int seed = entity.getId() * 31 + target.getId() * 17;
-                Vec3 start = entityPos.add(dir.scale(entity.getScale() * 0.015));
-                Vec3 c1 = entityPos.add(dir.scale(dist * 0.30)).add(axisA.scale(Math.sin(seed * 0.11) * dist * 0.055));
-                Vec3 c2 = entityPos.add(dir.scale(dist * 0.74))
-                                .add(axisB.scale(Math.cos(seed * 0.13 + 2.1) * dist * 0.042));
-                Vec3 prev = start;
-                int samples = Mth.clamp((int) (dist * 1.35), 5, 14);
-                for (int i = 0; i < samples; i++) {
-                        float t = (float) (i + 1) / samples;
-                        Vec3 next = bezier(start, c1, c2, targetPos, t)
-                                        .add(bridgeFlowOffset(axisA, axisB, seed, time, t, dist));
-                        Vec3 tangent = next.subtract(prev);
-                        if (tangent.length() > 1e-6) {
-                                Vec3 right = camPos.subtract(prev).cross(tangent);
-                                right = right.length() <= 1e-6 ? axisA : right.normalize();
-                                float width = entity.getScale() * 0.045f;
-                                emitFlowQuad(builder, mat, entityPos, prev, next, right, width, width,
-                                                flowColor[0], flowColor[1], flowColor[2], 68, 68);
+        private StrandLink[] collectLinks(T entity, Vec3 source, float partialTick, float time, float phase) {
+                List<StrandLink> candidates = new ArrayList<>();
+                for (LivingEntity target : entity.clientTargets) {
+                        if (!target.isAlive() || target.isRemoved() || target.level() != entity.level()) continue;
+                        Vec3 end = target.getPosition(partialTick).add(0, target.getBbHeight() / 2.0, 0);
+                        double distance = end.distanceTo(source);
+                        if (Double.isFinite(distance) && distance > 1e-4) {
+                                candidates.add(new StrandLink(target.getId(), end, distance));
                         }
-                        prev = next;
                 }
-        }
+                if (candidates.isEmpty()) return null;
 
-        private void renderBridgeReleaseArcs(T entity, LivingEntity target, float time, PoseStack matrixStack,
-                        MultiBufferSource bufferIn, Vec3 camPos, Vec3 entityPos, Vec3 targetPos) {
-                Vec3 diff = targetPos.subtract(entityPos);
-                double dist = diff.length();
-                if (dist <= 1e-4) {
-                        return;
-                }
-                int[] outerArcColor = getBfgEffectChannels(entity, 0.08f);
-                int[] innerArcColor = getBfgEffectChannels(entity, 0.64f);
-                VertexConsumer builder = bufferIn.getBuffer(RenderType.lightning());
-                Matrix4f mat = matrixStack.last().pose();
-                Vec3 dir = diff.normalize();
-                Vec3 axisA = stablePerpendicular(dir);
-                Vec3 axisB = dir.cross(axisA).normalize();
-                for (int arc = 0; arc < 3; arc++) {
-                        int seed = entity.getId() * 53 + target.getId() * 19 + arc * 101;
-                        float center = 0.18f + 0.68f * pseudoRandom(seed + 0.37f);
-                        float span = 0.10f + 0.10f * pseudoRandom(seed + 2.7f);
-                        float flicker = 0.45f
-                                        + 0.55f * Mth.sin(time * (0.10f + pseudoRandom(seed + 3.1f) * 0.12f) + seed);
-                        if (flicker < 0.32f) {
-                                continue;
-                        }
-                        Vec3 prev = entityPos.add(diff.scale(Math.max(0.02f, center - span * 0.5f)))
-                                        .add(axisA.scale((pseudoRandom(seed + 5.0f) - 0.5f) * entity.getScale()
-                                                        * 0.25f));
-                        int segments = 3 + (int) (pseudoRandom(seed + 7.0f) * 3.0f);
-                        for (int i = 0; i < segments; i++) {
-                                float p = center - span * 0.5f + span * (i + 1) / segments;
-                                Vec3 next = entityPos.add(diff.scale(Mth.clamp(p, 0.0f, 1.0f)))
-                                                .add(axisA.scale(Math.sin(time * 0.19f + seed + i) * entity.getScale()
-                                                                * 0.16f))
-                                                .add(axisB.scale(Math.cos(time * 0.17f + seed * 0.7f + i)
-                                                                * entity.getScale() * 0.12f));
-                                Vec3 seg = next.subtract(prev);
-                                if (seg.length() > 1e-6) {
-                                        Vec3 right = camPos.subtract(prev).cross(seg);
-                                        right = right.length() <= 1e-6 ? axisB : right.normalize();
-                                        float width = entity.getScale() * (0.010f + 0.009f * flicker);
-                                        emitFlowQuad(builder, mat, entityPos, prev, next, right, width * 2.6f,
-                                                        width * 2.0f,
-                                                        outerArcColor[0], outerArcColor[1], outerArcColor[2],
-                                                        (int) (40 * flicker), (int) (30 * flicker));
-                                        emitFlowQuad(builder, mat, entityPos, prev, next, right, width, width * 0.75f,
-                                                        innerArcColor[0], innerArcColor[1], innerArcColor[2],
-                                                        (int) (150 * flicker), (int) (120 * flicker));
+                int[] slots = strandSlots.computeIfAbsent(entity, key -> {
+                        int[] empty = new int[STRAND_COUNT];
+                        Arrays.fill(empty, -1);
+                        return empty;
+                });
+                // 目标移动或列表顺序变化时保留已连接的槽，只为新目标选择最顺向的游离束。
+                StrandLink[] links = new StrandLink[STRAND_COUNT];
+                for (int slot = 0; slot < STRAND_COUNT; ++slot) {
+                        int targetId = slots[slot];
+                        if (targetId < 0) continue;
+                        for (int i = 0; i < candidates.size(); ++i) {
+                                if (candidates.get(i).targetId == targetId) {
+                                        links[slot] = candidates.remove(i);
+                                        break;
                                 }
-                                prev = next;
                         }
+                        if (links[slot] == null) slots[slot] = -1;
                 }
+                candidates.sort(Comparator.comparingDouble(StrandLink::distance).thenComparingInt(StrandLink::targetId));
+                for (StrandLink link : candidates) {
+                        Vec3 direction = link.end.subtract(source).scale(1.0 / link.distance);
+                        int best = -1;
+                        double alignment = -2.0;
+                        for (int slot = 0; slot < STRAND_COUNT; ++slot) {
+                                if (slots[slot] >= 0) continue;
+                                double dot = idleDirection(slot, time, phase).dot(direction);
+                                if (dot > alignment) { best = slot; alignment = dot; }
+                        }
+                        if (best < 0) break;
+                        slots[best] = link.targetId;
+                        links[best] = link;
+                }
+                return links;
+        }
+
+        // 与 fd_bfg_corona 的游离方向对应；每束的转向速度、垂直摆动和相位独立。
+        private static Vec3 idleDirection(int slot, float seconds, float phase) {
+                double time = seconds * 1.1;
+                double stream = phase + slot * 4.53;
+                double height = 1.0 - 2.0 * (slot + 0.5) / STRAND_COUNT;
+                height += (1.0 - Math.abs(height)) * 0.32 * Math.sin(time * 1.37 + stream);
+                double azimuth = slot * 2.3999632 + phase + time * 0.43
+                        + 0.41 * Math.sin(time * (0.91 + 0.27 * Math.cos(stream)) + stream);
+                double ring = Math.sqrt(1.0 - height * height);
+                return new Vec3(Math.cos(azimuth) * ring, height, Math.sin(azimuth) * ring);
+        }
+
+        private void renderConnectedStrand(T entity, StrandLink link, int slot, float time, float phase, PoseStack pose,
+                        MultiBufferSource buffers, Vec3 camera, Vec3 source) {
+                Vec3 end = link.end;
+                double distance = link.distance;
+                Vec3 direction = end.subtract(source).scale(1.0 / distance);
+                Vec3 axis = stablePerpendicular(direction);
+                Vec3 binormal = direction.cross(axis);
+                float scale = entity.getScale();
+                float strandPhase = phase + slot * 4.53f;
+                float seed = pseudoRandom(31 * link.targetId + entity.getId() * 17) * Mth.TWO_PI;
+                int segments = Mth.clamp(Mth.ceil(distance * 4.0), 16, 96);
+                Vec3[] spine = new Vec3[segments + 1];
+                Vec3[] arcA = new Vec3[segments + 1];
+                Vec3[] arcB = new Vec3[segments + 1];
+                float[] orbit = new float[segments + 1];
+                // 用被占用的游离束相位驱动主束；继承近芯的摆向，远端收束到敌人。
+                Vec3 idle = idleDirection(slot, time, phase);
+                Vec3 rootBend = idle.subtract(direction.scale(idle.dot(direction)))
+                        .scale(Math.min(scale * 0.37, distance * 0.25));
+                float bend = (float) Math.min(distance * 0.15, scale * 0.56);
+                for (int i = 0; i <= segments; ++i) {
+                        float u = i / (float) segments;
+                        float along = (float) (distance * u);
+                        float envelope = Mth.sin(Mth.PI * u);
+                        float departure = u * 13.0f * (float) Math.exp(-along / Math.max(0.12f, scale * 0.95f));
+                        float wave = Mth.sin(along * 1.22f - time * 3.0f + strandPhase);
+                        float ripple = Mth.sin(along * 3.24f + time * 5.1f - strandPhase);
+                        spine[i] = source.lerp(end, u).add(rootBend.scale(departure * (1.0f - u)))
+                                .add(axis.scale(bend * envelope * (0.79f * wave + 0.21f * ripple)))
+                                .add(binormal.scale(bend * envelope
+                                        * Mth.cos(along * 1.51f - time * 3.8f + strandPhase + seed) * 0.69f));
+                        orbit[i] = (float) Math.min(scale * 0.096f, distance * 0.24) * Mth.sqrt(Math.max(0, envelope));
+                }
+                spine[0] = source; spine[segments] = end;
+                for (int i = 0; i <= segments; ++i) {
+                        float u = i / (float) segments;
+                        float along = (float) distance * u;
+                        Vec3 tangent = pathTangent(spine, i).normalize();
+                        Vec3 normal = axis.subtract(tangent.scale(tangent.dot(axis)));
+                        normal = normal.lengthSqr() < 1e-9 ? stablePerpendicular(tangent) : normal.normalize();
+                        Vec3 up = tangent.cross(normal);
+                        // 两支桥状细弧贴着同一条主束转动，带可连续重放的抖动，不逐帧抽随机数。
+                        float turn = along * 3.85f - time * 11.5f + strandPhase;
+                        float jag = Mth.sin(along * 15.6f - time * 14.8f + seed) * 0.44f;
+                        float a = turn + jag;
+                        float b = -turn * 0.83f + seed + 1.9f - jag * 0.91f;
+                        arcA[i] = spine[i].add(normal.scale(Mth.cos(a) * orbit[i]))
+                                .add(up.scale(Mth.sin(a) * orbit[i]));
+                        arcB[i] = spine[i].add(normal.scale(Mth.cos(b) * orbit[i] * 0.81f))
+                                .add(up.scale(Mth.sin(b) * orbit[i] * 0.81f));
+                }
+                arcA[0] = arcB[0] = source;
+                arcA[segments] = arcB[segments] = end;
+
+                Matrix4f matrix = pose.last().pose();
+                ShaderInstance shader = FDShaderHandler.getBfgBridgeShader();
+                if (shader == null || !FDShaderHandler.isBfgBridgeShaderLoaded()
+                                || !(buffers instanceof MultiBufferSource.BufferSource batch)) {
+                        int[] color = getBfgEffectChannels(entity, 0.35f);
+                        VertexConsumer fallback = buffers.getBuffer(RenderType.lightning());
+                        for (int i = 0; i < segments; ++i) {
+                                Vec3 side = ribbonSide(camera, spine[i], pathTangent(spine, i), axis);
+                                emitFlowQuad(fallback, matrix, source, spine[i], spine[i + 1], side,
+                                        scale * 0.023f, scale * 0.023f, color[0], color[1], color[2], 190, 190);
+                        }
+                        return;
+                }
+
+                VertexConsumer ribbon = batch.getBuffer(BFG_BRIDGE_RENDER_TYPE);
+                emitStrandRibbon(ribbon, matrix, camera, source, spine, axis, scale, 0);
+                emitStrandRibbon(ribbon, matrix, camera, source, arcA, axis, scale, 1);
+                emitStrandRibbon(ribbon, matrix, camera, source, arcB, axis, scale, 2);
+                float[] color = getBfgEffectColor(entity);
+                setUniform(shader, "Time", time);
+                setUniform(shader, "Phase", strandPhase + seed);
+                setUniform(shader, "Distance", (float) distance);
+                setUniform(shader, "FlowColor", color[0], color[1], color[2], 1.0f);
+                batch.endBatch(BFG_BRIDGE_RENDER_TYPE);
+        }
+
+        private static Vec3 pathTangent(Vec3[] points, int i) {
+                Vec3 tangent = points[Math.min(i + 1, points.length - 1)].subtract(points[Math.max(0, i - 1)]);
+                return tangent.lengthSqr() > 1e-10 ? tangent : points[points.length - 1].subtract(points[0]);
+        }
+
+        private void emitStrandRibbon(VertexConsumer consumer, Matrix4f matrix, Vec3 camera, Vec3 source,
+                        Vec3[] points, Vec3 axis, float scale, int layer) {
+                int segments = points.length - 1;
+                float vOffset = layer * 2.0f; // UV.y 的不同区间区分主电浆束和两支伴随电弧，仍是同一批。
+                Vec3 side = ribbonSide(camera, points[0], pathTangent(points, 0), axis);
+                for (int i = 0; i < segments; ++i) {
+                        float u0 = i / (float) segments;
+                        float u1 = (i + 1) / (float) segments;
+                        Vec3 nextSide = ribbonSide(camera, points[i + 1], pathTangent(points, i + 1), axis);
+                        if (side.dot(nextSide) < 0) nextSide = nextSide.scale(-1);
+                        emitBridgeRibbonQuad(consumer, matrix, source, points[i], points[i + 1], side, nextSide,
+                                strandWidth(scale, u0, layer), strandWidth(scale, u1, layer), 255, 255, 255, 255, 255,
+                                u0, u1, vOffset, vOffset + 1.0f);
+                        side = nextSide;
+                }
+        }
+
+        private static float strandWidth(float scale, float u, int layer) {
+                if (layer != 0) return scale * (layer == 1 ? 0.029f : 0.021f);
+                float root = Math.max(0, 1.0f - u * 10.0f);
+                float tip = Mth.clamp((u - 0.90f) * 10.0f, 0, 1);
+                return scale * (0.063f + 0.045f * root + 0.050f * tip * tip);
+        }
+
+        private record StrandLink(int targetId, Vec3 end, double distance) { }
+
+        private static Vec3 ribbonSide(Vec3 camera, Vec3 point, Vec3 tangent, Vec3 fallback) {
+                Vec3 side = camera.subtract(point).cross(tangent);
+                return side.lengthSqr() < 1e-10 ? fallback : side.normalize();
         }
 
         private Vec3 stablePerpendicular(Vec3 dir) {
@@ -571,25 +331,6 @@ public class FDBFGRender<T extends EntityFDBFG> extends EntityRenderer<T> {
                         axis = dir.cross(new Vec3(1.0, 0.0, 0.0));
                 }
                 return axis.normalize();
-        }
-
-        private Vec3 bezier(Vec3 p0, Vec3 p1, Vec3 p2, Vec3 p3, float t) {
-                double u = 1.0 - t;
-                return p0.scale(u * u * u).add(p1.scale(3.0 * u * u * t)).add(p2.scale(3.0 * u * t * t))
-                                .add(p3.scale(t * t * t));
-        }
-
-        private Vec3 bridgeFlowOffset(Vec3 axisA, Vec3 axisB, int seed, float time, float progress, double dist) {
-                double envelope = Math.sin(Math.PI * progress);
-                double amp = Math.min(0.38, dist * 0.035) * envelope;
-                double phase = seed * 0.071 - time * 0.070 + progress * 5.4;
-                return axisA.scale(Math.sin(phase) * amp).add(axisB.scale(Math.cos(phase * 0.73 + 1.8) * amp * 0.62));
-        }
-
-        private float bridgeFlow(int seed, float time, float progress) {
-                float flow = 0.5f + 0.5f * Mth.sin(progress * 8.0f - time * 0.18f + seed * 0.03f);
-                float lump = 0.5f + 0.5f * Mth.sin(progress * 3.4f - time * 0.072f + seed * 0.11f);
-                return Mth.clamp(flow * 0.58f + lump * 0.42f, 0.0f, 1.0f);
         }
 
         private void emitFlowQuad(VertexConsumer builder, Matrix4f mat, Vec3 entityPos, Vec3 p0, Vec3 p1, Vec3 right,
@@ -629,27 +370,6 @@ public class FDBFGRender<T extends EntityFDBFG> extends EntityRenderer<T> {
                                 .uv(u1, vMax).endVertex();
         }
 
-        private void emitSegment(VertexConsumer builder, Matrix4f mat, Vec3 p0, Vec3 p1, float width, int r, int g,
-                        int b, int alpha) {
-                Vec3 segment = p1.subtract(p0);
-                Vec3 right = new Vec3(-segment.z, 0.0, segment.x);
-                if (right.length() <= 1e-6) {
-                        right = new Vec3(width, 0.0, 0.0);
-                } else {
-                        right = right.normalize().scale(width);
-                }
-                emitQuad(builder, mat, p0.add(right), p0.subtract(right), p1.subtract(right), p1.add(right), r, g, b,
-                                alpha);
-        }
-
-        private void emitQuad(VertexConsumer builder, Matrix4f mat, Vec3 v0, Vec3 v1, Vec3 v2, Vec3 v3, int r, int g,
-                        int b, int alpha) {
-                builder.vertex(mat, (float) v0.x, (float) v0.y, (float) v0.z).color(r, g, b, alpha).endVertex();
-                builder.vertex(mat, (float) v1.x, (float) v1.y, (float) v1.z).color(r, g, b, alpha).endVertex();
-                builder.vertex(mat, (float) v2.x, (float) v2.y, (float) v2.z).color(r, g, b, alpha).endVertex();
-                builder.vertex(mat, (float) v3.x, (float) v3.y, (float) v3.z).color(r, g, b, alpha).endVertex();
-        }
-
         private static float pseudoRandom(float seed) {
                 return Mth.frac(Mth.sin(seed) * 43758.5453f);
         }
@@ -687,101 +407,31 @@ public class FDBFGRender<T extends EntityFDBFG> extends EntityRenderer<T> {
                 return Mth.clamp((int) (Mth.clamp(value, 0.0f, 1.0f) * 255.0f), 0, 255);
         }
 
-        private void renderCoronaPlasmaCore(T entity, float partialTicks, PoseStack matrixStack,
-                        MultiBufferSource bufferIn, int packedLightIn) {
-                float time = entity.tickCount + partialTicks;
-                if (!FDShaderHandler.isBfgCoronaShaderLoaded()) {
-                        if (!missingCoronaShaderLogged) {
-                                System.err.println(
-                                                "[FantasyDesire] BFG corona shader is not loaded; using legacy energySwirl fallback.");
-                                missingCoronaShaderLogged = true;
-                        }
-                        renderLegacyPlasmaCore(entity, time, matrixStack, bufferIn, packedLightIn);
+        private void renderCoronaPlasmaCore(T entity, float time, float phase, int mask, PoseStack pose,
+                        MultiBufferSource buffers, int packedLight) {
+                ShaderInstance shader = FDShaderHandler.getBfgCoronaShader();
+                if (shader == null || !FDShaderHandler.isBfgCoronaShaderLoaded()
+                                || !(buffers instanceof MultiBufferSource.BufferSource batch)) {
+                        renderLegacyPlasmaCore(entity, time * 20.0f, pose, buffers, packedLight);
                         return;
                 }
 
-                float[] effectColor = getBfgEffectColor(entity);
-                int baseR = toColorChannel(effectColor[0]);
-                int baseG = toColorChannel(effectColor[1]);
-                int baseB = toColorChannel(effectColor[2]);
-                float coreR = mixColor(effectColor[0], 1.0f, 0.78f);
-                float coreG = mixColor(effectColor[1], 1.0f, 0.78f);
-                float coreB = mixColor(effectColor[2], 1.0f, 0.78f);
-
-                float coreScale = entity.getScale() * 0.62f;
-                float pulseFrequency = 0.055f;
-                float opacity = 0.88f;
-                float eruptionIntensity = 0.18f + 0.03f * Mth.sin(time * 0.045f);
-                float noiseSpeed = 0.16f;
-
-                ShaderInstance shader = FDShaderHandler.getBfgCoronaShader();
+                float[] tint = getBfgEffectColor(entity);
+                VertexConsumer proxy = batch.getBuffer(BFG_CORONA_RENDER_TYPE);
+                proxy.vertex(-1, -1, 0).color(255, 255, 255, 255).uv(0, 0).endVertex();
+                proxy.vertex( 1, -1, 0).color(255, 255, 255, 255).uv(1, 0).endVertex();
+                proxy.vertex( 1,  1, 0).color(255, 255, 255, 255).uv(1, 1).endVertex();
+                proxy.vertex(-1,  1, 0).color(255, 255, 255, 255).uv(0, 1).endVertex();
+                // 代理四边形仅确定屏幕覆盖，片元内以实际视线积分三维发光密度。
+                Uniform volumePose = shader.getUniform("VolumePose");
+                if (volumePose != null) volumePose.set(pose.last().pose());
                 setUniform(shader, "Time", time);
-                setUniform(shader, "CoreColor", coreR, coreG, coreB, 1.0f);
-                setUniform(shader, "FlameColor", effectColor[0], effectColor[1], effectColor[2], 1.0f);
-                setUniform(shader, "EruptionIntensity", eruptionIntensity);
-                setUniform(shader, "NoiseSpeed", noiseSpeed);
-                setUniform(shader, "PulseFrequency", pulseFrequency);
-                setUniform(shader, "Opacity", opacity);
-                setUniform(shader, "RadiusScale", coreScale);
-
-                VertexConsumer builder = bufferIn.getBuffer(BFG_CORONA_RENDER_TYPE);
-                int alpha = (int) (255 * opacity);
-                renderCoronaLayer(matrixStack, builder, coreScale * 1.78f, (int) (alpha * 0.15f), true, baseR, baseG,
-                                baseB);
-                renderCoronaLayer(matrixStack, builder, coreScale * 1.08f, (int) (alpha * 0.82f), true, baseR, baseG,
-                                baseB);
-                renderCoronaLayer(matrixStack, builder, coreScale * 0.82f, (int) (alpha * 0.66f), false, baseR, baseG,
-                                baseB);
-                renderCoronaLayer(matrixStack, builder, coreScale * 0.18f, 255, true, 255, 255, 255);
-
-                if (bufferIn instanceof MultiBufferSource.BufferSource bufferSource) {
-                        setUniform(shader, "Time", time);
-                        setUniform(shader, "CoreColor", coreR, coreG, coreB, 1.0f);
-                        setUniform(shader, "FlameColor", effectColor[0], effectColor[1], effectColor[2], 1.0f);
-                        setUniform(shader, "EruptionIntensity", eruptionIntensity);
-                        setUniform(shader, "NoiseSpeed", noiseSpeed);
-                        setUniform(shader, "PulseFrequency", pulseFrequency);
-                        setUniform(shader, "Opacity", opacity);
-                        setUniform(shader, "RadiusScale", coreScale);
-                        bufferSource.endBatch(BFG_CORONA_RENDER_TYPE);
-                }
-        }
-
-        private void renderCoronaLayer(PoseStack matrixStack, VertexConsumer builder, float scale, int alpha,
-                        boolean cameraFacing, int r, int g, int b) {
-                if (cameraFacing) {
-                        matrixStack.pushPose();
-                        matrixStack.mulPose(this.entityRenderDispatcher.cameraOrientation());
-                        matrixStack.mulPose(Axis.YP.rotationDegrees(180.0F));
-                        matrixStack.scale(scale, scale, scale);
-                        Matrix4f mat = matrixStack.last().pose();
-                        renderCoronaFace(builder, mat, r, g, b, alpha,
-                                        -1.0f, -1.0f, 0.0f,
-                                        1.0f, -1.0f, 0.0f,
-                                        1.0f, 1.0f, 0.0f,
-                                        -1.0f, 1.0f, 0.0f);
-                        matrixStack.popPose();
-                }
-
-                matrixStack.pushPose();
-                matrixStack.scale(scale, scale, scale);
-                Matrix4f mat = matrixStack.last().pose();
-                renderCoronaFace(builder, mat, r, g, b, alpha,
-                                -1.0f, -1.0f, 0.0f,
-                                1.0f, -1.0f, 0.0f,
-                                1.0f, 1.0f, 0.0f,
-                                -1.0f, 1.0f, 0.0f);
-                renderCoronaFace(builder, mat, r, g, b, alpha,
-                                0.0f, -1.0f, -1.0f,
-                                0.0f, -1.0f, 1.0f,
-                                0.0f, 1.0f, 1.0f,
-                                0.0f, 1.0f, -1.0f);
-                renderCoronaFace(builder, mat, r, g, b, alpha,
-                                -1.0f, 0.0f, -1.0f,
-                                1.0f, 0.0f, -1.0f,
-                                1.0f, 0.0f, 1.0f,
-                                -1.0f, 0.0f, 1.0f);
-                matrixStack.popPose();
+                setUniform(shader, "Phase", phase);
+                Uniform connected = shader.getUniform("ConnectedMask");
+                if (connected != null) connected.set(mask);
+                setUniform(shader, "Radius", entity.getScale() * 0.76f);
+                setUniform(shader, "PlasmaColor", tint[0], tint[1], tint[2], 1.0f);
+                batch.endBatch(BFG_CORONA_RENDER_TYPE);
         }
 
         private void renderLegacyPlasmaCore(T entity, float time, PoseStack matrixStack, MultiBufferSource bufferIn,
@@ -812,17 +462,6 @@ public class FDBFGRender<T extends EntityFDBFG> extends EntityRenderer<T> {
                 renderFace(builder, mat, normal, r, g, b, packedLightIn, -0.5f, -0.5f, -0.5f, -0.5f, -0.5f, 0.5f,
                                 -0.5f, 0.5f, 0.5f, -0.5f, 0.5f, -0.5f, -1, 0, 0);
                 matrixStack.popPose();
-        }
-
-        private void renderCoronaFace(VertexConsumer builder, Matrix4f mat, int r, int g, int b, int a,
-                        float x0, float y0, float z0,
-                        float x1, float y1, float z1,
-                        float x2, float y2, float z2,
-                        float x3, float y3, float z3) {
-                builder.vertex(mat, x0, y0, z0).color(r, g, b, a).uv(0, 1).endVertex();
-                builder.vertex(mat, x1, y1, z1).color(r, g, b, a).uv(1, 1).endVertex();
-                builder.vertex(mat, x2, y2, z2).color(r, g, b, a).uv(1, 0).endVertex();
-                builder.vertex(mat, x3, y3, z3).color(r, g, b, a).uv(0, 0).endVertex();
         }
 
         private static void setUniform(ShaderInstance shader, String name, float value) {
