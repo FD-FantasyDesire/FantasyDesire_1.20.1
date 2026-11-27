@@ -1,20 +1,19 @@
 {
   "shader": "../../src/main/resources/assets/fantasydesire/shaders/core/fd_crimson_garden.json",
+  "resourceRoots": [
+    "../../src/main/resources"
+  ],
+  "textures": {
+    "CalyxInkSampler": "fantasydesire:textures/vfx/crimson_garden/calyx_ink_stripes.png",
+    "VoidBloodFlow": "fantasydesire:textures/vfx/crimson_garden/void_blood_flow.png",
+    "LilyStarSampler": "fantasydesire:textures/vfx/crimson_garden/lily_star_sigil.png"
+  },
   "target": "quad",
   "scale": 1,
-  "mesh": {
-    "model": "main.obj.gz"
-  },
-  "camera": {
-    "fov": 60,
-    "distance": 36,
-    "pitch": 35,
-    "yaw": 30
-  },
   "state": {
     "depthTest": true,
     "depthWrite": false,
-    "cull": true
+    "cull": false
   },
   "scene": {
     "terrainRadius": 32,
@@ -22,226 +21,310 @@
     "background": true,
     "entity": true
   },
-  "bindings": {
-    "TimeSeconds": "seconds"
+  "camera": {
+    "fov": 56,
+    "distance": 38.0,
+    "pitch": 30,
+    "yaw": 32
   },
-  "uniforms": {
-    "NodeCount": 1,
-    "CenterRangeScale": 1.5,
-    "Charge": 0.65,
-    "FinaleAge": -1,
-    "Reveal": 1,
-    "Crown": [
-      -0.04296942,
-      2.8103855,
-      -0.06539863
-    ],
-    "FieldMat": [
-      1.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      1.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      1.0,
-      0.0,
-      0.0,
-      -1.5,
-      0.0,
-      1.0
-    ],
-    "NodeX": [
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0
-    ],
-    "NodeY": [
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0
-    ],
-    "NodeZ": [
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0
-    ],
-    "NodeStages": [
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0
-    ],
-    "NodeAges": [
-      100.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0
-    ],
-    "NodeParents": [
-      -1.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0
-    ],
-    "NodeSeeds": [
-      1.7,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0,
-      0.0
+  "sequence": {
+    "duration": 4.55,
+    "loop": false,
+    "postprocess": "components/finale.preview.json",
+    "layers": [
+      {
+        "id": "crimson-sky",
+        "preview": "components/sky.preview.json",
+        "start": 0.0,
+        "duration": 4.25,
+        "curves": {
+          "SkyStrength": {
+            "interpolation": "smooth",
+            "keys": [
+              {
+                "time": 0.0,
+                "value": 0.0
+              },
+              {
+                "time": 0.6,
+                "value": 1.0
+              },
+              {
+                "time": 3.35,
+                "value": 1.0
+              },
+              {
+                "time": 4.2,
+                "value": 0.0
+              }
+            ]
+          },
+          "FinaleAge": {
+            "interpolation": "linear",
+            "keys": [
+              {
+                "time": 0.0,
+                "value": -1.0
+              },
+              {
+                "time": 2.19,
+                "value": -1.0
+              },
+              {
+                "time": 2.2,
+                "value": 0.0
+              },
+              {
+                "time": 4.2,
+                "value": 40.0
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "ground-opening",
+        "preview": "components/ground-opening.preview.json",
+        "start": 0.0,
+        "duration": 0.9,
+        "curves": {
+          "Reveal": {
+            "interpolation": "smooth",
+            "keys": [
+              {
+                "time": 0.0,
+                "value": 0.02
+              },
+              {
+                "time": 0.6,
+                "value": 1.0
+              },
+              {
+                "time": 0.9,
+                "value": 1.0
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "opening-solid",
+        "preview": "components/opening-solid.preview.json",
+        "start": 0.0,
+        "duration": 0.9,
+        "curves": {
+          "Reveal": {
+            "interpolation": "smooth",
+            "keys": [
+              {
+                "time": 0.0,
+                "value": 0.04
+              },
+              {
+                "time": 0.6,
+                "value": 1.0
+              },
+              {
+                "time": 0.9,
+                "value": 1.0
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "opening-fx",
+        "preview": "components/opening-fx.preview.json",
+        "start": 0.0,
+        "duration": 0.9,
+        "curves": {
+          "Reveal": {
+            "interpolation": "smooth",
+            "keys": [
+              {
+                "time": 0.0,
+                "value": 0.04
+              },
+              {
+                "time": 0.6,
+                "value": 1.0
+              },
+              {
+                "time": 0.9,
+                "value": 1.0
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "ground-hunting",
+        "preview": "components/ground.preview.json",
+        "start": 0.9,
+        "duration": 1.3,
+        "curves": {
+          "Charge": {
+            "interpolation": "linear",
+            "keys": [
+              {
+                "time": 0.0,
+                "value": 0.45
+              },
+              {
+                "time": 1.3,
+                "value": 0.95
+              }
+            ]
+          },
+          "GrowthAge": {
+            "interpolation": "linear",
+            "keys": [
+              {
+                "time": 0.0,
+                "value": 0.5
+              },
+              {
+                "time": 1.2,
+                "value": 24.5
+              },
+              {
+                "time": 1.3,
+                "value": 26.5
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "hunting-solid",
+        "preview": "components/hunting-solid.preview.json",
+        "start": 0.9,
+        "duration": 1.3,
+        "curves": {
+          "Charge": {
+            "interpolation": "linear",
+            "keys": [
+              {
+                "time": 0.0,
+                "value": 0.45
+              },
+              {
+                "time": 1.3,
+                "value": 0.95
+              }
+            ]
+          },
+          "GrowthAge": {
+            "interpolation": "linear",
+            "keys": [
+              {
+                "time": 0.0,
+                "value": 0.5
+              },
+              {
+                "time": 1.2,
+                "value": 24.5
+              },
+              {
+                "time": 1.3,
+                "value": 26.5
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "hunting-fx",
+        "preview": "components/hunting-fx.preview.json",
+        "start": 0.9,
+        "duration": 1.3,
+        "curves": {
+          "Charge": {
+            "interpolation": "linear",
+            "keys": [
+              {
+                "time": 0.0,
+                "value": 0.45
+              },
+              {
+                "time": 1.3,
+                "value": 0.95
+              }
+            ]
+          },
+          "GrowthAge": {
+            "interpolation": "linear",
+            "keys": [
+              {
+                "time": 0.0,
+                "value": 0.5
+              },
+              {
+                "time": 1.2,
+                "value": 24.5
+              },
+              {
+                "time": 1.3,
+                "value": 26.5
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "ground-finale",
+        "preview": "components/ground-finale.preview.json",
+        "start": 2.2,
+        "duration": 2.05
+      },
+      {
+        "id": "collapse-solid",
+        "preview": "components/collapse-solid.preview.json",
+        "start": 2.2,
+        "duration": 1.0
+      },
+      {
+        "id": "annihilation-sphere",
+        "preview": "components/annihilation-sphere.preview.json",
+        "start": 2.2,
+        "duration": 1.0
+      },
+      {
+        "id": "collapse-fx",
+        "preview": "components/collapse-fx.preview.json",
+        "start": 2.2,
+        "duration": 1.0
+      },
+      {
+        "id": "annihilation-corona",
+        "preview": "components/annihilation-corona.preview.json",
+        "start": 2.2,
+        "duration": 1.0
+      },
+      {
+        "id": "annihilation-core",
+        "preview": "components/annihilation-core.preview.json",
+        "start": 3.2,
+        "duration": 0.85
+      },
+      {
+        "id": "rupture-dome",
+        "preview": "components/rupture-dome.preview.json",
+        "start": 3.2,
+        "duration": 1.05
+      },
+      {
+        "id": "shock-ring",
+        "preview": "components/shock-ring.preview.json",
+        "start": 3.2,
+        "duration": 0.9
+      },
+      {
+        "id": "rupture-shards",
+        "preview": "components/rupture-shards.preview.json",
+        "start": 3.2,
+        "duration": 1.05
+      }
     ]
   }
 }

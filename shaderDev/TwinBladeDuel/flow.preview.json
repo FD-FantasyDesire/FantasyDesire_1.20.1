@@ -22,14 +22,20 @@
   },
   "camera": {
     "yaw": 32,
-    "pitch": 21,
+    "pitch": 8,
     "distance": 9.0,
-    "fov": 56
+    "fov": 60
   },
   "sequence": {
     "duration": 2.4,
     "loop": false,
     "layers": [
+      {
+        "id": "celestial-sky",
+        "preview": "components/celestial-sky.preview.json",
+        "start": 0.0,
+        "duration": 2.4
+      },
       {
         "id": "astrolabe",
         "preview": "components/astrolabe.preview.json",

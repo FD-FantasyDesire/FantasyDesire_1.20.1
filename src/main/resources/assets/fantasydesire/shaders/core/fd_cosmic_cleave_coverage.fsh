@@ -2,5 +2,5 @@
 in vec4 riftColor;
 out vec4 fragColor;
 void main() {
-    fragColor=riftColor;
+    fragColor = vec4(riftColor.rgb * riftColor.a, riftColor.a);
 }

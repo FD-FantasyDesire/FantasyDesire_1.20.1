@@ -1,34 +1,24 @@
 {
   "shader": "../../src/main/resources/assets/fantasydesire/shaders/core/fd_starless_sky.json",
+  "resourceRoots": ["../../src/main/resources"],
   "target": "screen",
-  "state": {
-    "depthTest": true,
-    "depthWrite": true,
-    "cull": false
-  },
-  "scene": {
-    "terrain": false,
-    "entity": false
-  },
-  "camera": {
-    "yaw": 25,
-    "pitch": -85,
-    "distance": 26,
-    "fov": 110
-  },
+  "state": {"depthTest": false, "depthWrite": false, "cull": false},
+  "scene": {"terrain": true, "entity": true, "background": true, "terrainRadius": 22},
+  "camera": {"yaw": 20, "pitch": -32, "distance": 12, "fov": 78},
   "textures": {
-    "DepthSampler": "@scene_depth"
+    "DepthSampler": "@scene_depth",
+    "RiftSampler": "fantasydesire:textures/vfx/starless/starless_sky_rift.png",
+    "NebulaSampler": "fantasydesire:textures/vfx/starless/starless_nebula_flow.png"
   },
   "uniforms": {
-    "EffectAge": 2,
-    "LifeOpacity": 1,
-    "Seed": 17,
-    "OpeningRadius": 64
+    "RiftDir": [0.0, 1.0, 0.0],
+    "RiftScale": 1.78,
+    "SkyStrength": 1.0,
+    "Seed": 17.0
   },
   "bindings": {
     "InvViewProj": "inverse_view_projection_rotation",
-    "ViewProj": "view_projection",
-    "OpeningCenter": {"source": "camera_relative", "value": [0, 35, 0]},
+    "EffectAge": "seconds",
     "SkyTime": "seconds"
   }
 }

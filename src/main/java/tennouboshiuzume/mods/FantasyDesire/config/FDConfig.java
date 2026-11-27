@@ -115,14 +115,14 @@ public final class FDConfig {
             duration = b.defineInRange("duration", 240, 20, 2400);
             maximum = b.defineInRange("maximum_duration", 600, 20, 2400);
             deathExtension = b.defineInRange("death_extension", 20, 0, 200);
-            maxBranches = b.defineInRange("max_branches", 24, 0, 24);
+            maxBranches = b.comment("最大分支花数量（默认10，配合最小花距防止扎堆）。").defineInRange("max_branches", 10, 0, 24);
             maxLinks = b.defineInRange("max_links", 4, 1, 4);
             radius = b.comment("所有花的零阶球形伤害半径，每阶增加 radius_per_stage，最大16格。").defineInRange("node_radius", 4.0, 2.0,
                     16.0);
             growth = b.comment("每阶半径增量，成长阶段为0到4。").defineInRange("radius_per_stage", 3.0, 0.0, 3.0);
             captureScale = b.comment("球形捕获半径相对伤害半径的比例，最大24格；两者之间渐变着色。").defineInRange("capture_scale", 1.5, 1.0, 1.5);
-            networkReach = b.defineInRange("network_reach", 32.0, 24.0, 32.0);
-            height = b.comment("仅限制新花相对中心的落点高度，不裁切球形伤害与捕获范围。").defineInRange("half_height", 4.0, 1.0, 8.0);
+            networkReach = b.comment("新花距离母花中心的最远水平半径。").defineInRange("network_reach", 32.0, 24.0, 48.0);
+            height = b.comment("新花相对母花中心允许的最大地形高低差，不裁切球形伤害与捕获范围。").defineInRange("half_height", 8.0, 1.0, 16.0);
             pulseInterval = b.comment("律动间隔tick；默认4即每秒五次，独立领域伤害不触发剑的近战攻击。").defineInRange("rhythm_interval", 4, 4, 200);
             pulseDamage = b.defineInRange("rhythm_damage", 0.05, 0.0, 20.0);
             finaleBase = b.defineInRange("finale_base", 4.0, 0.0, 40.0);
@@ -976,9 +976,10 @@ public final class FDConfig {
                     .defineInRange("duration", 500, 20, 1200);
             damageRatio = builder.comment("镜像复制斩击的伤害倍率，不参与范围爆发储量。")
                     .defineInRange("damage_ratio", 1.5D, 0.0D, 4.0D);
-            clashesPerBurst = builder.defineInRange("clashes_per_burst", 4, 1, 12);
-            burstInterval = builder.comment("两次范围爆发的最短间隔，单位：游戏 tick。")
-                    .defineInRange("burst_interval", 20, 6, 100);
+            clashesPerBurst = builder.comment("最大叠加众星颗数（默认 6 颗，双色各 3 颗）；叠满后的下一刀（第 7 刀）直接引爆。")
+                    .defineInRange("clashes_per_burst", 6, 1, 12);
+            burstInterval = builder.comment("两次范围爆发的最短间隔，单位：游戏 tick；0 表示无强制冷却，第 7 刀立即引爆。")
+                    .defineInRange("burst_interval", 0, 0, 100);
             burstRadius = builder.defineInRange("burst_radius", 8.0D, 2.0D, 24.0D);
             burstDamageRatio = builder.comment("范围爆发使用本轮交锋累积的玩家攻击系数，再乘此系数；默认双倍储量。")
                     .defineInRange("burst_damage_ratio", 2.0D, 0.0D, 4.0D);

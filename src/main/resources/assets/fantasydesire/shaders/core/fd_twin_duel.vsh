@@ -91,14 +91,14 @@ void main() {
     float along = clamp(UV0.x + zeroKeep, 0.0, 1.0);
     float across = UV0.y * 2.0 - 1.0;
 
-    if (copyId >= 16 || Strength <= 0.001) {
+    if (copyId >= 18 || Strength <= 0.001) {
         collapseVert();
         return;
     }
 
     vec3 ghostPoint = CenterPoint * 2.0 - OriginPoint;
 
-    // Mode 1: 持续相向引力牵引流 (0..5 本体天狼流, 6..11 镜像猎户流, 12..15 众星向心馈能丝)
+    // Mode 1: 持续相向引力牵引流 (0..5 本体天狼流, 6..11 镜像猎户流, 12..17 共 6 根众星向心馈能丝)
     if (Mode == 1) {
         if (copyId < 12) {
             bool isOrion = (copyId >= 6);
@@ -125,7 +125,7 @@ void main() {
             collapseVert();
             return;
         }
-        bool isOrionStar = (starIdx == 1 || starIdx == 3);
+        bool isOrionStar = ((starIdx % 2) == 1);
         vec3 starPos = CenterPoint + twinConstellationStarOffset(starIdx, TimeSeconds, Charge);
         vec3 wp;
         float uCoord;

@@ -3,7 +3,6 @@ package tennouboshiuzume.mods.FantasyDesire.entity;
 import java.util.List;
 
 import mods.flammpfeil.slashblade.entity.Projectile;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.damagesource.DamageSource;
@@ -15,9 +14,7 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
-import tennouboshiuzume.mods.FantasyDesire.client.particle.ColorShardParticle;
-import tennouboshiuzume.mods.FantasyDesire.particle.ColorShardParticleOptions;
-import tennouboshiuzume.mods.FantasyDesire.particle.FlatSpreadingRingParticleOptions;
+import tennouboshiuzume.mods.FantasyDesire.network.OrdnanceVfxMessages;
 import tennouboshiuzume.mods.FantasyDesire.particle.SpreadingRingParticleOptions;
 import tennouboshiuzume.mods.FantasyDesire.damagesource.FDDamageSource;
 import tennouboshiuzume.mods.FantasyDesire.init.FDPotionEffects;
@@ -33,19 +30,13 @@ public class EntityRefinedMissile extends EntityFDPhantomSword {
     @Override
     protected void doExplosive() {
         if (this.level() instanceof ServerLevel serverLevel) {
-            FlatSpreadingRingParticleOptions particleOptions = new FlatSpreadingRingParticleOptions(
-                    getColor(), getExpRadius(), getExpRadius() * 0.1f, 20);
-            Vec3 spawnPos = this.position();
-            ParticleUtils.sendForceParticles(serverLevel, particleOptions,
-                    spawnPos.x, spawnPos.y,
-                    spawnPos.z, 1, 0, 0,
-                    0, 0, 64.0);
-            ColorShardParticleOptions shardOptions = new ColorShardParticleOptions(getColor(), getScale());
-            serverLevel.sendParticles(shardOptions, this.getX(), this.getY(), this.getZ(), 20, 0, 0, 0,
-                    0.1 * getExpRadius());
-            serverLevel.sendParticles(ParticleTypes.EXPLOSION_EMITTER, this.getX(), this.getY(), this.getZ(), 1, 0, 0,
-                    0,
-                    0);
+            float expRadius = getExpRadius();
+            if (Float.isFinite(expRadius) && expRadius > 0.0f) {
+                long seed = this.getUUID().getLeastSignificantBits() ^ ((long) this.tickCount << 24);
+                // 仅替换爆炸表现触发为新版科幻聚能微导弹爆炸；原 FlatSpreadingRing / ColorShard 粒子类与注册保持完整不移除。
+                OrdnanceVfxMessages.broadcast(serverLevel, OrdnanceVfxMessages.KIND_MISSILE_BLAST,
+                        this.position(), expRadius, getColor() & 0xFFFFFF, seed);
+            }
         }
         List<LivingEntity> enemies = FDTargetSelector.getNearbyLivingEntities(this, getExpRadius(), false,
                 null);

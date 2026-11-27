@@ -90,18 +90,19 @@ void main() {
             localNrm = precess * Normal;
             vPhaseData = Charge;
         } else if (role < 0.90) {
-            // 4 枚环绕中心的立体八面众星星钻节点
-            int slot = clamp(int(floor(Color.g * 4.0)), 0, 3);
+            // 6 枚环绕中心的立体八面众星星钻节点（天狼青白 × 猎户电品红各 3 颗）
+            int slot = clamp(int(floor(Color.g * 6.0)), 0, 5);
             float lit = twinStarActivation(slot, Charge);
             vPhaseData = lit;
             vec3 starCenter = twinConstellationStarOffset(slot, TimeSeconds, Charge);
-            float starScale = mix(0.45, 1.12, lit * (1.0 + 0.12 * sin(TimeSeconds * 6.5 + float(slot) * 1.57)));
-            mat3 selfSpin = twinAxisRot(vec3(0.24, 0.94, 0.23), TimeSeconds * (1.2 + 2.4 * lit) + float(slot));
+            float starScale = mix(0.44, 1.10, lit * (1.0 + 0.12 * sin(TimeSeconds * 6.2 + float(slot) * 1.047)));
+            // 恒定自转速度，避免 Charge 跳变导致自转角瞬移
+            mat3 selfSpin = twinAxisRot(vec3(0.24, 0.94, 0.23), TimeSeconds * 2.4 + float(slot));
             localPos = starCenter + selfSpin * (Position * starScale);
             localNrm = selfSpin * Normal;
         } else {
-            // 4 枚众星点亮时的正交夫琅禾费衍射星针翼
-            int slot = clamp(int(floor(Color.g * 4.0)), 0, 3);
+            // 6 枚众星点亮时的正交夫琅禾费衍射星针翼
+            int slot = clamp(int(floor(Color.g * 6.0)), 0, 5);
             float lit = twinStarActivation(slot, Charge);
             if (lit <= 0.02) {
                 collapseVertex();
@@ -109,8 +110,8 @@ void main() {
             }
             vPhaseData = lit;
             vec3 starCenter = twinConstellationStarOffset(slot, TimeSeconds, Charge);
-            float wingScale = (0.65 + 0.45 * lit) * (1.0 + 0.10 * sin(TimeSeconds * 7.2 + float(slot) * 1.57));
-            mat3 spin = twinAxisRot(vec3(0.0, 1.0, 0.0), TimeSeconds * 0.75 + float(slot) * 0.785);
+            float wingScale = (0.62 + 0.42 * lit) * (1.0 + 0.10 * sin(TimeSeconds * 6.8 + float(slot) * 1.047));
+            mat3 spin = twinAxisRot(vec3(0.0, 1.0, 0.0), TimeSeconds * 0.75 + float(slot) * 0.5236);
             localPos = starCenter + spin * (Position * wingScale);
             localNrm = spin * Normal;
         }

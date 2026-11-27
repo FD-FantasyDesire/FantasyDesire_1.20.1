@@ -277,44 +277,154 @@ public final class CrimsonGarden {
             target.setDeltaMovement(allowed.x,old.y,allowed.z); target.hurtMarked=true;
         }
     }
-    private record Branch(int parent,Point position) { }
-    private static Branch branch(Session s,ServerPlayer owner,Death death) {
-        if (s.state.nodes().size()>s.state.rules.maxBranches()) return null;
-        int nearest=CrimsonGardenState.nearestOwner(s.state.nodes(),s.state.shape,death.position());
-        Point parent=s.state.nodes().get(nearest).position();
-        Vec3 direction=new Vec3(death.position().x()-parent.x(),0,death.position().z()-parent.z());
-        if (direction.lengthSqr()<1e-6) direction=new Vec3(Math.cos(death.parent()*2.399),0,Math.sin(death.parent()*2.399));
-        direction=direction.normalize();
-        double edge=0;
-        for (double d=.5;d<=64;d+=.5) {
-            Point p=new Point(parent.x()+direction.x*d,parent.y(),parent.z()+direction.z*d);
-            if (p.x()*p.x()+p.z()*p.z()>s.state.shape.reach()*s.state.shape.reach()) break;
-            if (s.state.contains(p)) edge=d;
+    private record Branch(int parent, Point position) { }
+
+    /**
+     * 方案 A 抗扎堆多扇区扩展选点：
+     *   1) 严格保证新花与已有所有花的三维间距 >= MIN_FLOWER_SPACING（9 格），彻底告别紧挨成团；
+     *   2) 从死亡方向出发按多角度扇形搜索，遇到已拥挤方向、最远边界或墙体障碍时自动向未覆盖空隙偏转；
+     *   3) 支持起伏地形高低差（按父花/死亡点参考高度探测实际可站立地表，避免洞顶/树冠误判，且单跳高差 <= 5.5 格）；
+     *   4) 在所有合法落点中优先选择「最大化新增覆盖面积 + 贴近死亡方向 + 地形平缓」的最优点。
+     */
+    private static Branch branch(Session s, ServerPlayer owner, Death death) {
+        if (s.state.nodes().size() > s.state.rules.maxBranches()) return null;
+        List<Node> nodes = s.state.nodes();
+        Shape shape = s.state.shape;
+        int nearest = CrimsonGardenState.nearestOwner(nodes, shape, death.position());
+        Point origin = nodes.get(nearest).position();
+        Vec3 baseDir = new Vec3(death.position().x() - origin.x(), 0, death.position().z() - origin.z());
+        if (baseDir.lengthSqr() < 1e-4) {
+            double fallbackAng = (nodes.size() * 2.399963) + death.parent() * 1.1;
+            baseDir = new Vec3(Math.cos(fallbackAng), 0, Math.sin(fallbackAng));
         }
-        for (double extra:new double[]{1.5,1,.5,0,-.5}) {
-            double d=Math.max(0,edge+extra);
-            Vec3 desired=s.center.add(parent.x()+direction.x*d,parent.y(),parent.z()+direction.z*d);
-            if (desired.subtract(s.center).horizontalDistance()>s.state.shape.reach()) continue;
-            if (!s.level.hasChunkAt(BlockPos.containing(desired))) continue;
-            BlockHitResult hit=s.level.clip(new ClipContext(new Vec3(desired.x,s.center.y+s.state.shape.height(),desired.z),
-                    new Vec3(desired.x,s.center.y-s.state.shape.height(),desired.z),ClipContext.Block.COLLIDER,ClipContext.Fluid.NONE,owner));
-            if (hit.getType()!=HitResult.Type.BLOCK || hit.getDirection()!=Direction.UP) continue;
-            Vec3 root=hit.getLocation();
-            Point p=local(s,root);
-            int ownerNode=CrimsonGardenState.nearestOwner(s.state.nodes(),s.state.shape,p);
-            Point from=s.state.nodes().get(ownerNode).position();
-            if (!branchClearance(s,root)) continue;
-            boolean route=true;Point previous=p;
-            for(int i=1;i<=CrimsonGardenState.ROOT_SEGMENTS;i++) {
-                Point q=CrimsonGardenState.rootPoint(p,from,s.state.nodes().size(),i/(double)CrimsonGardenState.ROOT_SEGMENTS);
-                if(!clear(s,owner,world(s,previous).add(0,.5,0),world(s,q).add(0,.5,0))) {route=false;break;}
-                previous=q;
+        baseDir = baseDir.normalize();
+
+        double[] angleOffsetsDeg = {0, 24, -24, 48, -48, 78, -78, 112, -112, 146, -146, 180};
+        double[] extraSteps = {3.5, 6.5, 1.5, 9.5, -1.0};
+        double minSpaceSq = CrimsonGardenState.MIN_FLOWER_SPACING * CrimsonGardenState.MIN_FLOWER_SPACING;
+        double maxReach = shape.reach();
+        double maxReachSq = maxReach * maxReach;
+
+        Branch bestBranch = null;
+        double bestScore = Double.NEGATIVE_INFINITY;
+
+        for (double deg : angleOffsetsDeg) {
+            double rad = Math.toRadians(deg);
+            double cos = Math.cos(rad), sin = Math.sin(rad);
+            double dx = baseDir.x * cos - baseDir.z * sin;
+            double dz = baseDir.x * sin + baseDir.z * cos;
+
+            // 沿当前扇区射线定位网络已有覆盖外缘（优先从最近花出发，偏角大时亦允许从中心向外填补空区）
+            Point anchor = Math.abs(deg) <= 60 ? origin : nodes.get(0).position();
+            double edge = 0;
+            for (double d = 1.0; d <= maxReach * 2.0; d += 1.0) {
+                double px = anchor.x() + dx * d;
+                double pz = anchor.z() + dz * d;
+                if (px * px + pz * pz > maxReachSq) break;
+                if (s.state.contains(new Point(px, anchor.y(), pz))) edge = d;
             }
-            if(!route)continue;
-            if (s.state.nodes().stream().anyMatch(n->{
-                double x=n.position().x()-p.x(),z=n.position().z()-p.z(); return x*x+z*z<1;
-            })) continue;
-            return new Branch(ownerNode,p);
+
+            for (double extra : extraSteps) {
+                double dist = Math.max(CrimsonGardenState.MIN_FLOWER_SPACING, edge + extra);
+                double lx = anchor.x() + dx * dist;
+                double lz = anchor.z() + dz * dist;
+                double horizSq = lx * lx + lz * lz;
+                if (horizSq > maxReachSq) {
+                    // 逼近最远距离时尝试贴在 maxReach - 1 处（不再回退堆叠进旧花群）
+                    double clamped = Math.max(0.0, maxReach - 1.0);
+                    double len = Math.sqrt(horizSq);
+                    lx = lx / len * clamped;
+                    lz = lz / len * clamped;
+                }
+                Vec3 probeHoriz = new Vec3(s.center.x + lx, s.center.y, s.center.z + lz);
+                if (!s.level.hasChunkAt(BlockPos.containing(probeHoriz))) continue;
+
+                // 先快速排除水平距离已小于最小间距的候选点，节省地形射线开销
+                double finalLx = lx, finalLz = lz;
+                if (nodes.stream().anyMatch(n -> {
+                    double ex = n.position().x() - finalLx, ez = n.position().z() - finalLz;
+                    return ex * ex + ez * ez < minSpaceSq;
+                })) continue;
+
+                double preferY = s.center.y + (Math.abs(deg) <= 60 ? death.position().y() : anchor.y());
+                Vec3 root = findGroundSurface(s, owner, probeHoriz.x, probeHoriz.z, preferY);
+                if (root == null) continue;
+                Point p = local(s, root);
+                if (Math.abs(p.y()) > shape.height()) continue;
+
+                // 再次做三维最小间距校验并选取最近可连父花（兼顾高差与单根最远跨度）
+                int ownerNode = CrimsonGardenState.nearestOwner(nodes, shape, p);
+                Point from = nodes.get(ownerNode).position();
+                if (Math.abs(p.y() - from.y()) > CrimsonGardenState.MAX_BRANCH_STEP_HEIGHT) continue;
+                double rootSpanSq = CrimsonGardenState.distanceSquared(p, from);
+                if (rootSpanSq > 24.0 * 24.0) continue;
+
+                double minNodeDist = Double.POSITIVE_INFINITY;
+                for (Node n : nodes) {
+                    minNodeDist = Math.min(minNodeDist, Math.sqrt(CrimsonGardenState.distanceSquared(p, n.position())));
+                }
+                if (minNodeDist < CrimsonGardenState.MIN_FLOWER_SPACING) continue;
+                if (!branchClearance(s, root)) continue;
+
+                boolean route = true;
+                Point previous = p;
+                for (int i = 1; i <= CrimsonGardenState.ROOT_SEGMENTS; i++) {
+                    Point q = CrimsonGardenState.rootPoint(p, from, nodes.size(), i / (double) CrimsonGardenState.ROOT_SEGMENTS);
+                    if (!clear(s, owner, world(s, previous).add(0, .5, 0), world(s, q).add(0, .5, 0))) {
+                        route = false;
+                        break;
+                    }
+                    previous = q;
+                }
+                if (!route) continue;
+
+                // 评分：最大化新增未覆盖空间 + 保持与已有花的舒展间距 + 适度贴近死亡方向 + 偏好平缓地形
+                double outsideDist = Double.POSITIVE_INFINITY;
+                for (Node n : nodes) {
+                    double d = Math.sqrt(CrimsonGardenState.distanceSquared(p, n.position()))
+                            - CrimsonGardenState.radius(n, shape);
+                    outsideDist = Math.min(outsideDist, d);
+                }
+                double expansionGain = Math.max(-2.0, Math.min(8.0, outsideDist));
+                double spacingScore = Math.min(16.0, minNodeDist) * 0.65;
+                double directionBias = Math.cos(rad) * 3.2;
+                double slopePenalty = Math.abs(p.y() - from.y()) * 0.45;
+                double score = expansionGain * 1.8 + spacingScore + directionBias - slopePenalty;
+
+                if (score > bestScore) {
+                    bestScore = score;
+                    bestBranch = new Branch(ownerNode, p);
+                }
+                // 同一扇区射线已找到合法落点即可切下一扇区，避免重复采样
+                break;
+            }
+        }
+        return bestBranch;
+    }
+
+    /**
+     * 适应高低差地形的地表探测器：优先围绕参考高度（死亡点/父花高度）在合法高差内向下寻找站立面，
+     * 避免从高空盲目下打误中树冠或洞顶；若参考高度位于方块内部则小幅向上穿透至地表。
+     */
+    private static Vec3 findGroundSurface(Session s, ServerPlayer owner, double wx, double wz, double preferY) {
+        double maxY = s.center.y + s.state.shape.height();
+        double minY = s.center.y - s.state.shape.height();
+        double startY = Math.max(minY + 1.0, Math.min(maxY + 2.5, preferY + 4.5));
+        double endY = Math.max(minY - 0.5, preferY - 6.5);
+        BlockHitResult hit = s.level.clip(new ClipContext(
+                new Vec3(wx, startY, wz), new Vec3(wx, endY, wz),
+                ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, owner));
+        if (hit.getType() == HitResult.Type.BLOCK && hit.getDirection() == Direction.UP) {
+            double y = hit.getLocation().y;
+            if (y >= minY && y <= maxY) return hit.getLocation();
+        }
+        // 备选：从中心允许上限扫到下限，覆盖跨较大坡度的露天地形
+        BlockHitResult fallback = s.level.clip(new ClipContext(
+                new Vec3(wx, maxY + 1.0, wz), new Vec3(wx, minY - 0.5, wz),
+                ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, owner));
+        if (fallback.getType() == HitResult.Type.BLOCK && fallback.getDirection() == Direction.UP) {
+            double y = fallback.getLocation().y;
+            if (y >= minY && y <= maxY) return fallback.getLocation();
         }
         return null;
     }

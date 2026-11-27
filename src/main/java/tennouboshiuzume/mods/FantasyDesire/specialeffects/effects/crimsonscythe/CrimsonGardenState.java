@@ -11,7 +11,9 @@ public final class CrimsonGardenState {
     public static final double MAX_RADIUS = 16, MAX_CAPTURE_RADIUS = 24;
     public static final double CENTER_RANGE_SCALE = 1.5;
     // 分支预留到四阶的完整花冠空间，避免幼芽合法、长大后却钻进邻近方块。
-    public static final double BRANCH_CLEARANCE_RADIUS=3, BRANCH_CLEARANCE_HEIGHT=3.4;
+    public static final double BRANCH_CLEARANCE_RADIUS = 3, BRANCH_CLEARANCE_HEIGHT = 3.4;
+    // 花间最小三维间距与单跳地形高差上限，防止子花扎堆或跨悬崖硬连。
+    public static final double MIN_FLOWER_SPACING = 9.0, MAX_BRANCH_STEP_HEIGHT = 5.5;
     public record Rules(int opening, int duration, int maximum, int deathExtension, int pulseInterval,
                         int maxBranches, int maxLinks) {
         public Rules {
@@ -20,19 +22,19 @@ public final class CrimsonGardenState {
                     || maxBranches < 0 || maxBranches >= MAX_NODES || maxLinks < 1 || maxLinks > MAX_LINKS)
                 throw new IllegalArgumentException("无效庭院规则");
         }
-        public static Rules defaults() { return new Rules(12, 240, 600, 20, 4, 24, 4); }
+        public static Rules defaults() { return new Rules(12, 240, 600, 20, 4, 10, 4); }
     }
-    /** 分支的基础半径、每阶增量及捕获比例；中心另乘固定系数，height 仅限制分支落点高度。 */
+    /** 分支的基础半径、每阶增量及捕获比例；中心另乘固定系数，height 限制新花相对中心的地形高差。 */
     public record Shape(double radius, double growth, double captureScale, double height, double reach) {
         public Shape {
             if (!Double.isFinite(radius) || radius < 2 || radius > MAX_RADIUS
                     || !Double.isFinite(growth) || growth < 0 || growth > 3
                     || !Double.isFinite(captureScale) || captureScale < 1 || captureScale > 1.5
-                    || !Double.isFinite(height) || height < 1 || height > 8
-                    || !Double.isFinite(reach) || reach < 24 || reach > 32)
+                    || !Double.isFinite(height) || height < 1 || height > 16
+                    || !Double.isFinite(reach) || reach < 24 || reach > 48)
                 throw new IllegalArgumentException("无效网络范围");
         }
-        public static Shape defaults() { return new Shape(4, 3, 1.5, 4, 32); }
+        public static Shape defaults() { return new Shape(4, 3, 1.5, 8, 32); }
     }
     public record Point(double x, double y, double z) {
         public Point {
@@ -102,13 +104,66 @@ public final class CrimsonGardenState {
             deaths.remove(death.target);
             if (actuallyDead.test(death.target)) { links.remove(death.target); result.add(death); }
         }
-        // 整批先成长，调用方随后才追加幼芽，所以同批新花始终为零阶。
+        // 按供应链结算成长：每次吞噬仅沿「触发花 -> 父链 -> 中心母花」整条链 +1 阶；
+        // 若该供应链已全部满阶（无任何可继续成长的节点），则自动转供给网络中另一条仍可成长的供应链。
+        // 调用方在之后才追加本次诞生的幼芽，因此同批新花始终为零阶。
         if (!result.isEmpty()) {
-            int count = result.size();
-            nodes.replaceAll(n -> new Node(n.id, n.parent, n.position, Math.min(MAX_STAGE, n.stage + count), n.birth));
-            end = Math.min(hardEnd, end + (long)rules.deathExtension * count);
+            for (Death death : result) {
+                growSupplyChain(death.parent());
+            }
+            end = Math.min(hardEnd, end + (long) rules.deathExtension * result.size());
         }
         return result;
+    }
+
+    /** 沿供应链（startNode -> ... -> 0）整体 +1 阶；若整条链均已满阶，转供其他未满阶的供应链。 */
+    private void growSupplyChain(int startNode) {
+        int source = (startNode >= 0 && startNode < nodes.size()) ? startNode : 0;
+        if (applyChainGrowth(source)) return;
+        int fallback = findOverflowChainLeaf();
+        if (fallback >= 0) applyChainGrowth(fallback);
+    }
+
+    private boolean applyChainGrowth(int leafId) {
+        List<Integer> chain = new ArrayList<>();
+        boolean anyGrowable = false;
+        for (int cur = leafId; cur >= 0 && cur < nodes.size(); ) {
+            chain.add(cur);
+            if (nodes.get(cur).stage() < MAX_STAGE) anyGrowable = true;
+            int parent = nodes.get(cur).parent();
+            if (parent == cur) break;
+            cur = parent;
+        }
+        if (!anyGrowable) return false;
+        for (int id : chain) {
+            Node n = nodes.get(id);
+            if (n.stage() < MAX_STAGE) {
+                nodes.set(id, new Node(n.id(), n.parent(), n.position(), n.stage() + 1, n.birth()));
+            }
+        }
+        return true;
+    }
+
+    /** 寻找仍存在未满阶节点的其他供应链末端：优先选未满阶、深度更深、阶数更低的叶分支，确保养分均匀流向全网。 */
+    private int findOverflowChainLeaf() {
+        boolean[] hasUnmaxedChild = new boolean[nodes.size()];
+        for (Node n : nodes) {
+            if (n.parent() >= 0 && n.stage() < MAX_STAGE) hasUnmaxedChild[n.parent()] = true;
+        }
+        int best = -1;
+        int bestStage = Integer.MAX_VALUE;
+        int bestDepth = -1;
+        for (Node n : nodes) {
+            if (n.stage() >= MAX_STAGE || hasUnmaxedChild[n.id()]) continue;
+            int depth = 0;
+            for (int cur = n.id(); cur > 0 && depth < MAX_NODES; cur = nodes.get(cur).parent()) depth++;
+            if (n.stage() < bestStage || (n.stage() == bestStage && depth > bestDepth)) {
+                best = n.id();
+                bestStage = n.stage();
+                bestDepth = depth;
+            }
+        }
+        return best;
     }
     public boolean append(int parent, Point position, long now) {
         if (!active(now) || position == null || nodes.size() > rules.maxBranches || parent < 0 || parent >= nodes.size()

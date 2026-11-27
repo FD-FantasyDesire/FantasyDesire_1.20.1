@@ -7,14 +7,18 @@ import org.joml.Matrix4f;
 import org.joml.Vector4f;
 import tennouboshiuzume.mods.FantasyDesire.client.particle.CosmicCleaveParticle;
 
-import java.util.Arrays;
-
-/** 批量生成裂口楔体和星屑片；每个实例只求一次生命周期和折线形状。 */
+/**
+ * 批量生成严格笔直的修长锐角棱形次元切口（零中轴弯曲、直边锐角针芒收尖、大长宽比凌厉断面）
+ * 以及紫/洋红/冷白飘散裂隙星屑。
+ * 顶点 RGB 输出未预乘的「基准染色 × 尖端/初斩热点亮度」，A 通道输出不透明度，
+ * 由 {@code fd_cosmic_cleave_coverage.fsh} 执行 {@code vec4(rgb * a, a)} 预乘后参与 {@code GL_MAX} 并集混合，
+ * 既保持全精度插值又彻底杜绝近处低透明旧切痕啃穿远处满亮度新切痕的合并破洞 Bug。
+ */
 final class CosmicCleaveGeometry {
-    private static final int RING_SIZE = 8;
-    private final float[] knots = new float[25];
-    private final float[] upper = new float[9], lower = new float[9];
-    private final float[] ringA = new float[RING_SIZE * 3], ringB = new float[RING_SIZE * 3];
+    private static final int SEGMENTS = 32;
+    private static final int RING_SIZE = 4;
+    private final float[] ringA = new float[RING_SIZE * 3];
+    private final float[] ringB = new float[RING_SIZE * 3];
     private final Vector4f head = new Vector4f(), tail = new Vector4f();
     private final Profile profile = new Profile();
     private final float[] hash = new float[3];
@@ -23,57 +27,69 @@ final class CosmicCleaveGeometry {
         CosmicCleaveParticle p = rift.particle();
         float age = phaseAge(rift.seconds(), p.lifetimeSeconds());
         float opening = opening(age);
-        int alpha = Math.round(255 * (1 - smooth(2.02F, 2.35F, age)) * smooth(0, 0.07F, age));
-        if (opening <= 0 || alpha == 0)
+        float baseOpacity = smooth(0.0F, 0.04F, age) * (1.0F - smooth(2.26F, 2.38F, age));
+        if (opening <= 0.002F || baseOpacity <= 0.002F)
             return false;
-        float cut = Mth.lerp(smooth(0, 0.21F, age), -1F, 1F);
-        if (cut <= -1)
+        // 0..0.14s 极速笔直刀锋劈开空间
+        float cut = Mth.lerp(smooth(0.0F, 0.14F, age), -1.0F, 1.0F);
+        if (cut <= -0.999F)
             return false;
 
         profile.set(p);
-        // 在所有齿、凹口、弯折的拐点上取截面，并截在生长前沿。
-        knots[0] = -1;
-        knots[1] = 0;
-        knots[2] = 1;
-        knots[3] = -profile.bendA;
-        knots[4] = profile.bendB;
-        knots[5] = -profile.warpA;
-        knots[6] = profile.warpB;
-        for (int i = 0; i < 9; i++) {
-            knots[7 + i] = upper[i];
-            knots[16 + i] = lower[i];
-        }
-        Arrays.sort(knots);
-        float[] previous = ringA, next = ringB;
         Vec3 vertical = p.normal.cross(p.axis);
-        writeRing(previous, rift, vertical, -1, opening);
-        int color = p.options.edgeColor;
-        float last = -1;
-        for (int i = 1; i < knots.length; i++) {
-            float u = Math.min(knots[i], cut);
-            if (u <= last)
+
+        // 初斩 0..0.16s 迸发刺目冷白锋芒，随后于 0.22s 前平稳回落至冷冽常态
+        float sliceFlash = 1.0F - smooth(0.04F, 0.22F, age);
+        int baseColor = p.options.edgeColor;
+        float baseR = ((baseColor >> 16) & 255) / 255.0F;
+        float baseG = ((baseColor >> 8) & 255) / 255.0F;
+        float baseB = (baseColor & 255) / 255.0F;
+        float basePeak = Math.max(baseR, Math.max(baseG, baseB));
+        if (basePeak > 0.01F) {
+            baseR /= basePeak;
+            baseG /= basePeak;
+            baseB /= basePeak;
+        } else {
+            baseR = 0.62F;
+            baseG = 0.36F;
+            baseB = 1.0F;
+        }
+
+        float[] previous = ringA, next = ringB;
+        float prevHot = ringHotFactor(-1.0F, cut, sliceFlash);
+        float prevOp = baseOpacity * tipOpacity(-1.0F);
+        writeRing(previous, rift, vertical, -1.0F, opening);
+        float last = -1.0F;
+        for (int i = 1; i <= SEGMENTS; i++) {
+            float u = Math.min(-1.0F + 2.0F * i / SEGMENTS, cut);
+            if (u <= last + 1.0E-4F)
                 continue;
+            float nextHot = ringHotFactor(u, cut, sliceFlash);
+            float nextOp = baseOpacity * tipOpacity(u);
             writeRing(next, rift, vertical, u, opening);
+            // 顶点保留未预乘满精度 RGB 与独立 Alpha；由 coverage.fsh 统一输出 vec4(rgb * a, a)
+            int pa = Math.round(255 * prevOp), na = Math.round(255 * nextOp);
+            int pr = encodeCol(baseR, prevHot), pg = encodeCol(baseG, prevHot), pb = encodeCol(baseB, prevHot);
+            int nr = encodeCol(baseR, nextHot), ng = encodeCol(baseG, nextHot), nb = encodeCol(baseB, nextHot);
             for (int k = 0; k < RING_SIZE; k++) {
                 int edge = (k + 1) % RING_SIZE;
-                vertex(mesh, previous, k, color, alpha);
-                vertex(mesh, previous, edge, color, alpha);
-                vertex(mesh, next, edge, color, alpha);
-                vertex(mesh, next, k, color, alpha);
+                vertex(mesh, previous, k, pr, pg, pb, pa);
+                vertex(mesh, previous, edge, pr, pg, pb, pa);
+                vertex(mesh, next, edge, nr, ng, nb, na);
+                vertex(mesh, next, k, nr, ng, nb, na);
             }
             if (u >= cut) {
-                if (cut < 1) {
-                    for (int k = 1; k < RING_SIZE - 1; k++) {
-                        // 退化四边形复用同一 QUADS 批次，封闭展开前沿。
-                        vertex(mesh, next, 0, color, alpha);
-                        vertex(mesh, next, k, color, alpha);
-                        vertex(mesh, next, k + 1, color, alpha);
-                        vertex(mesh, next, k + 1, color, alpha);
-                    }
+                if (cut < 0.999F) {
+                    vertex(mesh, next, 0, nr, ng, nb, na);
+                    vertex(mesh, next, 1, nr, ng, nb, na);
+                    vertex(mesh, next, 2, nr, ng, nb, na);
+                    vertex(mesh, next, 3, nr, ng, nb, na);
                 }
                 break;
             }
             last = u;
+            prevHot = nextHot;
+            prevOp = nextOp;
             float[] swap = previous;
             previous = next;
             next = swap;
@@ -81,46 +97,49 @@ final class CosmicCleaveGeometry {
         return true;
     }
 
-    private void writeRing(float[] ring, CosmicCleaveRenderer.Rift rift, Vec3 vertical, float u, float opening) {
-        CosmicCleaveParticle p = rift.particle();
-        float upper = profile.width(u, true) * opening, lower = profile.width(u, false) * opening;
-        float middle = profile.bend(u) * opening + (upper - lower) * 0.5F;
-        float width = (upper + lower) * 0.5F;
-        float depth = p.halfThickness * Math.max(0, 1 - Math.abs(u)) * Math.max(opening, 0.055F);
-        float topZ = Math.min(depth, (width + depth * .5F) / .8F);
-        float topY = Math.max(0, width + depth * .5F - topZ * .8F);
-        float sideZ = depth * .625F;
-        for (int i = 0; i < RING_SIZE; i++) {
-            float dy = switch (i) {
-                case 0, 5 -> topY;
-                case 1, 4 -> -topY;
-                case 2, 3 -> -width;
-                default -> width;
-            };
-            float dz = switch (i) {
-                case 0, 1 -> topZ;
-                case 2, 7 -> sideZ;
-                case 3, 6 -> -sideZ;
-                default -> -topZ;
-            };
-            float y = middle + dy;
-            writePoint(ring, i * 3, rift, vertical, u * p.halfLength, y,
-                    profile.warp(u) * opening + y * u * 0.17F + dz);
-        }
+    /** 针芒最末端 6% 顺滑收束，保持锐角针尖清晰同时避免亚像素三角形闪烁噪点。 */
+    private static float tipOpacity(float u) {
+        return 1.0F - smooth(0.94F, 1.0F, Math.abs(u));
     }
 
-    private static void vertex(BufferBuilder mesh, float[] ring, int i, int color, int alpha) {
+    /** 中段棱边常态冷冽幽暗，高能热点紧密汇聚于两端锐角针尖（|u|>0.72）、划开前沿与初斩 0.16s 瞬闪。 */
+    private static float ringHotFactor(float u, float cut, float sliceFlash) {
+        float tip = smooth(0.72F, 0.97F, Math.abs(u));
+        float cutHead = cut < 0.99F ? smooth(cut - 0.28F, cut, u) : 0.0F;
+        return Mth.clamp(Math.max(Math.max(tip, cutHead), sliceFlash), 0.0F, 1.0F);
+    }
+
+    private static int encodeCol(float normalizedChannel, float hot) {
+        // 未预乘编码：hot=0 -> 通道峰值 ~0.38（中段暗紫冷冽断面）；hot=1 -> 通道逼近 0.98（尖端/初斩冷白锐芒）
+        float gain = Mth.lerp(hot, 0.38F, 0.98F);
+        float c = Mth.lerp(hot * 0.48F, normalizedChannel, 1.0F) * gain;
+        return Math.min(255, Math.max(0, Math.round(c * 255.0F)));
+    }
+
+    private void writeRing(float[] ring, CosmicCleaveRenderer.Rift rift, Vec3 vertical, float u, float opening) {
+        CosmicCleaveParticle p = rift.particle();
+        float halfH = profile.halfWidth(u) * opening;
+        // 严格笔直中轴（零弯曲、零法向扭曲），体现一刀两断的次元直斩
+        float depth = p.halfThickness * 0.32F * Math.max(0.0F, 1.0F - Math.abs(u)) * Math.max(opening, 0.04F);
+
+        writePoint(ring, 0, rift, vertical, u * p.halfLength, halfH, 0.0F);
+        writePoint(ring, 3, rift, vertical, u * p.halfLength, 0.0F, depth);
+        writePoint(ring, 6, rift, vertical, u * p.halfLength, -halfH, 0.0F);
+        writePoint(ring, 9, rift, vertical, u * p.halfLength, 0.0F, -depth);
+    }
+
+    private static void vertex(BufferBuilder mesh, float[] ring, int i, int r, int g, int b, int alpha) {
         int offset = i * 3;
         mesh.vertex(ring[offset], ring[offset + 1], ring[offset + 2])
-                .color((color >> 16) & 255, (color >> 8) & 255, color & 255, alpha).endVertex();
+                .color(r, g, b, alpha).endVertex();
     }
 
     void emitSparks(BufferBuilder mesh, CosmicCleaveRenderer.Rift rift, Matrix4f projection, int width, int height) {
         CosmicCleaveParticle p = rift.particle();
         float duration = p.lifetimeSeconds(), seconds = rift.seconds();
-        float emissionEnd = duration - Math.min(duration * (0.55F / 2.9F), 1F);
+        float emissionEnd = duration - Math.min(duration * (0.55F / 2.9F), 1.0F);
         int last = Math.min(Mth.floor((double) seconds * 20), Mth.ceil((double) emissionEnd * 20) - 1);
-        int first = Math.max(0, Mth.floor((seconds - 1.0) * 20) + 1);
+        int first = Math.max(0, Mth.floor((seconds - 0.85) * 20) + 1);
         if (first > last)
             return;
         profile.set(p);
@@ -130,26 +149,26 @@ final class CosmicCleaveGeometry {
             double birth = tick * 0.05;
             float elapsed = (float) (seconds - birth);
             hashSpark(tick, p.seed, hash);
-            float life = 0.68F + hash[2] * 0.32F;
+            float life = 0.55F + hash[2] * 0.30F;
             if (elapsed <= 0 || elapsed >= life)
                 continue;
-            float u = Mth.lerp(hash[0], -0.82F, 0.82F);
+            float u = Mth.lerp(hash[0], -0.88F, 0.88F);
             float side = (tick & 1) == 0 ? 1F : -1F;
             float open = opening(phaseAge((float) birth, duration));
-            float y = (profile.bend(u) + side * profile.width(u, side > 0)) * open;
-            float z = profile.warp(u) * open + y * u * 0.17F;
-            float vx = (hash[1] - 0.5F) * 0.35F;
-            float vy = side * (0.45F + hash[2] * 0.45F);
-            float vz = (hash[1] > 0.5F ? 1F : -1F) * (0.55F + hash[0] * 0.75F);
-            projectSpark(head, projection, rift, vertical, u * p.halfLength, y, z, vx, vy, vz, elapsed);
+            if (open <= 0.05F) continue;
+            float y = side * profile.halfWidth(u) * open;
+            float vx = (hash[1] - 0.5F) * 0.38F;
+            float vy = side * (0.42F + hash[2] * 0.42F);
+            float vz = (hash[1] > 0.5F ? 1F : -1F) * (0.48F + hash[0] * 0.65F);
+            projectSpark(head, projection, rift, vertical, u * p.halfLength, y, 0.0F, vx, vy, vz, elapsed);
             if (!head.isFinite() || head.w <= 0 || head.z <= -head.w || head.z >= head.w)
                 continue;
-            projectSpark(tail, projection, rift, vertical, u * p.halfLength, y, z, vx, vy, vz, Math.max(0, elapsed - 0.09F));
+            projectSpark(tail, projection, rift, vertical, u * p.halfLength, y, 0.0F, vx, vy, vz, Math.max(0, elapsed - 0.08F));
             if (!tail.isFinite() || tail.w <= 0 || tail.z <= -tail.w || tail.z >= tail.w)
                 tail.set(head);
-            float radius = (0.018F + hash[2] * 0.023F) * pixelScale / head.w;
+            float radius = (0.015F + hash[2] * 0.020F) * pixelScale / head.w;
             float soft = Math.max(radius, 0.7F);
-            float fade = smooth(0, 0.06F, elapsed) * (1 - smooth(life * 0.4F, life, elapsed));
+            float fade = smooth(0, 0.05F, elapsed) * (1 - smooth(life * 0.42F, life, elapsed));
             int alpha = Math.round(255 * fade * Math.min(1, radius / soft * (radius / soft)));
             if (alpha > 0)
                 sparkQuad(mesh, width, height, soft, alpha);
@@ -162,16 +181,17 @@ final class CosmicCleaveGeometry {
         float dx = (tx - hx) * width * .5F, dy = (ty - hy) * height * .5F;
         float segment = (float) Math.hypot(dx, dy);
         float ux = segment > .001F ? dx / segment : 1, uy = segment > .001F ? dy / segment : 0;
-        float pad = soft * 4.5F, x = 2 * pad / width, y = 2 * pad / height;
+        float pad = soft * 4.2F, x = 2 * pad / width, y = 2 * pad / height;
         float headZ = head.z / head.w, tailZ = tail.z / tail.w;
-        // 将整段放在一张小定向片上；UV 用半径单位，片元着色器只计算这一颗星屑。
         float length = segment / soft;
-        int r = Math.round(255 * Mth.lerp(hash[1], 0.34F, 0.80F));
-        int g = Math.round(255 * Mth.lerp(hash[1], 0.72F, 0.45F));
-        mesh.vertex(hx - (ux - uy) * x, hy - (uy + ux) * y, headZ).color(r, g, 255, alpha).uv(length, tailZ).endVertex();
-        mesh.vertex(tx + (ux + uy) * x, ty + (uy - ux) * y, headZ).color(r, g, 255, alpha).uv(length, tailZ).endVertex();
-        mesh.vertex(tx + (ux - uy) * x, ty + (uy + ux) * y, headZ).color(r, g, 255, alpha).uv(length, tailZ).endVertex();
-        mesh.vertex(hx - (ux + uy) * x, hy - (uy - ux) * y, headZ).color(r, g, 255, alpha).uv(length, tailZ).endVertex();
+        float mixT = hash[1];
+        int r = Math.round(255 * Mth.lerp(mixT, 0.52F, 1.00F));
+        int g = Math.round(255 * Mth.lerp(mixT, 0.14F, 0.42F));
+        int b = Math.round(255 * Mth.lerp(mixT, 1.00F, 0.94F));
+        mesh.vertex(hx - (ux - uy) * x, hy - (uy + ux) * y, headZ).color(r, g, b, alpha).uv(length, tailZ).endVertex();
+        mesh.vertex(tx + (ux + uy) * x, ty + (uy - ux) * y, headZ).color(r, g, b, alpha).uv(length, tailZ).endVertex();
+        mesh.vertex(tx + (ux - uy) * x, ty + (uy + ux) * y, headZ).color(r, g, b, alpha).uv(length, tailZ).endVertex();
+        mesh.vertex(hx - (ux + uy) * x, hy - (uy - ux) * y, headZ).color(r, g, b, alpha).uv(length, tailZ).endVertex();
     }
 
     private static void projectSpark(Vector4f clip, Matrix4f projection, CosmicCleaveRenderer.Rift rift, Vec3 vertical,
@@ -194,18 +214,18 @@ final class CosmicCleaveGeometry {
     }
 
     private static float phaseAge(float seconds, float life) {
-        float open = Math.min(life * (0.40F / 2.9F), 1F);
-        float tail = Math.min(life * (0.55F / 2.9F), 1F);
-        float close = Math.min(life * (0.80F / 2.9F), 1F);
+        float open = Math.min(life * (0.36F / 2.9F), 0.85F);
+        float tail = Math.min(life * (0.50F / 2.9F), 0.90F);
+        float close = Math.min(life * (0.75F / 2.9F), 0.90F);
         float closeEnd = life - tail, closeStart = closeEnd - close;
-        if (seconds < open) return seconds / open * 0.40F;
-        if (seconds < closeStart) return 0.40F + (seconds - open) / (closeStart - open) * 1.15F;
-        if (seconds < closeEnd) return 1.55F + (seconds - closeStart) / close * 0.80F;
-        return 2.35F + (seconds - closeEnd) / tail * 0.55F;
+        if (seconds < open) return seconds / open * 0.36F;
+        if (seconds < closeStart) return 0.36F + (seconds - open) / (closeStart - open) * 1.24F;
+        if (seconds < closeEnd) return 1.60F + (seconds - closeStart) / close * 0.78F;
+        return 2.38F + (seconds - closeEnd) / tail * 0.52F;
     }
 
     private static float opening(float age) {
-        return smooth(0.05F, 0.40F, age) * (1 - smooth(1.55F, 2.30F, age));
+        return smooth(0.02F, 0.24F, age) * (1.0F - smooth(1.62F, 2.34F, age));
     }
 
     private static float smooth(float a, float b, float x) {
@@ -228,53 +248,25 @@ final class CosmicCleaveGeometry {
         out[2] = fract((y + z) * x);
     }
 
+    /** 笔直修长锐角棱形剖面：零弯曲，直边向两端极锐收尖成针芒，极克制的棱脊切面感。 */
     private final class Profile {
-        private float width, bendA, bendB, warpA, warpB, bendScale, warpScale;
-        private float upper1, upper2, lower1, lower2;
+        private float width, apex;
 
         void set(CosmicCleaveParticle p) {
-            float x = fract(p.seed * .137F), y = fract(p.seed * .071F);
-            float z = fract(p.seed * .113F), w = fract(p.seed * .193F);
-            float shift = (x - .5F) * .16F;
-            width = p.halfWidth;
-            bendA = Mth.lerp(y, .18F, .34F);
-            bendB = Mth.lerp(w, .23F, .39F);
-            warpA = Mth.lerp(z, .30F, .44F);
-            warpB = Mth.lerp(x, .10F, .23F);
-            bendScale = Mth.lerp(x, .09F, .15F) * (z < .5F ? -1 : 1) * p.halfLength / 3.1F;
-            warpScale = Mth.lerp(w, .12F, .18F) * (y < .5F ? -1 : 1) * p.halfLength / 3.1F;
-            tooth(upper, 0, .16F + shift, .095F);
-            tooth(upper, 3, -.43F + shift, .13F);
-            tooth(upper, 6, -.12F - shift, .09F);
-            tooth(lower, 0, -.28F - shift, .10F);
-            tooth(lower, 3, .53F - shift, .075F);
-            tooth(lower, 6, .32F + shift, .07F);
-            upper1 = Mth.lerp(y, .40F, .58F);
-            upper2 = Mth.lerp(z, .25F, .38F);
-            lower1 = Mth.lerp(w, .37F, .54F);
-            lower2 = Mth.lerp(x, .22F, .34F);
+            float x = fract(p.seed * .137F);
+            // 较旧版 0.1516 收窄约 40%，打造极具力量感的高长宽比笔直锐角棱形切口
+            width = p.halfLength * 0.090F;
+            // 棱峰微偏 [-0.12, +0.12]，打破千篇一律的死对称同时严守利落直线棱边
+            apex = (x - 0.5F) * 0.24F;
         }
 
-        float width(float u, boolean top) {
-            float taper = Math.max(1 - Math.abs(u), 0);
-            return width * Math.max(0, top
-                    ? taper * .70F + shard(u, upper, 0, .095F) * upper1 + shard(u, upper, 3, .13F) * upper2
-                            - shard(u, upper, 6, .09F) * .22F
-                    : taper * .58F + shard(u, lower, 0, .10F) * lower1 + shard(u, lower, 3, .075F) * lower2
-                            - shard(u, lower, 6, .07F) * .18F);
-        }
-
-        float bend(float u) { return (Math.abs(u + bendA) - Math.abs(u - bendB)) * bendScale; }
-        float warp(float u) { return (Math.abs(u + warpA) - Math.abs(u - warpB)) * warpScale; }
-
-        private static void tooth(float[] knots, int i, float center, float halfSpan) {
-            knots[i] = center - halfSpan;
-            knots[i + 1] = center;
-            knots[i + 2] = center + halfSpan;
-        }
-
-        private static float shard(float u, float[] knots, int i, float halfSpan) {
-            return Math.max(1 - Math.abs(u - knots[i + 1]) / halfSpan, 0);
+        float halfWidth(float u) {
+            // 严格分段线性直边棱形 + 轻微内削锋刃幂次（1.18），直棱锐峰、针芒两端，彻底无胖腹与钝折角
+            float t = u < apex
+                    ? (u + 1.0F) / Math.max(apex + 1.0F, 0.001F)
+                    : (1.0F - u) / Math.max(1.0F - apex, 0.001F);
+            t = Mth.clamp(t, 0.0F, 1.0F);
+            return width * (float) Math.pow(t, 1.18);
         }
     }
 }

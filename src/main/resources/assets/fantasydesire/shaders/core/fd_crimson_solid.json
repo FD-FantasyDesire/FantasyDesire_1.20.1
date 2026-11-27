@@ -1,0 +1,47 @@
+{
+  "blend": {
+    "func": "add",
+    "srcrgb": "one",
+    "dstrgb": "1-srcalpha",
+    "srcalpha": "zero",
+    "dstalpha": "one"
+  },
+  "vertex": "fantasydesire:fd_crimson_solid",
+  "fragment": "fantasydesire:fd_crimson_solid",
+  "attributes": [
+    "Position",
+    "UV0",
+    "Color",
+    "Normal"
+  ],
+  "samplers": [
+    { "name": "CalyxInkSampler" },
+    { "name": "VoidBloodFlow" }
+  ],
+  "uniforms": [
+    { "name": "ModelViewMat", "type": "matrix4x4", "count": 16, "values": [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1] },
+    { "name": "ProjMat", "type": "matrix4x4", "count": 16, "values": [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1] },
+    { "name": "FieldMat", "type": "matrix4x4", "count": 16, "values": [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1] },
+    { "name": "TimeSeconds", "type": "float", "count": 1, "values": [0] },
+    { "name": "Radius", "type": "float", "count": 1, "values": [4] },
+    { "name": "GrowthStep", "type": "float", "count": 1, "values": [3] },
+    { "name": "CaptureScale", "type": "float", "count": 1, "values": [1.5] },
+    { "name": "CenterRangeScale", "type": "float", "count": 1, "values": [1.5] },
+    { "name": "NodeCount", "type": "float", "count": 1, "values": [1] },
+    { "name": "Reveal", "type": "float", "count": 1, "values": [1] },
+    { "name": "Opacity", "type": "float", "count": 1, "values": [1] },
+    { "name": "Charge", "type": "float", "count": 1, "values": [0.65] },
+    { "name": "FinaleAge", "type": "float", "count": 1, "values": [-1] },
+    { "name": "Cancelled", "type": "float", "count": 1, "values": [0] },
+    { "name": "GrowthAge", "type": "float", "count": 1, "values": [1000] },
+    { "name": "PulseSeconds", "type": "float", "count": 1, "values": [0.2] },
+    { "name": "Crown", "type": "float", "count": 3, "values": [0, 2.8, 0] },
+    { "name": "NodeX", "type": "float", "count": 25, "values": [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0] },
+    { "name": "NodeY", "type": "float", "count": 25, "values": [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0] },
+    { "name": "NodeZ", "type": "float", "count": 25, "values": [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0] },
+    { "name": "NodeParents", "type": "float", "count": 25, "values": [-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1] },
+    { "name": "NodeStages", "type": "float", "count": 25, "values": [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0] },
+    { "name": "NodeAges", "type": "float", "count": 25, "values": [100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100,100] },
+    { "name": "NodeSeeds", "type": "float", "count": 25, "values": [1.7,18.87,36.04,53.21,70.38,87.55,104.72,121.89,139.06,156.23,173.4,190.57,207.74,224.91,242.08,259.25,276.42,293.59,310.76,327.93,345.1,362.27,379.44,396.61,413.78] }
+  ]
+}

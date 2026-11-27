@@ -11,6 +11,7 @@ import com.mojang.blaze3d.vertex.VertexFormat;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.ShaderInstance;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
@@ -35,6 +36,8 @@ import java.util.List;
 /** 先用深度测试生成可见投影并集，再在其外轮廓合成星海与边光。 */
 @Mod.EventBusSubscriber(modid = FantasyDesire.MODID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.FORGE)
 public final class CosmicCleaveRenderer {
+    private static final ResourceLocation NEBULA_TEX =
+            FantasyDesire.prefix("textures/vfx/starless/starless_nebula_flow.png");
     private static final List<CosmicCleaveParticle> LIVE = new ArrayList<>();
     private static final BufferBuilder MESH = new BufferBuilder(4096);
     private static final CosmicCleaveGeometry GEOMETRY = new CosmicCleaveGeometry();
@@ -42,6 +45,7 @@ public final class CosmicCleaveRenderer {
     private static ClientLevel currentLevel;
     private static RenderTarget coverage;
     private static VertexBuffer screenQuad, batch;
+    private static boolean nebulaPrepared;
     private static Frame pending;
 
     private CosmicCleaveRenderer() {
@@ -57,6 +61,7 @@ public final class CosmicCleaveRenderer {
         LIVE.forEach(CosmicCleaveParticle::remove);
         LIVE.clear();
         pending = null;
+        nebulaPrepared = false;
         releaseTargets();
     }
 
@@ -131,10 +136,19 @@ public final class CosmicCleaveRenderer {
                 RenderSystem.clearColor(0, 0, 0, 0);
                 RenderSystem.clear(GL11.GL_COLOR_BUFFER_BIT, Minecraft.ON_OSX);
                 RenderSystem.enableDepthTest();
-                RenderSystem.depthMask(true);
-                RenderSystem.depthFunc(GL11.GL_LESS);
+                RenderSystem.depthFunc(GL11.GL_LEQUAL);
+                // Pass 1A：对世界场景深度只读测试（depthMask=false）+ GL_MAX 并集混合，
+                // 彻底消除近处低透明旧切痕啃穿远处满亮度新切痕的合并破洞 P0 Bug！
+                RenderSystem.depthMask(false);
                 mask.safeGetUniform("ViewProj").set(frame.projection);
                 uploadAndDraw(surface, mask);
+                // Pass 1B：复用同一已上传 VBO 仅写 24-bit 深度（colorMask=false, depthMask=true），
+                // 使外晕与星屑依然享有精准的前景方块与裂口深度遮挡！
+                RenderSystem.colorMask(false, false, false, false);
+                RenderSystem.depthMask(true);
+                draw(batch, mask);
+                RenderSystem.colorMask(true, true, true, true);
+                RenderSystem.depthMask(false);
             } else {
                 surface.release();
             }
@@ -143,8 +157,14 @@ public final class CosmicCleaveRenderer {
             RenderSystem.disableDepthTest();
             RenderSystem.depthMask(false);
             if (hasSurface) {
+                Minecraft mc = Minecraft.getInstance();
+                if (!nebulaPrepared) {
+                    mc.getTextureManager().bindForSetup(NEBULA_TEX);
+                    nebulaPrepared = true;
+                }
                 composite.setSampler("CoverageSampler", coverage.getColorTextureId());
                 composite.setSampler("VisibilityDepthSampler", coverage.getDepthTextureId());
+                composite.setSampler("NebulaSampler", mc.getTextureManager().getTexture(NEBULA_TEX).getId());
                 composite.safeGetUniform("CoverageRect").set((float) bounds.x, (float) bounds.y,
                         (float) bounds.right, (float) bounds.top);
                 composite.safeGetUniform("InvViewProj").set(frame.inverse);
@@ -207,8 +227,8 @@ public final class CosmicCleaveRenderer {
             minY = Math.min(minY, clip.y / clip.w);
             maxY = Math.max(maxY, clip.y / clip.w);
         }
-        // 外扩像素包含邻域边光和亚像素星屑的最小屏幕半径。
-        int pad = 6;
+        // 外扩像素包含合并边界外晕与向外撕扯的不规则裂隙电弧丝留边。
+        int pad = 12;
         return new ScreenBounds(Math.max(0, (int) Math.floor((minX * .5F + .5F) * width) - pad),
                 Math.max(0, (int) Math.floor((minY * .5F + .5F) * height) - pad),
                 Math.min(width, (int) Math.ceil((maxX * .5F + .5F) * width) + pad),
@@ -234,10 +254,12 @@ public final class CosmicCleaveRenderer {
             if (coverage != null)
                 coverage.destroyBuffers();
             coverage = new TextureTarget(main.width, main.height, true, Minecraft.ON_OSX);
+            coverage.setFilterMode(GL11.GL_LINEAR);
             if (main.isStencilEnabled())
                 coverage.enableStencil();
         } else if (coverage.width != main.width || coverage.height != main.height) {
             coverage.resize(main.width, main.height, Minecraft.ON_OSX);
+            coverage.setFilterMode(GL11.GL_LINEAR);
         }
         GlStateManager._glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, main.frameBufferId);
         GlStateManager._glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, coverage.frameBufferId);

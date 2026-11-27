@@ -35,7 +35,7 @@ public class TwinBladeEffects {
             return;
         int offColor = offCtx.state.getColorCode();
         double damage = event.getDamage();
-        AddonSlashUtils.doAddonSlash(player, event.getRoll() - 180, player.getYRot(), 0, offColor, 0, Vec3.ZERO, false,
-                false, damage, KnockBacks.cancel);
+        AddonSlashUtils.doAddonSlash(player, event.getRoll() - 180, player.getYRot(), 0, offColor, 0,
+                Vec3.ZERO, false, false, damage, KnockBacks.cancel);
     }
 }

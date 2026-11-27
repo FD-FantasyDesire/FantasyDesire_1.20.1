@@ -35,48 +35,22 @@ import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
 import net.minecraft.world.entity.LivingEntity;
+import tennouboshiuzume.mods.FantasyDesire.FantasyDesire;
 import tennouboshiuzume.mods.FantasyDesire.client.FDShaderHandler;
+import tennouboshiuzume.mods.FantasyDesire.client.renderer.BfgAndMissileVfxRenderer;
+import net.minecraft.client.Minecraft;
 
 @SuppressWarnings("removal")
 @OnlyIn(Dist.CLIENT)
 public class FDBFGRender<T extends EntityFDBFG> extends EntityRenderer<T> {
         private static final ResourceLocation textureLocation = new ResourceLocation("slashblade",
                         "model/util/slashdim.png");
-        // 对应球体 shader 的 13 条束；每个可见连锁占用一个槽，不能另长出一条游离束。
+        private static final ResourceLocation BFG_TENDRIL_TEX = FantasyDesire.prefix("textures/vfx/bfg/bfg_tendril_atlas.png");
+        // 对应 13 条连接槽；每个可见连锁目标稳定占用一个槽。
         private static final int STRAND_COUNT = 13;
         private final Map<T, int[]> strandSlots = new WeakHashMap<>();
         private static final ResourceLocation ENERGY_TEX = new ResourceLocation("minecraft",
                         "textures/entity/creeper/creeper_armor.png");
-
-        private static final RenderType BFG_CORONA_RENDER_TYPE = RenderType.create(
-                        "fd_bfg_corona_plasma",
-                        DefaultVertexFormat.POSITION_COLOR_TEX,
-                        VertexFormat.Mode.QUADS,
-                        512,
-                        false,
-                        false,
-                        RenderType.CompositeState.builder()
-                                        .setShaderState(new RenderStateShard.ShaderStateShard(
-                                                        FDShaderHandler::getBfgCoronaShader))
-                                        .setTextureState(new RenderStateShard.TextureStateShard(
-                                                        TextureManager.INTENTIONAL_MISSING_TEXTURE, false, false))
-                                        .setTransparencyState(new RenderStateShard.TransparencyStateShard(
-                                                        "fd_bfg_corona_additive_transparency",
-                                                        () -> {
-                                                                RenderSystem.enableBlend();
-                                                                RenderSystem.blendFunc(
-                                                                                GlStateManager.SourceFactor.SRC_ALPHA,
-                                                                                GlStateManager.DestFactor.ONE);
-                                                        },
-                                                        () -> {
-                                                                RenderSystem.disableBlend();
-                                                                RenderSystem.defaultBlendFunc();
-                                                        }))
-                                        .setCullState(new RenderStateShard.CullStateShard(false))
-                                        .setLightmapState(new RenderStateShard.LightmapStateShard(false))
-                                        .setOverlayState(new RenderStateShard.OverlayStateShard(false))
-                                        .setWriteMaskState(new RenderStateShard.WriteMaskStateShard(true, false))
-                                        .createCompositeState(false));
 
         private static final RenderType BFG_BRIDGE_RENDER_TYPE = RenderType.create(
                         "fd_bfg_bridge_plasma",
@@ -89,14 +63,16 @@ public class FDBFGRender<T extends EntityFDBFG> extends EntityRenderer<T> {
                                         .setShaderState(new RenderStateShard.ShaderStateShard(
                                                         FDShaderHandler::getBfgBridgeShader))
                                         .setTextureState(new RenderStateShard.TextureStateShard(
-                                                        TextureManager.INTENTIONAL_MISSING_TEXTURE, false, false))
+                                                        BFG_TENDRIL_TEX, true, false))
                                         .setTransparencyState(new RenderStateShard.TransparencyStateShard(
-                                                        "fd_bfg_bridge_additive_transparency",
+                                                        "fd_bfg_bridge_premultiplied_transparency",
                                                         () -> {
                                                                 RenderSystem.enableBlend();
-                                                                RenderSystem.blendFunc(
-                                                                                GlStateManager.SourceFactor.SRC_ALPHA,
-                                                                                GlStateManager.DestFactor.ONE);
+                                                                RenderSystem.blendFuncSeparate(
+                                                                                GlStateManager.SourceFactor.ONE,
+                                                                                GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA,
+                                                                                GlStateManager.SourceFactor.ONE,
+                                                                                GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA);
                                                         },
                                                         () -> {
                                                                 RenderSystem.disableBlend();
@@ -120,11 +96,6 @@ public class FDBFGRender<T extends EntityFDBFG> extends EntityRenderer<T> {
         @Override
         public void render(T entity, float entityYaw, float partialTicks, PoseStack matrixStackIn,
                         @NotNull MultiBufferSource bufferIn, int packedLightIn) {
-
-                if (entity.getFired() && entity.getHasTail()) {
-                        renderTrail(entity, partialTicks, matrixStackIn, bufferIn, packedLightIn);
-                }
-
                 float scale = entity.getScale();
                 if (!Float.isFinite(scale) || scale <= 0.0f) return;
                 float time = (entity.tickCount + partialTicks) / 20.0f;
@@ -139,7 +110,15 @@ public class FDBFGRender<T extends EntityFDBFG> extends EntityRenderer<T> {
                                 if (links[slot] != null) mask |= 1 << slot;
                         }
                 }
-                renderCoronaPlasmaCore(entity, time, phase, mask, matrixStackIn, bufferIn, packedLightIn);
+
+                // 球核、球周 16 条狂暴电弧与三维电浆尾流由 BfgAndMissileVfxRenderer 统一绘制；
+                // 着色器加载失败时自动回退旧版 renderLegacyPlasmaCore + renderTrail，确保永不隐身。
+                if (!BfgAndMissileVfxRenderer.isBfgCoronaTakingOver()) {
+                        if (entity.getFired() && entity.getHasTail()) {
+                                renderTrail(entity, partialTicks, matrixStackIn, bufferIn, packedLightIn);
+                        }
+                        renderLegacyPlasmaCore(entity, time * 20.0f, matrixStackIn, bufferIn, packedLightIn);
+                }
                 if (mask == 0) return;
 
                 Vec3 camera = this.entityRenderDispatcher.camera.getPosition();
@@ -282,6 +261,8 @@ public class FDBFGRender<T extends EntityFDBFG> extends EntityRenderer<T> {
                 emitStrandRibbon(ribbon, matrix, camera, source, arcA, axis, scale, 1);
                 emitStrandRibbon(ribbon, matrix, camera, source, arcB, axis, scale, 2);
                 float[] color = getBfgEffectColor(entity);
+                int tendrilTexId = Minecraft.getInstance().getTextureManager().getTexture(BFG_TENDRIL_TEX).getId();
+                shader.setSampler("TendrilSampler", tendrilTexId);
                 setUniform(shader, "Time", time);
                 setUniform(shader, "Phase", strandPhase + seed);
                 setUniform(shader, "Distance", (float) distance);
@@ -312,10 +293,11 @@ public class FDBFGRender<T extends EntityFDBFG> extends EntityRenderer<T> {
         }
 
         private static float strandWidth(float scale, float u, int layer) {
-                if (layer != 0) return scale * (layer == 1 ? 0.029f : 0.021f);
-                float root = Math.max(0, 1.0f - u * 10.0f);
-                float tip = Mth.clamp((u - 0.90f) * 10.0f, 0, 1);
-                return scale * (0.063f + 0.045f * root + 0.050f * tip * tip);
+                // DOOM 2016/Eternal 粗犷高压触须：加宽带宽以清晰呈现折角闪电主干、分支毛刺与深墨绿暗缘！
+                if (layer != 0) return scale * (layer == 1 ? 0.145f : 0.105f);
+                float root = Math.max(0, 1.0f - u * 8.0f);
+                float tip = Mth.clamp((u - 0.86f) * 7.2f, 0, 1);
+                return scale * (0.21f + 0.14f * root + 0.18f * tip * tip);
         }
 
         private record StrandLink(int targetId, Vec3 end, double distance) { }
@@ -405,33 +387,6 @@ public class FDBFGRender<T extends EntityFDBFG> extends EntityRenderer<T> {
 
         private static int toColorChannel(float value) {
                 return Mth.clamp((int) (Mth.clamp(value, 0.0f, 1.0f) * 255.0f), 0, 255);
-        }
-
-        private void renderCoronaPlasmaCore(T entity, float time, float phase, int mask, PoseStack pose,
-                        MultiBufferSource buffers, int packedLight) {
-                ShaderInstance shader = FDShaderHandler.getBfgCoronaShader();
-                if (shader == null || !FDShaderHandler.isBfgCoronaShaderLoaded()
-                                || !(buffers instanceof MultiBufferSource.BufferSource batch)) {
-                        renderLegacyPlasmaCore(entity, time * 20.0f, pose, buffers, packedLight);
-                        return;
-                }
-
-                float[] tint = getBfgEffectColor(entity);
-                VertexConsumer proxy = batch.getBuffer(BFG_CORONA_RENDER_TYPE);
-                proxy.vertex(-1, -1, 0).color(255, 255, 255, 255).uv(0, 0).endVertex();
-                proxy.vertex( 1, -1, 0).color(255, 255, 255, 255).uv(1, 0).endVertex();
-                proxy.vertex( 1,  1, 0).color(255, 255, 255, 255).uv(1, 1).endVertex();
-                proxy.vertex(-1,  1, 0).color(255, 255, 255, 255).uv(0, 1).endVertex();
-                // 代理四边形仅确定屏幕覆盖，片元内以实际视线积分三维发光密度。
-                Uniform volumePose = shader.getUniform("VolumePose");
-                if (volumePose != null) volumePose.set(pose.last().pose());
-                setUniform(shader, "Time", time);
-                setUniform(shader, "Phase", phase);
-                Uniform connected = shader.getUniform("ConnectedMask");
-                if (connected != null) connected.set(mask);
-                setUniform(shader, "Radius", entity.getScale() * 0.76f);
-                setUniform(shader, "PlasmaColor", tint[0], tint[1], tint[2], 1.0f);
-                batch.endBatch(BFG_CORONA_RENDER_TYPE);
         }
 
         private void renderLegacyPlasmaCore(T entity, float time, PoseStack matrixStack, MultiBufferSource bufferIn,

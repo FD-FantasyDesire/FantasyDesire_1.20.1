@@ -33,16 +33,19 @@ import java.util.Map;
 /**
  * 双子核心超 SA「调和程式 · 天体冲突（Celestial Clash）」轻量零拷贝 VBO 渲染器：
  * <ul>
- *   <li>彻底消除离屏 {@code TextureTarget} 分配与全屏 {@code glBlitFramebuffer} 带宽开销；</li>
+ *   <li>{@code fd_twin_sky}：周围 32 格玩家可见的《Jade 之影：众星》宇宙星海与 Sirius/Orion 双星画圈碰撞天空盒（硬件 Early-Z 远平面裁切，零离屏拷贝）；</li>
  *   <li>{@code fd_twin_celestial}：统一预乘混合驱动三维双星共轨星仪、4 枚众星节点、
  *       沿真实挥砍平面相向碰撞的三维双新月剑气、向心引力坍缩视界、三维倾斜赤道日冕冲击盘与菲涅尔星冕球壳；</li>
  *   <li>{@code fd_twin_duel}：16 拷贝轻量参数化双星相向引力牵引流、众星馈能丝与奇点夫琅禾费星针。</li>
  * </ul>
  */
 public final class TwinBladeDuelVisuals {
-    private static final int STREAM_BATCH_COPIES = 16;
+    private static final int SKY_BATCH_COPIES = 86;
+    private static final int STREAM_BATCH_COPIES = 18;
     private static final int STAR_BATCH_COPIES = 2;
 
+    private static final ResourceLocation NEBULA_TEX =
+            FantasyDesire.prefix("textures/vfx/twinblade/celestial_sky_nebula.png");
     private static final ResourceLocation CORONA_TEX =
             FantasyDesire.prefix("textures/vfx/twinblade/celestial_corona.png");
     private static final ResourceLocation BLADE_ARC_TEX =
@@ -53,6 +56,7 @@ public final class TwinBladeDuelVisuals {
             FantasyDesire.prefix("models/vfx/twinblade/celestial_clash.obj");
 
     private static CelestialMeshes objMeshes;
+    private static VertexBuffer skyBatchVbo;
     private static VertexBuffer streamBatchVbo;
     private static VertexBuffer starBatchVbo;
     private static boolean meshLoadFailed;
@@ -60,6 +64,14 @@ public final class TwinBladeDuelVisuals {
     private static DeferredFrame pendingShaderPackFrame;
 
     private TwinBladeDuelVisuals() { }
+
+    record SkyDraw(
+            Vec3 arenaDir,
+            float timeSeconds,
+            float skyStrength,
+            float charge,
+            float collideElapsedSec,
+            float seed) { }
 
     record SessionDraw(
             Vec3 centerRel,
@@ -86,6 +98,7 @@ public final class TwinBladeDuelVisuals {
             ClientLevel level,
             Matrix4f view,
             Matrix4f projection,
+            SkyDraw sky,
             List<SessionDraw> sessions,
             List<PulseDraw> pulses) { }
 
@@ -125,14 +138,15 @@ public final class TwinBladeDuelVisuals {
             ClientLevel level,
             Matrix4f view,
             Matrix4f projection,
+            SkyDraw sky,
             List<SessionDraw> sessions,
             List<PulseDraw> pulses) {
         pendingShaderPackFrame = null;
         if (!FDShaderHandler.isTwinDuelShaderLoaded()) return;
-        if (sessions.isEmpty() && pulses.isEmpty()) return;
+        if (sky == null && sessions.isEmpty() && pulses.isEmpty()) return;
         if (!view.isFinite() || !projection.isFinite()) return;
 
-        DeferredFrame frame = new DeferredFrame(level, view, projection, sessions, pulses);
+        DeferredFrame frame = new DeferredFrame(level, view, projection, sky, sessions, pulses);
         if (ShaderPackCompat.isShaderPackInUse()) {
             pendingShaderPackFrame = frame;
         } else {
@@ -148,6 +162,7 @@ public final class TwinBladeDuelVisuals {
     }
 
     private static void drawFrame(DeferredFrame frame, boolean bindMainTarget) {
+        ShaderInstance skyShader = FDShaderHandler.getTwinSkyShader();
         ShaderInstance celestialShader = FDShaderHandler.getTwinCelestialShader();
         ShaderInstance duelStreamShader = FDShaderHandler.getTwinDuelShader();
         if (celestialShader == null || duelStreamShader == null) return;
@@ -161,8 +176,9 @@ public final class TwinBladeDuelVisuals {
 
             ensureTextures(mc);
             ensureGeometry(mc.getResourceManager());
-            if (objMeshes == null || streamBatchVbo == null || starBatchVbo == null) return;
+            if (objMeshes == null || streamBatchVbo == null || starBatchVbo == null || skyBatchVbo == null) return;
 
+            int nebulaTexId = mc.getTextureManager().getTexture(NEBULA_TEX).getId();
             int coronaTexId = mc.getTextureManager().getTexture(CORONA_TEX).getId();
             int bladeArcTexId = mc.getTextureManager().getTexture(BLADE_ARC_TEX).getId();
             int starTexId = mc.getTextureManager().getTexture(STAR_TEX).getId();
@@ -187,6 +203,23 @@ public final class TwinBladeDuelVisuals {
             RenderSystem.enableBlend();
 
             try {
+                // 0. 周围 32 格苍穹双星决斗天空盒（硬件 Early-Z 仅填充深度 == 1.0 的真实天空像素，先于世界特效绘制）
+                if (skyShader != null && frame.sky != null && frame.sky.skyStrength > 0.002F) {
+                    SkyDraw s = frame.sky;
+                    skyShader.setSampler("NebulaSampler", nebulaTexId);
+                    skyShader.setSampler("BladeArcSampler", bladeArcTexId);
+                    skyShader.setSampler("StarSampler", starTexId);
+                    skyShader.safeGetUniform("ModelViewMat").set(frame.view);
+                    skyShader.safeGetUniform("ProjMat").set(frame.projection);
+                    skyShader.safeGetUniform("ArenaDir").set((float) s.arenaDir.x, (float) s.arenaDir.y, (float) s.arenaDir.z);
+                    skyShader.safeGetUniform("TimeSeconds").set(s.timeSeconds);
+                    skyShader.safeGetUniform("SkyStrength").set(s.skyStrength);
+                    skyShader.safeGetUniform("Charge").set(Mth.clamp(s.charge, 0.0F, 1.0F));
+                    skyShader.safeGetUniform("CollideElapsedSec").set(s.collideElapsedSec);
+                    skyShader.safeGetUniform("Seed").set(s.seed);
+                    drawBuffer(skyBatchVbo, skyShader);
+                }
+
                 // 1. 三维立体网格层（星仪+众星 / 三维双新月剑气碰撞 / 三维天体星爆与终幕双巨新月）
                 celestialShader.setSampler("CoronaSampler", coronaTexId);
                 celestialShader.setSampler("BladeArcSampler", bladeArcTexId);
@@ -306,6 +339,7 @@ public final class TwinBladeDuelVisuals {
 
     private static void ensureTextures(Minecraft mc) {
         if (texturesPrepared) return;
+        mc.getTextureManager().bindForSetup(NEBULA_TEX);
         mc.getTextureManager().bindForSetup(CORONA_TEX);
         mc.getTextureManager().bindForSetup(BLADE_ARC_TEX);
         mc.getTextureManager().bindForSetup(STAR_TEX);
@@ -313,6 +347,7 @@ public final class TwinBladeDuelVisuals {
     }
 
     private static void ensureGeometry(ResourceManager resources) {
+        if (skyBatchVbo == null) skyBatchVbo = createUvBatchQuads(SKY_BATCH_COPIES);
         if (streamBatchVbo == null) streamBatchVbo = createColorBatchQuads(STREAM_BATCH_COPIES);
         if (starBatchVbo == null) starBatchVbo = createColorBatchQuads(STAR_BATCH_COPIES);
         if (!meshLoadFailed && objMeshes == null) {
@@ -323,6 +358,25 @@ public final class TwinBladeDuelVisuals {
                 System.err.println("[FantasyDesire] 双子天体冲突 3D 网格加载失败: " + error.getMessage());
             }
         }
+    }
+
+    private static VertexBuffer createUvBatchQuads(int copies) {
+        VertexBuffer geometry = new VertexBuffer(VertexBuffer.Usage.STATIC);
+        BufferBuilder builder = new BufferBuilder(copies * 6 * 20);
+        builder.begin(VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION_TEX);
+        float[][] corners = {
+                {-0.5F, -0.5F, 0.0F, 0.0F}, {0.5F, -0.5F, 1.0F, 0.0F}, {0.5F, 0.5F, 1.0F, 1.0F},
+                {0.5F, 0.5F, 1.0F, 1.0F}, {-0.5F, 0.5F, 0.0F, 1.0F}, {-0.5F, -0.5F, 0.0F, 0.0F}
+        };
+        for (int copy = 0; copy < copies; copy++) {
+            for (float[] c : corners) {
+                builder.vertex(c[0], c[1], 0.0D).uv(c[2], c[3]).endVertex();
+            }
+        }
+        geometry.bind();
+        geometry.upload(builder.end());
+        VertexBuffer.unbind();
+        return geometry;
     }
 
     private static VertexBuffer createColorBatchQuads(int copies) {
@@ -454,13 +508,16 @@ public final class TwinBladeDuelVisuals {
         texturesPrepared = false;
         meshLoadFailed = false;
         CelestialMeshes oldMeshes = objMeshes;
+        VertexBuffer oldSky = skyBatchVbo;
         VertexBuffer oldStream = streamBatchVbo;
         VertexBuffer oldStar = starBatchVbo;
         objMeshes = null;
+        skyBatchVbo = null;
         streamBatchVbo = null;
         starBatchVbo = null;
         Runnable dispose = () -> {
             if (oldMeshes != null) oldMeshes.closeAll();
+            if (oldSky != null) oldSky.close();
             if (oldStream != null) oldStream.close();
             if (oldStar != null) oldStar.close();
         };

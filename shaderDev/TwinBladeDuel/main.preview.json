@@ -22,14 +22,125 @@
   },
   "camera": {
     "yaw": 32,
-    "pitch": 21,
-    "distance": 19.0,
-    "fov": 56
+    "pitch": 9,
+    "distance": 14.5,
+    "fov": 60
   },
   "sequence": {
     "duration": 5.66,
     "loop": false,
     "layers": [
+      {
+        "id": "celestial-sky",
+        "preview": "components/celestial-sky.preview.json",
+        "start": 0.0,
+        "duration": 5.62,
+        "curves": {
+          "SkyStrength": {
+            "interpolation": "smooth",
+            "keys": [
+              {
+                "time": 0.0,
+                "value": 0.0
+              },
+              {
+                "time": 0.32,
+                "value": 1.0
+              },
+              {
+                "time": 5.0,
+                "value": 1.0
+              },
+              {
+                "time": 5.62,
+                "value": 0.0
+              }
+            ]
+          },
+          "Charge": {
+            "interpolation": "smooth",
+            "keys": [
+              {
+                "time": 0.0,
+                "value": 0.0
+              },
+              {
+                "time": 0.18,
+                "value": 0.17
+              },
+              {
+                "time": 0.42,
+                "value": 0.34
+              },
+              {
+                "time": 0.72,
+                "value": 0.51
+              },
+              {
+                "time": 1.04,
+                "value": 0.68
+              },
+              {
+                "time": 1.32,
+                "value": 0.85
+              },
+              {
+                "time": 1.56,
+                "value": 1.0
+              },
+              {
+                "time": 2.08,
+                "value": 1.0
+              },
+              {
+                "time": 2.2,
+                "value": 0.0
+              },
+              {
+                "time": 2.95,
+                "value": 0.51
+              },
+              {
+                "time": 3.68,
+                "value": 0.85
+              },
+              {
+                "time": 4.0,
+                "value": 0.0
+              }
+            ]
+          },
+          "CollideElapsedSec": {
+            "interpolation": "linear",
+            "keys": [
+              {
+                "time": 0.0,
+                "value": -1.0
+              },
+              {
+                "time": 2.099,
+                "value": -1.0
+              },
+              {
+                "time": 2.1,
+                "value": 0.0
+              },
+              {
+                "time": 4.1,
+                "value": 2.0
+              },
+              {
+                "time": 4.101,
+                "value": -1.0
+              },
+              {
+                "time": 5.62,
+                "value": -1.0
+              }
+            ]
+          }
+        }
+      },
       {
         "id": "astrolabe",
         "preview": "components/astrolabe.preview.json",
@@ -45,50 +156,46 @@
               },
               {
                 "time": 0.18,
-                "value": 0.26
+                "value": 0.17
               },
               {
-                "time": 0.56,
-                "value": 0.26
+                "time": 0.42,
+                "value": 0.34
               },
               {
-                "time": 0.7,
-                "value": 0.52
+                "time": 0.72,
+                "value": 0.51
               },
               {
-                "time": 1.02,
-                "value": 0.52
+                "time": 1.04,
+                "value": 0.68
               },
               {
-                "time": 1.18,
-                "value": 0.77
+                "time": 1.32,
+                "value": 0.85
               },
               {
-                "time": 1.44,
-                "value": 0.77
-              },
-              {
-                "time": 1.6,
+                "time": 1.56,
                 "value": 1.0
               },
               {
-                "time": 2.22,
+                "time": 2.08,
                 "value": 1.0
               },
               {
-                "time": 2.34,
-                "value": 0.08
+                "time": 2.2,
+                "value": 0.0
               },
               {
-                "time": 3.05,
-                "value": 0.65
+                "time": 2.95,
+                "value": 0.51
               },
               {
-                "time": 3.72,
-                "value": 0.88
+                "time": 3.68,
+                "value": 0.85
               },
               {
-                "time": 4.02,
+                "time": 4.0,
                 "value": 0.0
               }
             ]
@@ -105,16 +212,16 @@
                 "value": 1.0
               },
               {
-                "time": 2.1,
+                "time": 2.08,
                 "value": 1.0
               },
               {
-                "time": 2.26,
+                "time": 2.24,
                 "value": 0.25
               },
               {
                 "time": 2.85,
-                "value": 0.9
+                "value": 0.92
               },
               {
                 "time": 3.8,
@@ -147,50 +254,46 @@
               },
               {
                 "time": 0.18,
-                "value": 0.26
+                "value": 0.17
               },
               {
-                "time": 0.56,
-                "value": 0.26
+                "time": 0.42,
+                "value": 0.34
               },
               {
-                "time": 0.7,
-                "value": 0.52
+                "time": 0.72,
+                "value": 0.51
               },
               {
-                "time": 1.02,
-                "value": 0.52
+                "time": 1.04,
+                "value": 0.68
               },
               {
-                "time": 1.18,
-                "value": 0.77
+                "time": 1.32,
+                "value": 0.85
               },
               {
-                "time": 1.44,
-                "value": 0.77
-              },
-              {
-                "time": 1.6,
+                "time": 1.56,
                 "value": 1.0
               },
               {
-                "time": 2.22,
+                "time": 2.08,
                 "value": 1.0
               },
               {
-                "time": 2.34,
-                "value": 0.08
+                "time": 2.2,
+                "value": 0.0
               },
               {
-                "time": 3.05,
-                "value": 0.65
+                "time": 2.95,
+                "value": 0.51
               },
               {
-                "time": 3.72,
-                "value": 0.88
+                "time": 3.68,
+                "value": 0.85
               },
               {
-                "time": 4.02,
+                "time": 4.0,
                 "value": 0.0
               }
             ]
@@ -207,16 +310,16 @@
                 "value": 1.0
               },
               {
-                "time": 2.1,
+                "time": 2.08,
                 "value": 1.0
               },
               {
-                "time": 2.26,
+                "time": 2.24,
                 "value": 0.25
               },
               {
                 "time": 2.85,
-                "value": 0.9
+                "value": 0.92
               },
               {
                 "time": 3.8,
@@ -250,7 +353,7 @@
         "start": 0.62,
         "duration": 0.45,
         "uniforms": {
-          "Charge": 0.52
+          "Charge": 0.51
         }
       },
       {

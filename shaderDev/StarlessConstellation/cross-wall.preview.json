@@ -1,14 +1,21 @@
 {
   "shader": "../../src/main/resources/assets/fantasydesire/shaders/core/fd_starless_effect.json",
+  "resourceRoots": ["../../src/main/resources"],
   "target": "screen",
-  "volumeScale": 0.3333333333333333,
   "state": {"depthTest": false, "depthWrite": false, "cull": false},
+  "scene": {"terrain": true, "entity": true, "background": true},
   "camera": {"yaw": 0, "pitch": 10, "distance": 8, "fov": 60},
-  "textures": {"DepthSampler": "@scene_depth", "AuraSampler": "@volume_color"},
+  "textures": {"DepthSampler": "@scene_depth", "NebulaSampler": "fantasydesire:textures/vfx/starless/starless_nebula_flow.png"},
   "uniforms": {
-    "EffectRadius": 1.6, "EffectSeed": 37, "LifeOpacity": 1,
-    "EffectMode": 0, "OwnerMarker": 0, "Selected": 0,
-    "ChargePower": 1, "RingMultiplier": 2, "RingRadius": 40, "RingDamage": 0
+    "EffectMode": 0,
+    "EffectRadius": 1.6,
+    "EffectSeed": 37,
+    "LifeOpacity": 1.0,
+    "OwnerMarker": 1,
+    "Selected": 1,
+    "SelectionRadius": 1.5,
+    "ChargePower": 0.0,
+    "TailOffset": [0.0, 0.0, 0.0]
   },
   "bindings": {
     "InvViewProj": "inverse_view_projection_rotation",

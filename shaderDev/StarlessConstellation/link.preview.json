@@ -1,55 +1,24 @@
 {
   "shader": "../../src/main/resources/assets/fantasydesire/shaders/core/fd_starless_effect.json",
+  "resourceRoots": ["../../src/main/resources"],
   "target": "screen",
-  "state": {
-    "depthTest": false,
-    "depthWrite": false,
-    "cull": false
-  },
-  "camera": {
-    "yaw": 15,
-    "pitch": 15,
-    "distance": 12,
-    "fov": 60
-  },
-  "textures": {
-    "DepthSampler": "@scene_depth",
-    "AuraSampler": "@white"
-  },
+  "state": {"depthTest": false, "depthWrite": false, "cull": false},
+  "scene": {"terrain": true, "entity": true, "background": true},
+  "camera": {"yaw": 12, "pitch": 12, "distance": 9.2, "fov": 60},
+  "textures": {"DepthSampler": "@scene_depth", "NebulaSampler": "fantasydesire:textures/vfx/starless/starless_nebula_flow.png"},
   "uniforms": {
+    "EffectMode": 2,
     "EffectRadius": 0.12,
     "EffectSeed": 37,
-    "LifeOpacity": 1,
-    "EffectMode": 2,
-    "OwnerMarker": 0,
-    "Selected": 1,
-    "ChargePower": 2,
-    "SlashRight": [
-      0.866,
-      0.5,
-      0
-    ],
-    "SlashUp": [
-      -0.5,
-      0.866,
-      0
-    ],
-    "TailOffset": [
-      5,
-      4,
-      -4
-    ]
+    "LifeOpacity": 1.4,
+    "OwnerMarker": 1,
+    "Selected": 0,
+    "ChargePower": 1.0,
+    "TailOffset": [3.8, 3.8, -2.4]
   },
   "bindings": {
     "InvViewProj": "inverse_view_projection_rotation",
-    "EffectCenter": {
-      "source": "camera_relative",
-      "value": [
-        0,
-        3.5,
-        0
-      ]
-    },
+    "EffectCenter": {"source": "camera_relative", "value": [0.0, 2.2, 0.0]},
     "EffectAge": "seconds"
   }
 }

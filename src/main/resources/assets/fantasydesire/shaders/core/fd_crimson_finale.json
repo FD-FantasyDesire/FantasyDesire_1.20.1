@@ -67,6 +67,14 @@
       "values": [
         1
       ]
+    },
+    {
+      "name": "BloomStrength",
+      "type": "float",
+      "count": 1,
+      "values": [
+        0
+      ]
     }
   ]
 }

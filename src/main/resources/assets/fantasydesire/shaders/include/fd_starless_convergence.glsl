@@ -17,13 +17,14 @@ vec3 seedRotation(vec3 p, float seed) {
     return p;
 }
 vec3 streamColor(float i) {
-    if (i < 0.5) return vec3(0.12, 1.0, 0.82);
-    if (i < 1.5) return vec3(1.0, 0.51, 0.10);
-    if (i < 2.5) return vec3(0.85, 0.24, 0.62);
-    if (i < 3.5) return vec3(0.55, 1.0, 0.18);
-    if (i < 4.5) return vec3(0.17, 0.58, 1.0);
-    if (i < 5.5) return vec3(1.0, 0.25, 0.09);
-    return vec3(0.77, 0.68, 1.0);
+    // 严格锁定无星之夜紫/洋红/冷白星流配色（彻底移除旧彩虹绿/橙/红/青杂色）
+    if (i < 0.5) return vec3(0.478, 0.000, 1.000); // 虚空紫 #7A00FF
+    if (i < 1.5) return vec3(1.000, 0.220, 0.910); // 炽洋红 #FF38E8
+    if (i < 2.5) return vec3(0.680, 0.120, 1.000); // 深紫罗兰
+    if (i < 3.5) return vec3(1.000, 0.480, 1.000); // 亮洋红 #FF7AFF
+    if (i < 4.5) return vec3(0.360, 0.020, 0.880); // 暗虚空紫
+    if (i < 5.5) return vec3(0.920, 0.260, 0.960); // 紫洋红
+    return vec3(0.945, 0.900, 1.000);              // 极少量冷白紫芯
 }
 
 // x=出生时剩余秒数，y=抵达时剩余秒数。每对共享计划，最后一对恰好用尽倒计时。

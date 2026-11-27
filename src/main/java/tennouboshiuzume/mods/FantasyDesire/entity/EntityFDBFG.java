@@ -13,10 +13,8 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
-import tennouboshiuzume.mods.FantasyDesire.particle.TechExplosionParticleOptions;
-import tennouboshiuzume.mods.FantasyDesire.particle.TechExplosionParticleOptions.Variant;
+import tennouboshiuzume.mods.FantasyDesire.network.OrdnanceVfxMessages;
 import tennouboshiuzume.mods.FantasyDesire.utils.FDTargetSelector;
-import tennouboshiuzume.mods.FantasyDesire.utils.ParticleUtils;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -78,7 +76,8 @@ public class EntityFDBFG extends EntityFDEnergyBullet {
                 Vec3 hit = target.position().add(0, target.getBbHeight() / 2.0, 0);
                 long seed = this.getUUID().getLeastSignificantBits() ^ target.getUUID().getMostSignificantBits()
                         ^ ((long) this.tickCount << 32);
-                sendImpactVisual(serverLevel, hit, 0.82f, 9, 0.72f, seed, Variant.TECH);
+                OrdnanceVfxMessages.broadcast(serverLevel, OrdnanceVfxMessages.KIND_BFG_TENDRIL_HIT,
+                        hit, 0.95f, this.getColor() & 0xFFFFFF, seed);
             }
         }
     }
@@ -93,8 +92,8 @@ public class EntityFDBFG extends EntityFDEnergyBullet {
             if (!Float.isFinite(expRadius) || expRadius <= 0)
                 return;
             Vec3 center = this.position();
-            sendImpactVisual(serverLevel, center, 0.92f, 28, expRadius,
-                    this.getUUID().getLeastSignificantBits(), Variant.ARCANE);
+            OrdnanceVfxMessages.broadcast(serverLevel, OrdnanceVfxMessages.KIND_BFG_DETONATION,
+                    center, expRadius, this.getColor() & 0xFFFFFF, this.getUUID().getLeastSignificantBits());
             Entity shooterEntity = this.getShooter();
             List<Entity> excludes = new ArrayList<>();
             excludes.add(this);
@@ -119,16 +118,6 @@ public class EntityFDBFG extends EntityFDEnergyBullet {
                 this.doExplosiveDamage(target, source);
             }
         }
-    }
-
-    private void sendImpactVisual(ServerLevel level, Vec3 center, float alpha, int lifetime, float radius, long seed,
-            Variant variant) {
-        // 粒子参数有独立边界，越界时跳过表现，不影响伤害结算。
-        if (!(radius >= Float.MIN_NORMAL && radius <= TechExplosionParticleOptions.MAX_RADIUS)
-                || !(Math.abs(center.x) <= 3.0E7 && Math.abs(center.y) <= 3.0E7 && Math.abs(center.z) <= 3.0E7)) return;
-        // SlashBlade 投射物保存的是 ARGB，参数粒子只接受 RGB。
-        ParticleUtils.spawnExplosionVisual(level, center,
-                new TechExplosionParticleOptions(this.getColor() & 0xFFFFFF, alpha, lifetime, radius, seed, variant));
     }
 
     @Override

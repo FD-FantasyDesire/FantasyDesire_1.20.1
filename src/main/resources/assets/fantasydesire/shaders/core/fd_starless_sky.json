@@ -12,111 +12,64 @@
     "Position"
   ],
   "samplers": [
-    {
-      "name": "DepthSampler"
-    }
+    { "name": "DepthSampler" },
+    { "name": "RiftSampler" },
+    { "name": "NebulaSampler" }
   ],
   "uniforms": [
-    {
-      "name": "OpeningCenter",
-      "type": "float",
-      "count": 3,
-      "values": [0, 35, 0]
-    },
     {
       "name": "InvViewProj",
       "type": "matrix4x4",
       "count": 16,
-      "values": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "name": "ViewProj",
-      "type": "matrix4x4",
-      "count": 16,
-      "values": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
+      "values": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
     },
     {
       "name": "ScreenSize",
       "type": "float",
       "count": 2,
-      "values": [
-        1,
-        1
-      ]
+      "values": [1, 1]
+    },
+    {
+      "name": "RiftDir",
+      "type": "float",
+      "count": 3,
+      "values": [0, 1, 0]
+    },
+    {
+      "name": "RiftScale",
+      "type": "float",
+      "count": 1,
+      "values": [1.78]
     },
     {
       "name": "EffectAge",
       "type": "float",
       "count": 1,
-      "values": [
-        0
-      ]
+      "values": [2.0]
     },
     {
       "name": "SkyTime",
       "type": "float",
       "count": 1,
-      "values": [
-        0
-      ]
+      "values": [0.0]
     },
     {
-      "name": "LifeOpacity",
+      "name": "SkyStrength",
       "type": "float",
       "count": 1,
-      "values": [
-        1
-      ]
+      "values": [1.0]
     },
     {
       "name": "Seed",
       "type": "float",
       "count": 1,
-      "values": [
-        17
-      ]
+      "values": [17.0]
     },
     {
-      "name": "OpeningRadius",
-      "type": "float",
+      "name": "SkyPass",
+      "type": "int",
       "count": 1,
-      "values": [
-        64
-      ]
+      "values": [0]
     }
   ]
 }

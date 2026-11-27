@@ -1,9 +1,10 @@
 {
   "shader": "../../src/main/resources/assets/fantasydesire/shaders/core/fd_starless_effect.json",
+  "resourceRoots": ["../../src/main/resources"],
   "target": "screen",
   "state": {"depthTest":false,"depthWrite":false,"cull":false},
   "camera": {"yaw":0,"pitch":10,"distance":8,"fov":60},
-  "textures": {"DepthSampler":"@scene_depth","AuraSampler":"@white"},
+  "textures": {"DepthSampler":"@scene_depth","NebulaSampler":"fantasydesire:textures/vfx/starless/starless_nebula_flow.png"},
   "uniforms": {"EffectRadius":1.6,"EffectSeed":37,"LifeOpacity":1,"EffectMode":0,"OwnerMarker":1,"Selected":1},
   "bindings": {
     "InvViewProj":"inverse_view_projection_rotation",

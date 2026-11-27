@@ -45,15 +45,21 @@ import java.util.UUID;
 /**
  * 双子镜像超 SA 客户端渲染协调器：
  * <ul>
- *   <li>{@code AFTER_ENTITIES}：绘制纯视觉玩家半透明皮肤虚影，并在无光影时原地零拷贝绘制天体冲突 VBO；</li>
- *   <li>{@code AFTER_LEVEL}：仅在开启光影包时重放已暂存的天体冲突 VBO，全程零离屏缓冲分配。</li>
+ *   <li>{@code AFTER_ENTITIES}：绘制纯视觉玩家半透明皮肤虚影，采集 32 格内苍穹双星决斗天空盒与世界新月剑气/星爆数据，并在无光影时原地零拷贝绘制；</li>
+ *   <li>{@code AFTER_LEVEL}：仅在开启光影包时重放已暂存的 VBO，全程零离屏缓冲分配。</li>
  * </ul>
  */
 @Mod.EventBusSubscriber(modid = FantasyDesire.MODID, value = Dist.CLIENT)
 public final class TwinBladeMirrorRenderer {
     private static final long SESSION_RETENTION_TICKS = 40L;
+    /** 苍穹双星碰撞演出的客户端内置冷却（80 tick = 4.0 秒），避免高频连斩引爆时双星频繁抽动。 */
+    private static final double SKY_COLLISION_COOLDOWN_TICKS = 80.0D;
+    private static final double SKY_VISIBILITY_RANGE = 32.0D;
+    /** 苍穹冲突双星固定在世界天球恒定方位（仰角约 36°），不随玩家视角、走位或决斗连线方向移动。 */
+    private static final Vec3 FIXED_SKY_ARENA_DIR = new Vec3(-0.46D, 0.58D, -0.67D);
     private static final Map<UUID, TwinBladeMessages.Snapshot> SESSIONS = new HashMap<>();
     private static final List<TwinBladeMessages.Pulse> PULSES = new ArrayList<>();
+    private static final Map<UUID, Double> SKY_COLLISION_START_TICKS = new HashMap<>();
     private static final MultiBufferSource.BufferSource BUFFERS =
             MultiBufferSource.immediate(new BufferBuilder(262144));
     private static ClientLevel currentLevel;
@@ -91,6 +97,18 @@ public final class TwinBladeMirrorRenderer {
                 && pulse.revision() == message.revision())) return;
         if (PULSES.size() >= 128) PULSES.remove(0);
         PULSES.add(message);
+
+        // 仅在叠满众星爆炸（BURST / FINALE）且内置冷却就绪时，从当前精确帧时刻启动平滑苍穹双星碰撞演出
+        if (message.mode() != TwinBladeMessages.Pulse.CLASH) {
+            double nowExact = level.getGameTime() + Minecraft.getInstance().getFrameTime();
+            Double prevStart = SKY_COLLISION_START_TICKS.get(message.castId());
+            if (prevStart == null || nowExact - prevStart >= SKY_COLLISION_COOLDOWN_TICKS) {
+                if (SKY_COLLISION_START_TICKS.size() >= 64) {
+                    SKY_COLLISION_START_TICKS.clear();
+                }
+                SKY_COLLISION_START_TICKS.put(message.castId(), nowExact);
+            }
+        }
     }
 
     private static int pulseLifetime(TwinBladeMessages.Pulse pulse) {
@@ -109,6 +127,7 @@ public final class TwinBladeMirrorRenderer {
         if (level != null) {
             SESSIONS.values().removeIf(session -> level.getGameTime() >= session.expireTick() + SESSION_RETENTION_TICKS);
             PULSES.removeIf(pulse -> level.getGameTime() >= pulse.tick() + pulseLifetime(pulse));
+            SKY_COLLISION_START_TICKS.entrySet().removeIf(e -> level.getGameTime() - e.getValue() > 200.0D);
         }
     }
 
@@ -121,6 +140,7 @@ public final class TwinBladeMirrorRenderer {
         if (currentLevel != level) {
             SESSIONS.clear();
             PULSES.clear();
+            SKY_COLLISION_START_TICKS.clear();
             currentLevel = level;
             TwinBladeDuelVisuals.onShaderReload();
         }
@@ -150,20 +170,36 @@ public final class TwinBladeMirrorRenderer {
         double tick = mc.level.getGameTime() + partial;
         float timeSeconds = (float) ((tick % 24000.0D) / 20.0D);
         Vec3 camera = event.getCamera().getPosition();
+        Vec3 viewerPos = mc.player != null ? mc.player.getPosition(partial) : camera;
         PoseStack pose = event.getPoseStack();
 
+        TwinBladeDuelVisuals.SkyDraw bestSky = null;
         List<TwinBladeDuelVisuals.SessionDraw> sessionDraws = new ArrayList<>();
-        if (normal != null && slim != null && !SESSIONS.isEmpty()) {
+
+        if (!SESSIONS.isEmpty()) {
             try (ShaderRenderScope ignored = new ShaderRenderScope()) {
                 try {
                     int rendered = 0;
                     for (TwinBladeMessages.Snapshot session : SESSIONS.values()) {
-                        if (!session.active() || tick >= session.expireTick()) continue;
-                        if (!(mc.level.getPlayerByUUID(session.owner()) instanceof AbstractClientPlayer owner)
-                                || !owner.isAlive() || owner.isSpectator()) continue;
-                        Vec3 ownerPosition = owner.getPosition(partial);
-                        Vec3 center = resolveSessionCenter(mc.level, session, owner, ownerPosition, partial);
-                        Vec3 feet = TwinBladeMirror.feet(owner, ownerPosition, center);
+                        AbstractClientPlayer owner = mc.level.getPlayerByUUID(session.owner()) instanceof AbstractClientPlayer p
+                                ? p : null;
+                        boolean activeSession = session.active() && tick < session.expireTick()
+                                && owner != null && owner.isAlive() && !owner.isSpectator();
+
+                        Vec3 ownerPos = owner != null ? owner.getPosition(partial) : session.center();
+                        Vec3 center = owner != null
+                                ? resolveSessionCenter(mc.level, session, owner, ownerPos, partial)
+                                : session.center();
+
+                        // 评估周围 32 格内观察玩家的天空盒环境效果（含自然终幕余韵平滑淡出）
+                        TwinBladeDuelVisuals.SkyDraw candidateSky = evaluateSkyForSession(
+                                session, owner, ownerPos, center, viewerPos, tick, timeSeconds, activeSession);
+                        if (candidateSky != null && (bestSky == null || candidateSky.skyStrength() > bestSky.skyStrength())) {
+                            bestSky = candidateSky;
+                        }
+
+                        if (!activeSession || normal == null || slim == null) continue;
+                        Vec3 feet = TwinBladeMirror.feet(owner, ownerPos, center);
                         if (!TwinBladeMirror.valid(feet) || camera.distanceToSqr(feet) > 192.0D * 192.0D) continue;
                         if (++rendered > 16) break;
 
@@ -183,7 +219,7 @@ public final class TwinBladeMirrorRenderer {
                             pose.popPose();
                         }
 
-                        Vec3 ownerCenter = ownerPosition.add(owner.getBoundingBox().getCenter().subtract(owner.position()));
+                        Vec3 ownerCenter = ownerPos.add(owner.getBoundingBox().getCenter().subtract(owner.position()));
                         Vec3 centerRel = center.subtract(camera);
                         Vec3 ownerRel = ownerCenter.subtract(camera);
                         Vec3 duelAxis = TwinBladeDuelVisuals.computeDuelAxis(centerRel, ownerRel);
@@ -221,10 +257,72 @@ public final class TwinBladeMirrorRenderer {
             visiblePulses++;
         }
 
-        if (sessionDraws.isEmpty() && pulseDraws.isEmpty()) return;
+        if (bestSky == null && sessionDraws.isEmpty() && pulseDraws.isEmpty()) return;
         Matrix4f view = new Matrix4f(pose.last().pose());
         Matrix4f projection = new Matrix4f(event.getProjectionMatrix());
-        TwinBladeDuelVisuals.submitOrDefer(mc.level, view, projection, sessionDraws, pulseDraws);
+        TwinBladeDuelVisuals.submitOrDefer(mc.level, view, projection, bestSky, sessionDraws, pulseDraws);
+    }
+
+    /** 计算周围 32 格内玩家可见的苍穹双星决斗参数，并与该会话最新交锋和星爆实时联动。 */
+    private static TwinBladeDuelVisuals.SkyDraw evaluateSkyForSession(
+            TwinBladeMessages.Snapshot session,
+            AbstractClientPlayer owner,
+            Vec3 ownerPos,
+            Vec3 center,
+            Vec3 viewerPos,
+            double tick,
+            float timeSeconds,
+            boolean activeSession) {
+        if (!TwinBladeMirror.valid(center) || !TwinBladeMirror.valid(viewerPos)) return null;
+        double dist = Math.min(viewerPos.distanceTo(center),
+                TwinBladeMirror.valid(ownerPos) ? viewerPos.distanceTo(ownerPos) : Double.MAX_VALUE);
+        if (dist > SKY_VISIBILITY_RANGE) return null;
+
+        float finaleSkyHold = 0.0F;
+        for (int i = PULSES.size() - 1; i >= 0; i--) {
+            TwinBladeMessages.Pulse p = PULSES.get(i);
+            if (!p.castId().equals(session.castId())) continue;
+            float age = (float) (tick - p.tick());
+            if (age >= 0.0F && p.mode() == TwinBladeMessages.Pulse.FINALE && age < 32.0F) {
+                finaleSkyHold = Math.max(finaleSkyHold, 1.0F - smooth01((age - 18.0F) / 14.0F));
+            }
+        }
+
+        float timeEnvelope;
+        if (activeSession) {
+            float fadeIn = smooth01((float) ((tick - session.startTick()) / 9.0D));
+            float fadeOut = smooth01((float) ((session.expireTick() - tick) / 12.0D));
+            timeEnvelope = Math.max(fadeIn * fadeOut, finaleSkyHold);
+        } else {
+            // 非活动快照仅在触发自然终幕爆发后保持短暂余韵淡出；死亡/重施放取消则立即退出。
+            timeEnvelope = finaleSkyHold;
+        }
+        if (timeEnvelope <= 0.002F) return null;
+
+        float rangeFade = 1.0F - smooth01((float) ((dist - (SKY_VISIBILITY_RANGE - 6.0D)) / 6.0D));
+        float skyStrength = rangeFade * timeEnvelope;
+        if (skyStrength <= 0.002F) return null;
+
+        Double collideStart = SKY_COLLISION_START_TICKS.get(session.castId());
+        float collideElapsedSec = -1.0F;
+        if (collideStart != null && tick >= collideStart) {
+            float elapsed = (float) ((tick - collideStart) / 20.0D);
+            if (elapsed < 1.95F) {
+                collideElapsedSec = elapsed;
+            }
+        }
+
+        float seed = TwinBladeDuelVisuals.computeSeed(session.castId().getLeastSignificantBits(), 3);
+        float monotonicSec = (float) (Math.max(0.0D, tick - session.startTick()) / 20.0D);
+
+        return new TwinBladeDuelVisuals.SkyDraw(
+                FIXED_SKY_ARENA_DIR, monotonicSec + (timeSeconds * 0.0F), skyStrength,
+                session.charge(), collideElapsedSec, seed);
+    }
+
+    private static float smooth01(float x) {
+        float t = Mth.clamp(x, 0.0F, 1.0F);
+        return t * t * (3.0F - 2.0F * t);
     }
 
     private static Vec3 resolveSessionCenter(ClientLevel level, TwinBladeMessages.Snapshot session,

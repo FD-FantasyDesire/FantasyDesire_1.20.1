@@ -44,6 +44,8 @@ public class FDShaderHandler {
 
     /** BFG 敌人连接桥的自定义核心着色器实例 */
     private static ShaderInstance bfgBridgeShader;
+    /** RefinedMissile 科幻聚能微导弹爆炸着色器实例 */
+    private static ShaderInstance missileBlastShader;
     private static ShaderInstance bladeRiftShader;
     private static ShaderInstance cosmicCleaveShader;
     private static ShaderInstance cosmicCleaveCoverageShader;
@@ -61,6 +63,7 @@ public class FDShaderHandler {
     public static ShaderInstance getGlacierShockShader() { return glacierShockShader; }
     public static ShaderInstance getGlacierMistShader() { return glacierMistShader; }
     private static ShaderInstance voidFlameShader;
+    private static ShaderInstance voidFlameAuraShader;
     private static ShaderInstance shinShader;
     private static ShaderInstance starlessEffectShader;
     private static ShaderInstance starlessImpactShader;
@@ -70,9 +73,13 @@ public class FDShaderHandler {
     private static boolean starlessEffectShaderLoaded;
     private static ShaderInstance twinDuelShader;
     private static ShaderInstance twinCelestialShader;
+    private static ShaderInstance twinSkyShader;
     private static ShaderInstance smartPistolChassisShader;
     private static ShaderInstance smartPistolFxShader;
+    private static ShaderInstance crimsonSkyShader;
+    private static ShaderInstance crimsonSolidShader;
     private static ShaderInstance crimsonGardenShader;
+    private static ShaderInstance crimsonBloomShader;
     private static ShaderInstance crimsonFinaleShader;
     private static ShaderInstance crimsonGroundShader;
     private static ShaderInstance pureSnowPrismShader;
@@ -109,8 +116,14 @@ public class FDShaderHandler {
                 && pureSnowFlareShader != null
                 && pureSnowSkyShader != null;
     }
+    public static ShaderInstance getCrimsonSkyShader() { return crimsonSkyShader; }
+    public static boolean isCrimsonSkyShaderLoaded() { return crimsonSkyShader != null; }
+    public static ShaderInstance getCrimsonSolidShader() { return crimsonSolidShader; }
+    public static boolean isCrimsonSolidShaderLoaded() { return crimsonSolidShader != null; }
     public static ShaderInstance getCrimsonGardenShader() { return crimsonGardenShader; }
     public static boolean isCrimsonGardenShaderLoaded() { return crimsonGardenShader != null; }
+    public static ShaderInstance getCrimsonBloomShader() { return crimsonBloomShader; }
+    public static boolean isCrimsonBloomShaderLoaded() { return crimsonBloomShader != null; }
     public static ShaderInstance getCrimsonFinaleShader() { return crimsonFinaleShader; }
     public static boolean isCrimsonFinaleShaderLoaded() { return crimsonFinaleShader != null; }
     public static ShaderInstance getCrimsonGroundShader() { return crimsonGroundShader; }
@@ -133,6 +146,7 @@ public class FDShaderHandler {
     private static boolean frostFieldShaderLoaded = false;
     private static boolean frostCrystalShaderLoaded = false;
     private static boolean voidFlameShaderLoaded = false;
+    private static boolean voidFlameAuraShaderLoaded = false;
     private static boolean shinShaderLoaded = false;
 
     public static void register(IEventBus modEventBus) {
@@ -151,6 +165,14 @@ public class FDShaderHandler {
 
     public static ShaderInstance getBfgBridgeShader() {
         return bfgBridgeShader;
+    }
+
+    public static ShaderInstance getMissileBlastShader() {
+        return missileBlastShader;
+    }
+
+    public static boolean isMissileBlastShaderLoaded() {
+        return missileBlastShader != null;
     }
 
     public static ShaderInstance getBladeRiftShader() {
@@ -173,10 +195,13 @@ public class FDShaderHandler {
         return smartPistolChassisShader != null && smartPistolFxShader != null;
     }
 
+    public static ShaderInstance getTwinSkyShader() { return twinSkyShader; }
+
     public static boolean isTwinDuelShaderLoaded() {
         return twinDuelShaderLoaded
                 && twinDuelShader != null
-                && twinCelestialShader != null;
+                && twinCelestialShader != null
+                && twinSkyShader != null;
     }
 
     public static ShaderInstance getStarlessSkyShader() {
@@ -249,6 +274,14 @@ public class FDShaderHandler {
 
     public static ShaderInstance getVoidFlameShader() {
         return voidFlameShader;
+    }
+
+    public static ShaderInstance getVoidFlameAuraShader() {
+        return voidFlameAuraShader;
+    }
+
+    public static boolean isVoidFlameAuraShaderLoaded() {
+        return voidFlameAuraShaderLoaded && voidFlameAuraShader != null;
     }
 
     public static ShaderInstance getShinShader() {
@@ -404,10 +437,20 @@ public class FDShaderHandler {
                     FantasyDesire.prefix("fd_sealed_fate_judgment"), DefaultVertexFormat.POSITION_TEX);
             FDShaderCompat.registerShader(event, judgment, FDShaderCompat.Pass.POST_WORLD, loaded -> sealedFateJudgmentShader = loaded);
         } catch (IOException error) { System.err.println("[FantasyDesire] 尘封天命终审着色器加载失败: " + error); }
+        crimsonSkyShader = null;
+        crimsonSolidShader = null;
         crimsonGardenShader = null;
+        crimsonBloomShader = null;
         crimsonFinaleShader = null;
         crimsonGroundShader = null;
         tennouboshiuzume.mods.FantasyDesire.client.renderer.CrimsonGardenRenderer.onShaderReload();
+        try {
+            ShaderInstance sky = new ShaderInstance(event.getResourceProvider(),
+                    FantasyDesire.prefix("fd_crimson_sky"), DefaultVertexFormat.POSITION_TEX);
+            FDShaderCompat.registerShader(event, sky, FDShaderCompat.Pass.POST_WORLD, loaded -> crimsonSkyShader = loaded);
+        } catch (java.io.IOException error) {
+            System.err.println("[FantasyDesire] 永恒庭院血月天空盒着色器加载失败: " + error);
+        }
         try {
             ShaderInstance ground = new ShaderInstance(event.getResourceProvider(),
                     FantasyDesire.prefix("fd_crimson_ground"), DefaultVertexFormat.POSITION_TEX);
@@ -416,22 +459,33 @@ public class FDShaderHandler {
             System.err.println("[FantasyDesire] 永恒庭院地面投影加载失败: " + error);
         }
         try {
+            ShaderInstance solid = new ShaderInstance(event.getResourceProvider(),
+                    FantasyDesire.prefix("fd_crimson_solid"), DefaultVertexFormat.POSITION_TEX_COLOR_NORMAL);
+            FDShaderCompat.registerShader(event, solid, FDShaderCompat.Pass.POST_WORLD, loaded -> crimsonSolidShader = loaded);
+        } catch (java.io.IOException error) {
+            System.err.println("[FantasyDesire] 永恒庭院实体暗核着色器加载失败: " + error);
+        }
+        try {
+            ShaderInstance garden = new ShaderInstance(event.getResourceProvider(),
+                    FantasyDesire.prefix("fd_crimson_garden"), DefaultVertexFormat.POSITION_TEX_COLOR_NORMAL);
+            FDShaderCompat.registerShader(event, garden, FDShaderCompat.Pass.POST_WORLD, loaded -> crimsonGardenShader = loaded);
+        } catch (java.io.IOException error) {
+            System.err.println("[FantasyDesire] 永恒庭院着色器加载失败: " + error);
+        }
+        try {
+            ShaderInstance bloom = new ShaderInstance(event.getResourceProvider(),
+                    FantasyDesire.prefix("fd_crimson_bloom"), DefaultVertexFormat.POSITION_TEX);
+            FDShaderCompat.registerShader(event, bloom, FDShaderCompat.Pass.POST_WORLD, loaded -> crimsonBloomShader = loaded);
+        } catch (java.io.IOException error) {
+            System.err.println("[FantasyDesire] 永恒庭院辉光着色器加载失败: " + error);
+        }
+        try {
             ShaderInstance finale = new ShaderInstance(event.getResourceProvider(),
                     FantasyDesire.prefix("fd_crimson_finale"), DefaultVertexFormat.POSITION_TEX);
             FDShaderCompat.registerShader(event, finale, FDShaderCompat.Pass.POST_WORLD, loaded -> crimsonFinaleShader = loaded);
         } catch (java.io.IOException error) {
             System.err.println("[FantasyDesire] 永恒庭院终幕滤镜加载失败: " + error);
         }
-        try {
-            ShaderInstance garden = new ShaderInstance(event.getResourceProvider(),
-                    new ResourceLocation(FantasyDesire.MODID, "fd_crimson_garden"), DefaultVertexFormat.POSITION_TEX_COLOR_NORMAL);
-            FDShaderCompat.registerShader(event, garden, FDShaderCompat.Pass.DEFERRED_WORLD, loaded -> crimsonGardenShader = loaded);
-        } catch (java.io.IOException error) {
-            System.err.println("[FantasyDesire] 永恒庭院着色器加载失败: " + error);
-        }
-        twinDuelShader = null;
-        twinCelestialShader = null;
-        twinDuelShaderLoaded = false;
         smartPistolChassisShader = null;
         smartPistolFxShader = null;
         tennouboshiuzume.mods.FantasyDesire.client.renderer.SmartPistolExoRenderer.onShaderReload();
@@ -451,7 +505,19 @@ public class FDShaderHandler {
         } catch (IOException exception) {
             System.err.println("[FantasyDesire] SmartPistol 外骨骼战术特效着色器加载失败：" + exception.getMessage());
         }
+        twinDuelShader = null;
+        twinCelestialShader = null;
+        twinSkyShader = null;
+        twinDuelShaderLoaded = false;
         tennouboshiuzume.mods.FantasyDesire.client.renderer.TwinBladeDuelVisuals.onShaderReload();
+        try {
+            ShaderInstance sky = new ShaderInstance(event.getResourceProvider(),
+                    FantasyDesire.prefix("fd_twin_sky"), DefaultVertexFormat.POSITION_TEX);
+            FDShaderCompat.registerShader(event, sky, FDShaderCompat.Pass.POST_WORLD,
+                    loaded -> twinSkyShader = loaded);
+        } catch (IOException exception) {
+            System.err.println("[FantasyDesire] 双子苍穹星辰着色器加载失败：" + exception.getMessage());
+        }
         try {
             ShaderInstance celestial = new ShaderInstance(event.getResourceProvider(),
                     FantasyDesire.prefix("fd_twin_celestial"), DefaultVertexFormat.POSITION_TEX_COLOR_NORMAL);
@@ -604,25 +670,34 @@ public class FDShaderHandler {
             crossFlashShaderLoaded = false;
         }
 
+        tennouboshiuzume.mods.FantasyDesire.client.renderer.BfgAndMissileVfxRenderer.onShaderReload();
+        bfgCoronaShader = null;
+        bfgCoronaShaderLoaded = false;
+        missileBlastShader = null;
         try {
             ShaderInstance shader = new ShaderInstance(
                     event.getResourceProvider(),
-                    new ResourceLocation(FantasyDesire.MODID, "fd_bfg_corona"),
-                    DefaultVertexFormat.POSITION_COLOR_TEX);
-            FDShaderCompat.registerShader(event, shader, FDShaderCompat.Pass.DEFERRED_WORLD, shaderInstance -> {
+                    FantasyDesire.prefix("fd_bfg_corona"),
+                    DefaultVertexFormat.POSITION_TEX_COLOR_NORMAL);
+            FDShaderCompat.registerShader(event, shader, FDShaderCompat.Pass.POST_WORLD, shaderInstance -> {
                 bfgCoronaShader = shaderInstance;
                 bfgCoronaShaderLoaded = true;
-                // System.out.println(
-                // "[FantasyDesire] BFG corona plasma shader loaded successfully:
-                // fantasydesire:fd_bfg_corona");
             });
         } catch (IOException e) {
-            // System.err.println("[FantasyDesire] ===== CRITICAL: Failed to register BFG
-            // corona plasma shader! =====");
-            // System.err.println("[FantasyDesire] Error: " + e.getMessage());
-            e.printStackTrace();
+            System.err.println("[FantasyDesire] BFG-9000 电浆着色器加载失败: " + e.getMessage());
             bfgCoronaShader = null;
             bfgCoronaShaderLoaded = false;
+        }
+        try {
+            ShaderInstance missile = new ShaderInstance(
+                    event.getResourceProvider(),
+                    FantasyDesire.prefix("fd_missile_blast"),
+                    DefaultVertexFormat.POSITION_TEX_COLOR_NORMAL);
+            FDShaderCompat.registerShader(event, missile, FDShaderCompat.Pass.POST_WORLD,
+                    loaded -> missileBlastShader = loaded);
+        } catch (IOException e) {
+            System.err.println("[FantasyDesire] RefinedMissile 聚能爆炸着色器加载失败: " + e.getMessage());
+            missileBlastShader = null;
         }
 
         try {
@@ -692,6 +767,11 @@ public class FDShaderHandler {
             frostCrystalShaderLoaded = false;
         }
 
+        tennouboshiuzume.mods.FantasyDesire.client.renderer.VoidFlameRenderer.onShaderReload();
+        voidFlameShader = null;
+        voidFlameShaderLoaded = false;
+        voidFlameAuraShader = null;
+        voidFlameAuraShaderLoaded = false;
         try {
             ShaderInstance shader = new ShaderInstance(event.getResourceProvider(),
                     new ResourceLocation(FantasyDesire.MODID, "fd_void_flame"), DefaultVertexFormat.NEW_ENTITY);
@@ -704,6 +784,18 @@ public class FDShaderHandler {
             System.err.println("[FantasyDesire] Failed to register void flame surface shader: " + e.getMessage());
             voidFlameShader = null;
             voidFlameShaderLoaded = false;
+        }
+        try {
+            ShaderInstance aura = new ShaderInstance(event.getResourceProvider(),
+                    FantasyDesire.prefix("fd_void_flame_aura"), DefaultVertexFormat.POSITION_TEX_COLOR_NORMAL);
+            FDShaderCompat.registerShader(event, aura, FDShaderCompat.Pass.POST_WORLD, loaded -> {
+                voidFlameAuraShader = loaded;
+                voidFlameAuraShaderLoaded = true;
+            });
+        } catch (IOException e) {
+            System.err.println("[FantasyDesire] Failed to register void flame enveloping aura shader: " + e.getMessage());
+            voidFlameAuraShader = null;
+            voidFlameAuraShaderLoaded = false;
         }
     }
 }

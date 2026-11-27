@@ -51,7 +51,7 @@ void main() {
         }
 
         if (role < 0.44) {
-            // 双生互绕伴星核（纯解析照明，0 次纹理采样！）
+            // 双生互绕伴星核
             bool isOrionTwin = role > 0.30;
             float tipHot = vColor.b;
             float fresnel = pow(1.0 - absNdotV, 2.2);
@@ -64,11 +64,10 @@ void main() {
         }
 
         if (role < 0.75) {
-            // ±32° 双星共轨旋臂环带（仅 1 次 CoronaSampler 采样）
+            // ±32° 双星共轨旋臂环带（恒定流速防 Charge 跳变）
             bool isOrionRing = role > 0.58;
             float flowDir = isOrionRing ? -1.0 : 1.0;
-            float speed = 0.30 + 0.42 * Charge;
-            vec4 corona = texture(CoronaSampler, vec2(vUV.x * 2.0 + flowDir * TimeSeconds * speed, clamp(vUV.y, 0.02, 0.98)));
+            vec4 corona = texture(CoronaSampler, vec2(vUV.x * 2.0 + flowDir * TimeSeconds * 0.48, clamp(vUV.y, 0.02, 0.98)));
             float mask = sin(clamp(vUV.y, 0.0, 1.0) * TWIN_PI) * mix(0.55, 1.0, corona.a);
             if (mask < 0.005) discard;
 
@@ -85,9 +84,9 @@ void main() {
         }
 
         if (role < 0.90) {
-            // 4 枚立体八面众星星钻（0 次纹理采样！）
-            int slot = clamp(int(floor(vColor.g * 4.0)), 0, 3);
-            bool isOrionStar = (slot == 1 || slot == 3);
+            // 6 枚立体八面众星星钻（slot=0,2,4 天狼亮青 3 颗；slot=1,3,5 猎户电品红 3 颗）
+            int slot = clamp(int(floor(vColor.g * 6.0)), 0, 5);
+            bool isOrionStar = ((slot % 2) == 1);
             float lit = vPhaseData;
             float tip = vColor.b;
             float fresnel = pow(1.0 - absNdotV, 2.2);
@@ -95,41 +94,45 @@ void main() {
             vec3 dormantBase = isOrionStar ? ORION_HORIZON_SHADOW : SIRIUS_ABYSS_BLUE;
             vec3 dormantRim  = (isOrionStar ? ORION_DEEP_CRIMSON : SIRIUS_ION_BLUE) * (fresnel * 0.55);
             vec3 activeCol   = isOrionStar
-                ? orionGravityRamp(0.55 + tip * 0.65 + fresnel * 0.35)
+                ? orionGravityRamp(0.56 + tip * 0.65 + fresnel * 0.35)
                 : siriusCoronaRamp(0.58 + tip * 0.68 + fresnel * 0.35);
             activeCol += SIRIUS_SOLAR_WHITE * pow(tip, 2.2) * 0.55;
 
-            float alpha = mix(0.72, 0.92, lit) * Strength;
+            float alpha = mix(0.70, 0.92, lit) * Strength;
             vec3 basePart = mix(dormantBase, activeCol * 0.65, lit);
-            vec3 emPart = mix(dormantRim, activeCol * 0.65, lit) * Strength;
+            vec3 emPart = mix(dormantRim, activeCol * 0.68, lit) * Strength;
             fragColor = composePremultiplied(basePart, alpha, emPart);
             return;
         }
 
-        // 4 枚众星点亮时的正交夫琅禾费星针翼（仅 1 次 StarSampler 采样）
-        int slot = clamp(int(floor(vColor.g * 4.0)), 0, 3);
-        bool isOrionStar = (slot == 1 || slot == 3);
+        // 6 枚众星点亮时的正交夫琅禾费星针翼（平滑三次方边界羽化，零圆形裁剪边）
+        int slot = clamp(int(floor(vColor.g * 6.0)), 0, 5);
+        bool isOrionStar = ((slot % 2) == 1);
+        vec2 pWing = vUV * 2.0 - 1.0;
+        float wingPad = pow(clamp(1.0 - dot(pWing, pWing), 0.0, 1.0), 2.4);
+        if (wingPad <= 0.002) discard;
         vec4 starTex = texture(StarSampler, clamp(vUV, vec2(0.01), vec2(0.99)));
-        if (starTex.a < 0.005) discard;
         vec3 spikeTint = isOrionStar ? ORION_PULSE_MAGENTA : SIRIUS_CORONA_CYAN;
-        vec3 em = (spikeTint * (starTex.r * 1.30) + SIRIUS_SOLAR_WHITE * (starTex.b * 0.95)) * (vPhaseData * Strength * 0.88);
+        vec3 em = (spikeTint * (starTex.r * 1.35) + SIRIUS_SOLAR_WHITE * (starTex.b * 0.95)) * (wingPad * vPhaseData * Strength * 0.92);
         if (max(em.r, max(em.g, em.b)) < 0.002) discard;
         fragColor = vec4(celestialRollOff(em), 0.0);
         return;
     }
 
     // =========================================================================
-    // SubMode 1: CLASH 对冲交锋 —— 两束三维立体新月剑气相向碰撞！（仅 1 次纹理采样）
+    // SubMode 1: CLASH 对冲交锋 —— 两束三维立体新月剑气相向碰撞！
     // =========================================================================
     if (vSubMode == 1) {
         if (vColor.r >= 0.88) {
-            // 两弯新月弓背切点碰撞处的精锐切线激波光缝
+            // 两弯新月弓背切点碰撞处的精锐切线激波光缝（平滑径向羽化，消除任何边缘裁剪痕迹）
+            vec2 pSeam = vUV * 2.0 - 1.0;
+            float seamPad = pow(clamp(1.0 - dot(pSeam, pSeam), 0.0, 1.0), 2.6);
+            if (seamPad <= 0.002) discard;
             vec4 starTex = texture(StarSampler, clamp(vUV, vec2(0.01), vec2(0.99)));
-            if (starTex.a < 0.005) discard;
-            float flashGain = vPhaseData * Strength * 0.82;
+            float flashGain = vPhaseData * seamPad * Strength * 0.85;
             float spike = pow(starTex.r, 1.35);
-            vec3 em = SIRIUS_SOLAR_WHITE * (spike * 1.30 + pow(starTex.b, 2.8) * 0.65)
-                    + mix(SIRIUS_CORONA_CYAN, ORION_PULSE_MAGENTA, clamp(vUV.x, 0.0, 1.0)) * (spike * 0.65 + starTex.g * 0.55)
+            vec3 em = SIRIUS_SOLAR_WHITE * (spike * 1.35 + pow(starTex.b, 2.8) * 0.65)
+                    + mix(SIRIUS_CORONA_CYAN, ORION_PULSE_MAGENTA, clamp(vUV.x, 0.0, 1.0)) * (spike * 0.68 + starTex.g * 0.50)
                     + CELESTIAL_CLASH_GOLD * (pow(starTex.b, 3.0) * 0.40);
             em *= flashGain;
             if (max(em.r, max(em.g, em.b)) < 0.002) discard;

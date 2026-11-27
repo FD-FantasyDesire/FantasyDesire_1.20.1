@@ -1,0 +1,27 @@
+{
+  "blend": {
+    "func": "add",
+    "srcrgb": "one",
+    "dstrgb": "1-srcalpha",
+    "srcalpha": "one",
+    "dstalpha": "1-srcalpha"
+  },
+  "vertex": "fantasydesire:fd_twin_sky",
+  "fragment": "fantasydesire:fd_twin_sky",
+  "attributes": ["Position", "UV0"],
+  "samplers": [
+    { "name": "NebulaSampler" },
+    { "name": "BladeArcSampler" },
+    { "name": "StarSampler" }
+  ],
+  "uniforms": [
+    { "name": "ModelViewMat", "type": "matrix4x4", "count": 16, "values": [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1] },
+    { "name": "ProjMat", "type": "matrix4x4", "count": 16, "values": [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1] },
+    { "name": "ArenaDir", "type": "float", "count": 3, "values": [-0.49, 0.35, -0.80] },
+    { "name": "TimeSeconds", "type": "float", "count": 1, "values": [0.0] },
+    { "name": "SkyStrength", "type": "float", "count": 1, "values": [1.0] },
+    { "name": "Charge", "type": "float", "count": 1, "values": [1.0] },
+    { "name": "CollideElapsedSec", "type": "float", "count": 1, "values": [-1.0] },
+    { "name": "Seed", "type": "float", "count": 1, "values": [7.0] }
+  ]
+}

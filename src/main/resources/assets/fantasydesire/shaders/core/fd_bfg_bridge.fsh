@@ -1,4 +1,7 @@
 #version 150
+#moj_import <fantasydesire:fd_bfg_common.glsl>
+
+uniform sampler2D TendrilSampler; // bfg_tendril_atlas.png
 
 in vec4 vertexColor;
 in vec2 texCoord0;
@@ -8,52 +11,59 @@ uniform float Distance; // 格
 uniform vec4 FlowColor;
 out vec4 fragColor;
 
-float profile(float offset, float width) {
-    float aa = clamp(fwidth(offset) * 0.62, 0.018, 0.24);
-    return 1.0 - smoothstep(max(0.0, width - aa), width + aa, abs(offset));
-}
-
-float knot(float n) {
-    return fract(sin(n * 127.1 + Phase * 13.7) * 43758.5453);
-}
-
-float zigzag(float x) {
-    float i = floor(x);
-    return mix(knot(i), knot(i + 1.0), fract(x)) * 2.0 - 1.0;
-}
-
 void main() {
     float u = texCoord0.x;
-    float layer = floor(texCoord0.y * 0.5);
-    float across = (texCoord0.y - layer * 2.0) * 2.0 - 1.0;
-    float travel = u * Distance;
-    float envelope = 1.0 - smoothstep(0.73, 1.0, abs(across));
-    float pulse = pow(0.5 + 0.5 * sin(travel * 2.4 - Time * 22.0 + Phase), 5.0);
-    vec3 tint = FlowColor.rgb;
-    vec3 energy;
+    float layer = floor(texCoord0.y * 0.5); // 0=主干亚金电浆触须, 1/2=双股伴随分叉高压电弧
+    float localV = clamp(texCoord0.y - layer * 2.0, 0.0, 1.0);
+    float across = localV * 2.0 - 1.0;
+
+    vec3 tint = bfgDoomTint(FlowColor.rgb);
+    vec3 darkCol = bfgDarkAnchor(tint);
+    vec3 midCol = bfgMidPlasma(tint);
+    vec3 hotCol = bfgHotCore(tint);
+
+    float travel = u * max(Distance, 0.5);
+    // 每 0.055s 跳帧切换 4 条烘焙高频锯齿闪电带，完美还原 DOOM 2016/Eternal 抽打触须张力！
+    float snap = floor(Time * (16.0 + layer * 5.0) + Phase * 3.1);
+    float band = mod(floor(bfgHash(snap + layer * 19.0) * 4.0) + layer, 4.0);
+    float texV = (band + mix(0.04, 0.96, localV)) * 0.25;
+    float scrollU = travel * (0.24 + 0.08 * layer) - Time * (2.8 + 1.1 * layer) + Phase * 0.37;
+
+    vec4 td = texture(TendrilSampler, vec2(scrollU, texV));
+    float bolt = td.r;
+    float forks = td.g;
+    float halo = td.b;
+    float darkEdge = td.a;
+
+    // 沿主干奔向目标的高压电流脉冲包 + 球核出口/敌人受击端双高爆闪点！
+    float pulse = pow(0.5 + 0.5 * sin(travel * 2.1 - Time * 26.0 + Phase), 4.0);
+    float rootBoost = 1.0 - smoothstep(0.0, 0.16, u);
+    float tipBoost = smoothstep(0.84, 1.0, u);
+    float edgeEnv = 1.0 - smoothstep(0.80, 1.0, abs(across));
+
     if (layer < 0.5) {
-        // 连续的实体电浆，弯曲来自几何；只让内部亮度向目标输运。
-        float tip = smoothstep(0.92, 1.0, u);
-        float body = profile(across, 0.29 + tip * 0.13);
-        float halo = 1.0 - smoothstep(0.0, 0.89, abs(across));
-        float white = profile(across, 0.102 + 0.07 * tip);
-        energy = tint * (body * (1.08 + 0.28 * pulse) + halo * 0.48)
-                + mix(tint, vec3(1.0), 0.44) * white * (0.31 + 0.54 * pulse + 0.39 * tip);
+        // 主干高压亚金触须：深墨绿预乘暗缘 + 极炽白核心闪电 + 分叉放电毛刺！
+        float coreCenter = exp(-across * across * 14.0) * (0.45 + 0.55 * pulse + 0.85 * tipBoost + 0.55 * rootBoost);
+        float aDark = darkEdge * 0.52 * edgeEnv * FlowColor.a * vertexColor.a;
+        vec3 col = darkCol * aDark
+                 + midCol * (halo * 1.15 + forks * 1.55 + bolt * 1.45 + coreCenter * 0.85) * (0.85 + 0.45 * pulse)
+                 + hotCol * (bolt * 1.95 + coreCenter * 1.25 + forks * 0.75);
+        col *= edgeEnv * vertexColor.rgb * FlowColor.a;
+        if (max(max(col.r, col.g), col.b) < 0.008 && aDark < 0.008) discard;
+        fragColor = vec4(bfgRollOff(col), clamp(aDark, 0.0, 0.62));
     } else {
-        // 保留旧桥的折线和流动脉冲，但两条细弧现在沿同一根主束的绕线几何前进。
-        float track = travel * (0.68 + 0.12 * layer) - Time * (4.3 + 0.9 * layer) + Phase;
-        float packet = fract(track);
-        float gate = smoothstep(0.05, 0.21, packet) * (1.0 - smoothstep(0.56, 0.98, packet));
-        gate *= mix(0.55, 1.0, knot(floor(track) + 31.0 * layer));
-        float kink = zigzag(travel * 3.8 - Time * 10.0 + layer * 17.0) * 0.34 * sin(u * 3.14159265);
-        float line = profile(across - kink, 0.168);
-        float halo = profile(across - kink, 0.51);
-        float coreFlash = (1.0 - smoothstep(0.0, 0.16, u)) * (0.25 + pulse * 0.35);
-        energy = (mix(tint, vec3(1.0), 0.86) * line * 1.62 + tint * halo * 0.37)
-                * (gate * (0.91 + 0.26 * pulse) + coreFlash);
+        // 伴随主干缠绕的双股分叉高压细弧：高速脉冲门控抽打，绝不呆板！
+        float track = travel * (0.55 + 0.14 * layer) - Time * (5.2 + 1.2 * layer) + Phase;
+        float pkt = fract(track);
+        float gate = smoothstep(0.04, 0.18, pkt) * (1.0 - smoothstep(0.58, 0.96, pkt));
+        gate = max(gate, (rootBoost + tipBoost) * 0.65);
+
+        float aDark = darkEdge * 0.34 * gate * edgeEnv * FlowColor.a * vertexColor.a;
+        vec3 col = darkCol * aDark
+                 + (midCol * (halo * 0.95 + forks * 1.50 + bolt * 1.25) + hotCol * (bolt * 1.90 + forks * 0.85))
+                   * gate * (0.85 + 0.35 * pulse);
+        col *= edgeEnv * vertexColor.rgb * FlowColor.a;
+        if (max(max(col.r, col.g), col.b) < 0.008 && aDark < 0.008) discard;
+        fragColor = vec4(bfgRollOff(col), clamp(aDark, 0.0, 0.42));
     }
-    float brightness = max(max(energy.r, energy.g), energy.b);
-    if (brightness * envelope < 0.006) discard;
-    fragColor = vec4((energy / brightness) * vertexColor.rgb,
-                     (1.0 - exp(-brightness)) * envelope * FlowColor.a * vertexColor.a);
 }

@@ -8,6 +8,7 @@ import com.mojang.blaze3d.vertex.*;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.ShaderInstance;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
@@ -27,6 +28,7 @@ import tennouboshiuzume.mods.FantasyDesire.FantasyDesire;
 import tennouboshiuzume.mods.FantasyDesire.client.FDShaderHandler;
 import tennouboshiuzume.mods.FantasyDesire.client.compat.ShaderPackCompat;
 import tennouboshiuzume.mods.FantasyDesire.client.compat.ShaderRenderScope;
+import tennouboshiuzume.mods.FantasyDesire.mixin.client.BlendModeAccessor;
 import tennouboshiuzume.mods.FantasyDesire.network.FDNetwork;
 import tennouboshiuzume.mods.FantasyDesire.network.StarlessMessages;
 import tennouboshiuzume.mods.FantasyDesire.slasharts.StarlessStar;
@@ -35,23 +37,48 @@ import tennouboshiuzume.mods.FantasyDesire.specialeffects.effects.starlessnight.
 
 import java.util.*;
 
-/** 星空在粒子前写入世界深度，星座特效在 AFTER_LEVEL 独立合成；owner 的墙后交互提示单独显示。 */
+/**
+ * 无星之夜星座与 32 格圆柱体领域天空盒渲染器：
+ * <ul>
+ *   <li>无光影 Fancy/Fast：于 {@code AFTER_SKY} 绘制天穹本体（{@code SkyPass=1}，配合 {@code LevelRendererCloudsMixin} 平滑淡出白云，
+ *       使方块实体、水体/染色玻璃、虚空焰火冠与粒子自然处于天穹之前），再于 {@code AFTER_TRANSLUCENT_BLOCKS}（方块实体与半透明水体之后、
+ *       粒子之前）对远景地形/箱子/水体叠合深紫薄雾（{@code SkyPass=2}）；</li>
+ *   <li>无光影 Fabulous：因半透明水体在 {@code AFTER_TRANSLUCENT_BLOCKS} 仍位于 {@code translucentTarget}，
+ *       于 {@code AFTER_PARTICLES} 采集含水体与箱子的 {@code translucentTarget} 深度，在 {@code transparencyChain.process()} 合成完成后的
+ *       {@code AFTER_LEVEL} 叠合 {@code SkyPass=2} 远景紫雾（跳过天空/粒子/火冠）；</li>
+ *   <li>光影包模式：于 {@code AFTER_LEVEL} 按 {@code SkyPass=0} 统一合成天穹、远景紫雾与星座特效。</li>
+ * </ul>
+ */
 @Mod.EventBusSubscriber(modid = FantasyDesire.MODID, value = Dist.CLIENT)
 public final class StarlessConstellationRenderer {
+    private static final double SKY_CYLINDER_RADIUS = 32.0D;
+    private static final double SKY_CYLINDER_INNER = 22.0D;
+    private static final ResourceLocation SKY_RIFT_TEX =
+            FantasyDesire.prefix("textures/vfx/starless/starless_sky_rift.png");
+    private static final ResourceLocation SKY_NEBULA_TEX =
+            FantasyDesire.prefix("textures/vfx/starless/starless_nebula_flow.png");
     private static final Map<UUID, StarlessMessages.Snapshot> SESSIONS = new HashMap<>();
     private static final List<Burst> BURSTS = new ArrayList<>();
     private static final Map<Activation, Long> ACTIVATIONS = new HashMap<>();
     private static ClientLevel currentLevel;
     private static RenderTarget depthCopy;
-    private static RenderTarget cloudTarget;
     private static RenderTarget sceneCopy;
     private static VertexBuffer quad;
+    private static boolean skyTexturesPrepared;
+    private static boolean skyDrawnThisFrame;
+    private static boolean fogDrawnThisFrame;
+    private static float activeSkyStrength;
     private static Frame pending;
     private static UUID selectedCast;
     private static int selectedStar = -1;
     private static long lastHint;
 
     private StarlessConstellationRenderer() { }
+
+    /** 供云层 Mixin 查询当前帧无星之夜 32 格领域天穹强度，平滑淡出/隐藏原版方块白云。 */
+    public static float currentSkyStrength() {
+        return activeSkyStrength;
+    }
 
     public static void accept(StarlessMessages.Snapshot message) {
         Minecraft mc = Minecraft.getInstance();
@@ -165,46 +192,92 @@ public final class StarlessConstellationRenderer {
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onRender(RenderLevelStageEvent event) {
-        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_ENTITIES
+        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_SKY
+                && event.getStage() != RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS
                 && event.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES
-                && event.getStage() != RenderLevelStageEvent.Stage.AFTER_LEVEL || ShaderPackCompat.isRenderingShadowPass())
+                && event.getStage() != RenderLevelStageEvent.Stage.AFTER_LEVEL
+                || ShaderPackCompat.isRenderingShadowPass())
             return;
         Minecraft mc = Minecraft.getInstance();
         changeLevel(mc.level);
         if (mc.level == null || !FDShaderHandler.isStarlessEffectShaderLoaded()) {
+            activeSkyStrength = 0.0F;
+            skyDrawnThisFrame = false;
+            fogDrawnThisFrame = false;
             pending = null;
             return;
         }
         RenderTarget main = mc.getMainRenderTarget();
         boolean shaderPack = ShaderPackCompat.isShaderPackInUse();
-        if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_ENTITIES && !shaderPack) {
-            // 星空必须先于粒子绘制；否则粒子的颜色已经写入主颜色附件，后面的全屏天空无法再按深度恢复它。
-            Frame frame = captureFrame(event, mc, main, !shaderPack);
-            if (frame == null)
+        if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_SKY) {
+            // 每帧起手更新领域天穹强度（供 LevelRendererCloudsMixin 平滑淡出/隐藏原版方块白云）；
+            // 无光影路径紧随原版天空后绘制天穹本体（SkyPass=1），让所有地形/方块实体/水体/玻璃/粒子/虚空焰火冠自然遮挡在其前方！
+            activeSkyStrength = 0.0F;
+            skyDrawnThisFrame = false;
+            fogDrawnThisFrame = false;
+            Frame skyFrame = captureFrame(event, mc, main, true, false);
+            if (skyFrame == null)
                 return;
-            try (ShaderRenderScope ignored = new ShaderRenderScope()) {
-                captureDepth(main);
-                main.bindWrite(true);
-                RenderSystem.colorMask(true, true, true, true);
-                RenderSystem.disableScissor();
-                RenderSystem.disableDepthTest();
-                RenderSystem.depthMask(false);
-                RenderSystem.disableCull();
-                RenderSystem.enableBlend();
-                RenderSystem.blendFuncSeparate(GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ONE,
-                        GlStateManager.SourceFactor.ZERO, GlStateManager.DestFactor.ONE);
-                drawSky(main, frame);
+            Effect opening = skyFrame.effects.stream().filter(effect -> effect.mode == 6)
+                    .max(Comparator.comparingDouble(effect -> effect.opacity)).orElse(null);
+            if (opening == null || opening.opacity <= 0.002F)
+                return;
+            activeSkyStrength = opening.opacity;
+            if (!shaderPack && FDShaderHandler.isStarlessSkyShaderLoaded()) {
+                try (ShaderRenderScope ignored = new ShaderRenderScope()) {
+                    main.bindWrite(true);
+                    RenderSystem.colorMask(true, true, true, true);
+                    RenderSystem.disableScissor();
+                    RenderSystem.disableDepthTest();
+                    RenderSystem.depthMask(false);
+                    RenderSystem.disableCull();
+                    RenderSystem.enableBlend();
+                    drawSky(main, skyFrame, 1);
+                    skyDrawnThisFrame = true;
+                }
+            }
+            return;
+        }
+        if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS) {
+            // 无光影 Fancy/Fast 模式：此时方块实体（箱子/信标）与半透明水体/染色玻璃均已写入 main，且早于粒子渲染；
+            // 立即采集 main 深度并叠合远景紫雾（SkyPass=2），确保远景箱子与水体表面紫雾自然一致、水底沙子不被提前染雾、粒子位于雾前清晰可读。
+            // Fabulous 极佳画质下半透明水体尚在 translucentTarget，延后至 AFTER_PARTICLES 采集深度并在 AFTER_LEVEL 合成。
+            if (!shaderPack && !Minecraft.useShaderTransparency()
+                    && skyDrawnThisFrame && FDShaderHandler.isStarlessSkyShaderLoaded()) {
+                Frame fogFrame = captureFrame(event, mc, main, true, false);
+                if (fogFrame != null) {
+                    try (ShaderRenderScope ignored = new ShaderRenderScope()) {
+                        captureDepth(main);
+                        main.bindWrite(true);
+                        RenderSystem.colorMask(true, true, true, true);
+                        RenderSystem.disableScissor();
+                        RenderSystem.disableDepthTest();
+                        RenderSystem.depthMask(false);
+                        RenderSystem.disableCull();
+                        RenderSystem.enableBlend();
+                        drawSky(main, fogFrame, 2);
+                        fogDrawnThisFrame = true;
+                    }
+                }
             }
             return;
         }
         if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_PARTICLES) {
+            // 采样已包含地形、实体、方块实体（箱子/信标）与半透明水体的完整深度，且早于云层与 Fabulous 清理深度。
             pending = null;
-            Frame frame = captureFrame(event, mc, main, !shaderPack);
+            Frame frame = captureFrame(event, mc, main, skyDrawnThisFrame, fogDrawnThisFrame);
             if (frame == null)
                 return;
             if (!shaderPack) {
+                RenderTarget depthSource = main;
+                if (Minecraft.useShaderTransparency()) {
+                    RenderTarget translucent = mc.levelRenderer.getTranslucentTarget();
+                    if (translucent != null && translucent.width == main.width && translucent.height == main.height) {
+                        depthSource = translucent;
+                    }
+                }
                 try (ShaderRenderScope ignored = new ShaderRenderScope()) {
-                    captureDepth(main);
+                    captureDepth(depthSource);
                 }
             }
             pending = frame;
@@ -212,6 +285,8 @@ public final class StarlessConstellationRenderer {
         }
         Frame frame = pending;
         pending = null;
+        skyDrawnThisFrame = false;
+        fogDrawnThisFrame = false;
         if (frame == null || frame.level != mc.level || frame.width != main.width || frame.height != main.height)
             return;
         ShaderInstance shader = FDShaderHandler.getStarlessEffectShader();
@@ -227,8 +302,9 @@ public final class StarlessConstellationRenderer {
             RenderSystem.enableBlend();
             RenderSystem.blendFuncSeparate(GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ONE,
                     GlStateManager.SourceFactor.ZERO, GlStateManager.DestFactor.ONE);
+            ensureSkyTextures(mc);
             shader.setSampler("DepthSampler", depthCopy.getDepthTextureId());
-            shader.setSampler("AuraSampler", depthCopy.getDepthTextureId());
+            shader.setSampler("NebulaSampler", mc.getTextureManager().getTexture(SKY_NEBULA_TEX).getId());
             shader.safeGetUniform("InvViewProj").set(frame.inverse);
             shader.safeGetUniform("ScreenSize").set((float) main.width, (float) main.height);
             Vec3 forward = frame.right.cross(frame.up);
@@ -236,11 +312,15 @@ public final class StarlessConstellationRenderer {
                     .setColumn(0, new Vector3f((float) frame.right.x, (float) frame.right.y, (float) frame.right.z))
                     .setColumn(1, new Vector3f((float) frame.up.x, (float) frame.up.y, (float) frame.up.z))
                     .setColumn(2, new Vector3f((float) forward.x, (float) forward.y, (float) forward.z)));
-            if (!frame.skyDrawn())
-                drawSky(main, frame);
+            // 光影路径或本帧尚未绘制天穹时按 SkyPass=0 合批绘制；Fabulous 无光影路径天穹已于 AFTER_SKY 绘制，此处补齐 SkyPass=2 远景紫雾；
+            // Fancy/Fast 无光影路径天穹与远景紫雾已分别于 AFTER_SKY 与 AFTER_TRANSLUCENT_BLOCKS 完成，不再重复绘制。
+            if (shaderPack || !frame.skyDrawn()) {
+                drawSky(main, frame, 0);
+            } else if (!frame.fogDrawn()) {
+                drawSky(main, frame, 2);
+            }
             Matrix4f projection = new Matrix4f(frame.inverse).invert();
-            // 多星同时爆发时降低云团分辨率；斩痕、星芒与碎屑仍保持原分辨率。
-            int cloudDivisor = frame.effects.stream().filter(effect -> effect.mode == 1).count() > 3 ? 4 : 3;
+            main.bindWrite(true);
             for (Effect effect : frame.effects) {
                 if (effect.mode == 6) continue;
                 if (!scissor(effect, projection, main.width, main.height))
@@ -265,42 +345,8 @@ public final class StarlessConstellationRenderer {
                 shader.safeGetUniform("RingDamage").set(effect.mode == 4 ? (float) effect.right.z : 0.0F);
                 shader.safeGetUniform("ChargeRemaining").set(effect.mode == 4 ? (float) effect.up.x : 0F);
                 shader.safeGetUniform("ChargeDuration").set(effect.mode == 4 ? (float) effect.up.y : 5F);
-                if (effect.mode == 1) {
-                    int width = Math.max(1, (main.width + cloudDivisor - 1) / cloudDivisor),
-                            height = Math.max(1, (main.height + cloudDivisor - 1) / cloudDivisor);
-                    boolean allocateCloud = cloudTarget == null || cloudTarget.width != width || cloudTarget.height != height;
-                    if (cloudTarget == null)
-                        cloudTarget = new TextureTarget(width, height, false, Minecraft.ON_OSX);
-                    else if (cloudTarget.width != width || cloudTarget.height != height)
-                        cloudTarget.resize(width, height, Minecraft.ON_OSX);
-                    if (allocateCloud) {
-                        RenderSystem.bindTexture(cloudTarget.getColorTextureId());
-                        org.lwjgl.opengl.GL11.glTexImage2D(org.lwjgl.opengl.GL11.GL_TEXTURE_2D, 0,
-                                org.lwjgl.opengl.GL30.GL_RGBA16F, width, height, 0,
-                                org.lwjgl.opengl.GL11.GL_RGBA, org.lwjgl.opengl.GL11.GL_FLOAT, (java.nio.ByteBuffer) null);
-                    }
-                    RenderSystem.disableScissor();
-                    cloudTarget.setClearColor(0, 0, 0, 0);
-                    cloudTarget.clear(Minecraft.ON_OSX);
-                    cloudTarget.bindWrite(true);
-                    scissor(effect, projection, width, height);
-                    shader.safeGetUniform("ResolvePass").set(0);
-                    shader.safeGetUniform("RenderSize").set((float) width, (float) height);
-                    // 绘制中间附件时不能绑定它自身作为采样器，即使当前分支不读取。
-                    shader.setSampler("AuraSampler", depthCopy.getDepthTextureId());
-                    draw(shader, true);
-                    main.bindWrite(true);
-                    scissor(effect, projection, main.width, main.height);
-                    shader.safeGetUniform("ResolvePass").set(1);
-                    shader.safeGetUniform("RenderSize").set((float) main.width, (float) main.height);
-                    shader.setSampler("AuraSampler", cloudTarget.getColorTextureId());
-                    draw(shader);
-                } else {
-                    main.bindWrite(true);
-                    shader.safeGetUniform("ResolvePass").set(-1);
-                    shader.safeGetUniform("RenderSize").set((float) main.width, (float) main.height);
-                    draw(shader);
-                }
+                shader.safeGetUniform("FallProgress").set(effect.mode == 4 ? (float) effect.up.z : 0F);
+                draw(shader);
             }
             drawImpact(main, frame, frame.level.getGameTime() + event.getPartialTick(), event.getCamera().getPosition());
 
@@ -308,7 +354,7 @@ public final class StarlessConstellationRenderer {
     }
 
     private static Frame captureFrame(RenderLevelStageEvent event, Minecraft mc, RenderTarget main,
-            boolean skyDrawn) {
+            boolean skyDrawn, boolean fogDrawn) {
         var view = CosmicCleaveRenderer.captureView(event.getProjectionMatrix(), event.getPoseStack().last().pose());
         if (view == null)
             return null;
@@ -324,40 +370,52 @@ public final class StarlessConstellationRenderer {
             return null;
         Vec3 right = new Vec3(inverseView.transform(new Vector3f(1, 0, 0)).normalize());
         Vec3 up = new Vec3(inverseView.transform(new Vector3f(0, 1, 0)).normalize());
-        return new Frame(mc.level, main.width, main.height, view.inverse(), right, up, effects, skyDrawn);
+        return new Frame(mc.level, main.width, main.height, view.inverse(), right, up, effects, skyDrawn, fogDrawn);
     }
 
-    /** 裂口锚定施放时星核的世界位置，按世界平面深度遮挡，不随玩家移动。 */
-    private static void drawSky(RenderTarget main, Frame frame) {
+    private static void ensureSkyTextures(Minecraft mc) {
+        if (!skyTexturesPrepared) {
+            mc.getTextureManager().bindForSetup(SKY_RIFT_TEX);
+            mc.getTextureManager().bindForSetup(SKY_NEBULA_TEX);
+            skyTexturesPrepared = true;
+        }
+    }
+
+    /** 以超新星当前 XZ 水平位置为圆心、半径 32 格的竖直圆柱体领域天空盒：skyPass=0 合批 / 1 仅天穹 / 2 仅远景紫雾。 */
+    private static void drawSky(RenderTarget main, Frame frame, int skyPass) {
         if (!FDShaderHandler.isStarlessSkyShaderLoaded()) return;
         Effect opening = frame.effects.stream().filter(effect -> effect.mode == 6)
-                .max(Comparator.comparingDouble(effect -> effect.age)).orElse(null);
-        if (opening == null) return;
-        float opacity = (float) frame.effects.stream().filter(effect -> effect.mode == 6)
-                .mapToDouble(effect -> effect.opacity).max().orElse(0);
+                .max(Comparator.comparingDouble(effect -> effect.opacity)).orElse(null);
+        if (opening == null || opening.opacity <= 0.002F) return;
+        if (skyPass != 1 && depthCopy == null) return;
+        Minecraft mc = Minecraft.getInstance();
+        ensureSkyTextures(mc);
+        int riftTexId = mc.getTextureManager().getTexture(SKY_RIFT_TEX).getId();
+        int nebulaTexId = mc.getTextureManager().getTexture(SKY_NEBULA_TEX).getId();
         ShaderInstance sky = FDShaderHandler.getStarlessSkyShader();
         RenderSystem.disableScissor();
-        sky.setSampler("DepthSampler", depthCopy.getDepthTextureId());
+        RenderSystem.disableDepthTest();
+        RenderSystem.depthMask(false);
+        // skyPass==1 不读取深度，改绑静态纹理避免与当前绑定主帧缓冲深度形成采样反馈
+        sky.setSampler("DepthSampler", skyPass == 1 ? nebulaTexId : depthCopy.getDepthTextureId());
+        sky.setSampler("RiftSampler", riftTexId);
+        sky.setSampler("NebulaSampler", nebulaTexId);
         sky.safeGetUniform("InvViewProj").set(frame.inverse);
-        sky.safeGetUniform("ViewProj").set(new Matrix4f(frame.inverse).invert());
         sky.safeGetUniform("ScreenSize").set((float) main.width, (float) main.height);
-        sky.safeGetUniform("OpeningCenter").set((float) opening.center.x, (float) opening.center.y, (float) opening.center.z);
-        sky.safeGetUniform("OpeningRadius").set(StarlessNova.SKY_RADIUS);
+        sky.safeGetUniform("RiftDir").set((float) opening.right.x, (float) opening.right.y, (float) opening.right.z);
+        sky.safeGetUniform("RiftScale").set(1.78F);
         sky.safeGetUniform("EffectAge").set(opening.age);
-        sky.safeGetUniform("LifeOpacity").set(opacity);
-        sky.safeGetUniform("Seed").set(17F); // 与 cosmic_cleave 同一世界星海。
         sky.safeGetUniform("SkyTime").set(CosmicCleaveRenderer.skyTimeSeconds());
-        // 天空片元会写入裂口平面的真实深度；全屏四边形本身固定在近裁面，
-        // 因此必须在这个 draw 内开启深度测试和写入，随后交还给透明特效 pass。
-        RenderSystem.enableDepthTest();
-        RenderSystem.depthFunc(org.lwjgl.opengl.GL11.GL_LEQUAL);
-        RenderSystem.depthMask(true);
-        try {
-            draw(sky);
-        } finally {
-            RenderSystem.depthMask(false);
-            RenderSystem.disableDepthTest();
-        }
+        sky.safeGetUniform("SkyStrength").set(opening.opacity);
+        sky.safeGetUniform("Seed").set(17F);
+        sky.safeGetUniform("SkyPass").set(skyPass);
+        BlendModeAccessor.fantasydesire$setLastApplied(null);
+        draw(sky);
+    }
+
+    private static float smoothstep(float edge0, float edge1, float x) {
+        float t = Math.max(0.0F, Math.min(1.0F, (x - edge0) / Math.max(edge1 - edge0, 1.0E-5F)));
+        return t * t * (3.0F - 2.0F * t);
     }
 
     private static void drawImpact(RenderTarget main, Frame frame, double tick, Vec3 camera) {
@@ -365,7 +423,7 @@ public final class StarlessConstellationRenderer {
         double age = Double.POSITIVE_INFINITY;
         for (Burst burst : BURSTS) {
             double candidate = (tick - burst.tick) / 20;
-            if (candidate >= 0 && candidate < 0.3 && burst.center.distanceToSqr(camera) < 96 * 96)
+            if (candidate >= 0 && candidate < 0.22 && burst.center.distanceToSqr(camera) < 96 * 96)
                 age = Math.min(age, candidate);
         }
         List<Effect> waves = frame.effects.stream().filter(effect -> effect.mode == 1 && effect.age >= 0 && effect.age < 1.17F)
@@ -407,6 +465,7 @@ public final class StarlessConstellationRenderer {
                     wave == null ? 0F : wave.radius);
             impact.safeGetUniform("WaveAge" + i).set(wave == null ? 99F : wave.age);
         }
+        BlendModeAccessor.fantasydesire$setLastApplied(null);
         draw(impact);
     }
 
@@ -464,7 +523,7 @@ public final class StarlessConstellationRenderer {
                 int a = session.activationOrder().get(i - 1), b = session.activationOrder().get(i);
                 if ((session.activeMask() & (1 << a)) == 0 || (session.activeMask() & (1 << b)) == 0) continue;
                 addBeam(effects, session.stars().get(a).end(), session.stars().get(b).end(), origin, camera,
-                        (float) (tick / 20), owner, 0.045F, 0.7F);
+                        (float) (tick / 20), owner, 0.045F, 0.7F, a * 131 + b * 17);
             }
             StarlessNova nova = session.nova();
             if (nova != null && tick < nova.impactTick()) {
@@ -472,19 +531,37 @@ public final class StarlessConstellationRenderer {
                 float age = (float) ((tick - nova.chargeTick()) / 20);
                 if (center.distanceToSqr(camera) <= 160 * 160) {
                     int seed = Math.floorMod(session.castId().hashCode(), 10000);
-                    effects.add(new Effect(center.subtract(origin), Vec3.ZERO, age,
+                    boolean charging = nova.charging(tick);
+                    float fallProgress = charging ? 0.0F
+                            : (float) Math.max(0.0D, Math.min(1.0D,
+                                    (tick - nova.chargeEndTick()) / (double) StarlessNova.FALL_TICKS));
+                    // 20 tick 加速坠落期以 TailOffset 指向起点 nova.start()，由 fd_starless_effect 渲染弓形激波与三层虚空烈焰长彗尾
+                    Vec3 novaTail = charging ? Vec3.ZERO : nova.start().subtract(center);
+                    effects.add(new Effect(center.subtract(origin), novaTail, age,
                             StarlessNova.VISUAL_RADIUS, seed, 1, current == session && selected == StarlessNova.TARGET,
                             owner, 4, new Vec3(nova.damageMultiplier(), nova.radius(), nova.baseDamage() + nova.storedDamage()),
-                            new Vec3(nova.remainingSeconds(tick), nova.durationSeconds(), 0), nova.brightness()));
-                    if (nova.charging(tick))
-                        effects.add(new Effect(nova.start().subtract(origin), Vec3.ZERO, age,
-                                StarlessNova.SKY_RADIUS, seed, Math.min(1, nova.remainingSeconds(tick) * 2), false, owner, 6,
-                                Vec3.ZERO, Vec3.ZERO, nova.remainingSeconds(tick)));
-                    if (nova.charging(tick)) {
+                            new Vec3(nova.remainingSeconds(tick), nova.durationSeconds(), fallProgress), nova.brightness()));
+                    // 32 格水平圆柱体范围天空盒：以超新星当前 XZ 为圆心，跨越边界、施放起手与坠地结束均平滑过渡
+                    double dxz = Math.hypot(camera.x - center.x, camera.z - center.z);
+                    if (dxz < SKY_CYLINDER_RADIUS) {
+                        float cylFade = 1.0F - smoothstep((float) SKY_CYLINDER_INNER, (float) SKY_CYLINDER_RADIUS, (float) dxz);
+                        float startFade = smoothstep(0.0F, 0.35F, age);
+                        float endFade = charging ? 1.0F : 1.0F - smoothstep(0.45F, 1.0F, fallProgress);
+                        float skyStrength = cylFade * startFade * endFade;
+                        if (skyStrength > 0.002F) {
+                            // 碎裂天穹空洞严格固定在正上方天顶
+                            Vec3 riftDir = new Vec3(0.0D, 1.0D, 0.0D);
+                            effects.add(new Effect(center.subtract(origin), Vec3.ZERO, age,
+                                    (float) SKY_CYLINDER_RADIUS, seed, skyStrength, false, owner, 6,
+                                    riftDir, Vec3.ZERO, nova.remainingSeconds(tick)));
+                        }
+                    }
+                    if (charging) {
                         for (int index : session.activationOrder())
                             if ((session.activeMask() & (1 << index)) != 0)
-                                addBeam(effects, session.stars().get(index).position(tick), center, origin, camera, age, owner, 0.12F, 1.4F);
-                    } else addBeam(effects, center, nova.start(), origin, camera, age, owner, 0.25F, 1.0F);
+                                addBeam(effects, session.stars().get(index).position(tick), center, origin, camera, age, owner, 0.12F, 1.4F,
+                                        session.stars().get(index).seed());
+                    }
                 }
             }
         }
@@ -497,9 +574,9 @@ public final class StarlessConstellationRenderer {
     }
 
     private static void addBeam(List<Effect> effects, Vec3 start, Vec3 end, Vec3 origin, Vec3 camera,
-            float age, boolean owner, float width, float opacity) {
+            float age, boolean owner, float width, float opacity, float seed) {
         if (start.distanceToSqr(camera) > 160 * 160 && end.distanceToSqr(camera) > 160 * 160) return;
-        effects.add(new Effect(start.subtract(origin), end.subtract(start), age, width, 0, opacity,
+        effects.add(new Effect(start.subtract(origin), end.subtract(start), age, width, seed, opacity,
                 false, owner, 2, Vec3.ZERO, Vec3.ZERO, 1));
     }
 
@@ -569,9 +646,7 @@ public final class StarlessConstellationRenderer {
         depthCopy.copyDepthFrom(main);
     }
 
-    private static void draw(ShaderInstance shader) { draw(shader, false); }
-
-    private static void draw(ShaderInstance shader, boolean cloud) {
+    private static void draw(ShaderInstance shader) {
         if (quad == null) {
             quad = new VertexBuffer(VertexBuffer.Usage.STATIC);
             BufferBuilder builder = new BufferBuilder(256);
@@ -588,8 +663,7 @@ public final class StarlessConstellationRenderer {
             shader.apply();
             if (shader == FDShaderHandler.getStarlessEffectShader())
                 RenderSystem.blendFuncSeparate(GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA,
-                        cloud ? GlStateManager.SourceFactor.ONE : GlStateManager.SourceFactor.ZERO,
-                        cloud ? GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA : GlStateManager.DestFactor.ONE);
+                        GlStateManager.SourceFactor.ZERO, GlStateManager.DestFactor.ONE);
             quad.draw();
         } finally {
             shader.clear();
@@ -602,7 +676,11 @@ public final class StarlessConstellationRenderer {
     }
 
     public static void onShaderReload() {
+        activeSkyStrength = 0.0F;
+        skyDrawnThisFrame = false;
+        fogDrawnThisFrame = false;
         pending = null;
+        skyTexturesPrepared = false;
         release();
     }
 
@@ -610,6 +688,9 @@ public final class StarlessConstellationRenderer {
         if (currentLevel == level)
             return;
         currentLevel = level;
+        activeSkyStrength = 0.0F;
+        skyDrawnThisFrame = false;
+        fogDrawnThisFrame = false;
         SESSIONS.clear();
         BURSTS.clear();
         ACTIVATIONS.clear();
@@ -622,18 +703,14 @@ public final class StarlessConstellationRenderer {
 
     private static void release() {
         RenderTarget oldDepth = depthCopy;
-        RenderTarget oldCloud = cloudTarget;
         RenderTarget oldScene = sceneCopy;
         VertexBuffer oldQuad = quad;
         depthCopy = null;
-        cloudTarget = null;
         sceneCopy = null;
         quad = null;
         Runnable dispose = () -> {
             if (oldDepth != null)
                 oldDepth.destroyBuffers();
-            if (oldCloud != null)
-                oldCloud.destroyBuffers();
             if (oldScene != null)
                 oldScene.destroyBuffers();
             if (oldQuad != null)
@@ -655,5 +732,5 @@ public final class StarlessConstellationRenderer {
     private record Effect(Vec3 center, Vec3 tail, float age, float radius, float seed, float opacity,
             boolean selected, boolean owner, int mode, Vec3 right, Vec3 up, float power) { }
     private record Frame(ClientLevel level, int width, int height, Matrix4f inverse, Vec3 right, Vec3 up,
-            List<Effect> effects, boolean skyDrawn) { }
+            List<Effect> effects, boolean skyDrawn, boolean fogDrawn) { }
 }

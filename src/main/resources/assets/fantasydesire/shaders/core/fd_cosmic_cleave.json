@@ -1,9 +1,13 @@
 {
-  "blend": {"func": "add", "srcrgb": "one", "dstrgb": "1-srcalpha", "srcalpha": "one", "dstalpha": "1-srcalpha"},
+  "blend": {"func": "add", "srcrgb": "one", "dstrgb": "1-srcalpha", "srcalpha": "zero", "dstalpha": "one"},
   "vertex": "fantasydesire:fd_cosmic_cleave",
   "fragment": "fantasydesire:fd_cosmic_cleave",
   "attributes": ["Position", "UV0"],
-  "samplers": [{"name": "CoverageSampler"}, {"name": "VisibilityDepthSampler"}],
+  "samplers": [
+    {"name": "CoverageSampler"},
+    {"name": "VisibilityDepthSampler"},
+    {"name": "NebulaSampler"}
+  ],
   "uniforms": [
     {"name": "CoverageRect", "type": "float", "count": 4, "values": [0,0,0,0]},
     {"name": "InvViewProj", "type": "matrix4x4", "count": 16,

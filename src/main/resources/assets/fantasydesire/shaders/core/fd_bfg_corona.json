@@ -1,129 +1,34 @@
 {
   "blend": {
     "func": "add",
-    "srcrgb": "srcalpha",
-    "dstrgb": "one",
+    "srcrgb": "one",
+    "dstrgb": "1-srcalpha",
     "srcalpha": "one",
-    "dstalpha": "one"
+    "dstalpha": "1-srcalpha"
   },
   "vertex": "fantasydesire:fd_bfg_corona",
   "fragment": "fantasydesire:fd_bfg_corona",
-  "attributes": [
-    "Position",
-    "Color",
-    "UV0"
+  "attributes": ["Position", "UV0", "Color", "Normal"],
+  "samplers": [
+    { "name": "PlasmaSampler" },
+    { "name": "TendrilSampler" },
+    { "name": "PlumeSampler" },
+    { "name": "PlumeNormalSampler" }
   ],
-  "samplers": [],
   "uniforms": [
-    {
-      "name": "ModelViewMat",
-      "type": "matrix4x4",
-      "count": 16,
-      "values": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "name": "ProjMat",
-      "type": "matrix4x4",
-      "count": 16,
-      "values": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "name": "VolumePose",
-      "type": "matrix4x4",
-      "count": 16,
-      "values": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "name": "Time",
-      "type": "float",
-      "count": 1,
-      "values": [
-        0
-      ]
-    },
-    {
-      "name": "Phase",
-      "type": "float",
-      "count": 1,
-      "values": [
-        0
-      ]
-    },
-    {
-      "name": "ConnectedMask",
-      "type": "int",
-      "count": 1,
-      "values": [0]
-    },
-    {
-      "name": "Radius",
-      "type": "float",
-      "count": 1,
-      "values": [
-        0.76
-      ]
-    },
-    {
-      "name": "PlasmaColor",
-      "type": "float",
-      "count": 4,
-      "values": [
-        0.18,
-        1,
-        0.18,
-        1
-      ]
-    }
+    { "name": "ModelViewMat", "type": "matrix4x4", "count": 16, "values": [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1] },
+    { "name": "ProjMat", "type": "matrix4x4", "count": 16, "values": [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1] },
+    { "name": "CameraPosition", "type": "float", "count": 3, "values": [0.0, 0.0, 0.0] },
+    { "name": "Center", "type": "float", "count": 3, "values": [0.0, 1.8, 0.0] },
+    { "name": "ForwardDir", "type": "float", "count": 3, "values": [0.0, 0.0, 1.0] },
+    { "name": "SubMode", "type": "int", "count": 1, "values": [0] },
+    { "name": "VertsPerCopy", "type": "int", "count": 1, "values": [6] },
+    { "name": "Radius", "type": "float", "count": 1, "values": [1.1] },
+    { "name": "TimeSeconds", "type": "float", "count": 1, "values": [1.0] },
+    { "name": "AgeSeconds", "type": "float", "count": 1, "values": [0.3] },
+    { "name": "Duration", "type": "float", "count": 1, "values": [1.35] },
+    { "name": "Seed", "type": "float", "count": 1, "values": [7.0] },
+    { "name": "Chaining", "type": "float", "count": 1, "values": [1.0] },
+    { "name": "TintColor", "type": "float", "count": 4, "values": [0.35, 1.0, 0.12, 1.0] }
   ]
 }

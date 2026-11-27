@@ -1,6 +1,8 @@
 package tennouboshiuzume.mods.FantasyDesire.specialeffects.effects.twinblade;
 
+import mods.flammpfeil.slashblade.capability.slashblade.ISlashBladeState;
 import mods.flammpfeil.slashblade.entity.EntitySlashEffect;
+import mods.flammpfeil.slashblade.event.SlashBladeEvent;
 import mods.flammpfeil.slashblade.item.ItemSlashBlade;
 import mods.flammpfeil.slashblade.util.TargetSelector;
 import net.minecraft.core.BlockPos;
@@ -12,14 +14,18 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
-import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageType;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.EntityJoinLevelEvent;
+import net.minecraftforge.event.entity.ProjectileImpactEvent;
+import net.minecraftforge.event.entity.living.LivingAttackEvent;
+import net.minecraftforge.event.entity.living.LivingDamageEvent;
+import net.minecraftforge.event.entity.living.LivingHurtEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.server.ServerStoppedEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
@@ -35,8 +41,8 @@ import tennouboshiuzume.mods.FantasyDesire.network.FDNetwork;
 import tennouboshiuzume.mods.FantasyDesire.network.TwinBladeMessages;
 import tennouboshiuzume.mods.FantasyDesire.slasharts.TwinSlash;
 import tennouboshiuzume.mods.FantasyDesire.utils.CapabilityUtils;
-import tennouboshiuzume.mods.FantasyDesire.utils.FDTargetSelector;
 import tennouboshiuzume.mods.FantasyDesire.utils.FDAttackManager;
+import tennouboshiuzume.mods.FantasyDesire.utils.FDTargetSelector;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -47,13 +53,98 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
-/** 双子镜像超 SA：服务端维护动态决斗、复制斩击与蓄能爆发，虚影及交锋表现仅由客户端绘制。 */
+/** 双子镜像超 SA：服务端维护动态决斗、复制斩击与众星蓄能爆发，严格仅由玩家本体主动挥刀叠加众星。 */
 @Mod.EventBusSubscriber(modid = FantasyDesire.MODID)
 public final class TwinBladeSuper {
     private static final Map<UUID, Session> SESSIONS = new HashMap<>();
     private static final String MIRRORED_SLASH = "FDTwinMirroredSlash";
 
+    /**
+     * 跟踪 {@code DoSlashEvent} 派发栈深度：
+     * {@code AttackManager.doSlash} 先派发 {@code DoSlashEvent}（各 SE 在此期间生成副手共击或额外刀光），
+     * 待事件返回后才生成真正的玩家本体主刀光。深度 > 0 时生成的刀光均为 SE 派生附加斩击，不计入众星。
+     */
+    private static final ThreadLocal<Integer> DO_SLASH_EVENT_DEPTH = ThreadLocal.withInitial(() -> 0);
+
+    /**
+     * 跟踪受击、伤害结算、命中回调与投射物碰撞栈深度：
+     * 在此期间由反击 SE、命中追击 SE 或幻影剑爆炸派生的刀光均不属于玩家主动挥刀，既不镜像也不计入众星。
+     */
+    private static final ThreadLocal<Integer> SECONDARY_TRIGGER_DEPTH = ThreadLocal.withInitial(() -> 0);
+
     private TwinBladeSuper() { }
+
+    @SubscribeEvent(priority = EventPriority.HIGHEST, receiveCanceled = true)
+    public static void onDoSlashBegin(SlashBladeEvent.DoSlashEvent event) {
+        if (!event.getUser().level().isClientSide()) {
+            DO_SLASH_EVENT_DEPTH.set(DO_SLASH_EVENT_DEPTH.get() + 1);
+        }
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST, receiveCanceled = true)
+    public static void onDoSlashEnd(SlashBladeEvent.DoSlashEvent event) {
+        if (!event.getUser().level().isClientSide()) {
+            DO_SLASH_EVENT_DEPTH.set(Math.max(0, DO_SLASH_EVENT_DEPTH.get() - 1));
+        }
+    }
+
+    @SubscribeEvent(priority = EventPriority.HIGHEST, receiveCanceled = true)
+    public static void onHitBegin(SlashBladeEvent.HitEvent event) {
+        if (!event.getUser().level().isClientSide()) enterSecondary();
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST, receiveCanceled = true)
+    public static void onHitEnd(SlashBladeEvent.HitEvent event) {
+        if (!event.getUser().level().isClientSide()) exitSecondary();
+    }
+
+    @SubscribeEvent(priority = EventPriority.HIGHEST, receiveCanceled = true)
+    public static void onAttackBegin(LivingAttackEvent event) {
+        if (!event.getEntity().level().isClientSide()) enterSecondary();
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST, receiveCanceled = true)
+    public static void onAttackEnd(LivingAttackEvent event) {
+        if (!event.getEntity().level().isClientSide()) exitSecondary();
+    }
+
+    @SubscribeEvent(priority = EventPriority.HIGHEST, receiveCanceled = true)
+    public static void onHurtBegin(LivingHurtEvent event) {
+        if (!event.getEntity().level().isClientSide()) enterSecondary();
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST, receiveCanceled = true)
+    public static void onHurtEnd(LivingHurtEvent event) {
+        if (!event.getEntity().level().isClientSide()) exitSecondary();
+    }
+
+    @SubscribeEvent(priority = EventPriority.HIGHEST, receiveCanceled = true)
+    public static void onDamageBegin(LivingDamageEvent event) {
+        if (!event.getEntity().level().isClientSide()) enterSecondary();
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST, receiveCanceled = true)
+    public static void onDamageEnd(LivingDamageEvent event) {
+        if (!event.getEntity().level().isClientSide()) exitSecondary();
+    }
+
+    @SubscribeEvent(priority = EventPriority.HIGHEST, receiveCanceled = true)
+    public static void onProjectileImpactBegin(ProjectileImpactEvent event) {
+        if (!event.getEntity().level().isClientSide()) enterSecondary();
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST, receiveCanceled = true)
+    public static void onProjectileImpactEnd(ProjectileImpactEvent event) {
+        if (!event.getEntity().level().isClientSide()) exitSecondary();
+    }
+
+    private static void enterSecondary() {
+        SECONDARY_TRIGGER_DEPTH.set(SECONDARY_TRIGGER_DEPTH.get() + 1);
+    }
+
+    private static void exitSecondary() {
+        SECONDARY_TRIGGER_DEPTH.set(Math.max(0, SECONDARY_TRIGGER_DEPTH.get() - 1));
+    }
 
     /** 超 SA 首帧开启持续会话；暂时没有敌人也可以在剩余时间内重新获得目标。 */
     public static void begin(LivingEntity entity) {
@@ -67,27 +158,48 @@ public final class TwinBladeSuper {
         owner.playSound(SoundEvents.RESPAWN_ANCHOR_CHARGE, 0.8F, 1.7F);
     }
 
-    /** 捕获实际生成的刀光，包含不派发 DoSlashEvent 的副手共击和附加刀光。 */
+    /**
+     * 捕获玩家生成的刀光：
+     * <ul>
+     *   <li>分身镜像刀光（{@code MIRRORED_SLASH}）与次级伤害/反击/幻影剑派生刀光直接忽略；</li>
+     *   <li>{@code DoSlashEvent} 回调期间由 SE（如双持 {@code TwinSet} 等）派生的附加刀光仅做镜像复制，绝不叠加众星；</li>
+     *   <li>原版同一连段招式内紧随主刀光之后的 {@code mute=true} 视觉加厚刀光仅做镜像复制，不重复叠加众星；</li>
+     *   <li>唯有玩家真实挥出的本体主动斩击推进众星蓄能，叠满 6 颗后第 7 刀直接引爆。</li>
+     * </ul>
+     */
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onSlashSpawn(EntityJoinLevelEvent event) {
         if (event.getLevel().isClientSide() || !(event.getEntity() instanceof EntitySlashEffect source)
                 || source.getPersistentData().getBoolean(MIRRORED_SLASH)
                 || !(source.getShooter() instanceof ServerPlayer owner)) return;
+        if (SECONDARY_TRIGGER_DEPTH.get() > 0) return;
+
         Session session = SESSIONS.get(owner.getUUID());
-        if (session == null || session.detonating) return;
+        if (session == null || session.detonating || session.resolvingMirrorHit) return;
         if (!isActive(session, owner)) {
             if (isUsable(session, owner) && session.level.getGameTime() >= session.expireTick) finish(session, owner);
             else clear(owner.getUUID());
             return;
         }
+        // 排除距离玩家异常遥远的投射物/场地延迟衍生刀光（真实手持挥刀均在玩家近身生成）
+        if (source.position().distanceToSqr(owner.position()) > 36.0D) return;
+
         updateTarget(session, owner);
         double ratio = source.getDamage();
-        if (spawnMirroredSlash(owner, session.center, source, ratio)
-                && session.energy.clash(session.level.getGameTime(), ratio)) {
+        if (!spawnMirroredSlash(owner, session.center, source, ratio)) return;
+
+        // 1. DoSlashEvent 内部由任何 SE（含 TwinSet 副手共击、CrimsonStrike 等）派生的额外斩击不计入众星
+        if (DO_SLASH_EVENT_DEPTH.get() > 0) return;
+
+        // 2. 识别原版同一连段招式内紧随主刀光发出的同轨迹（夹角 <= 16°、4 tick 内）mute=true 视觉加厚影子刀光
+        long now = session.level.getGameTime();
+        if (!isPrimaryPlayerSwing(session, owner, source, now)) return;
+
+        if (session.energy.clash(now, ratio)) {
             session.lastRoll = source.getRotationRoll();
             session.revision++;
             broadcast(session, new TwinBladeMessages.Pulse(session.level.dimension().location(), session.owner,
-                    session.castId, session.revision, session.level.getGameTime(), TwinBladeMessages.Pulse.CLASH,
+                    session.castId, session.revision, now, TwinBladeMessages.Pulse.CLASH,
                     session.center, owner.getBoundingBox().getCenter(), session.lastRoll, session.energy.charge(), 0));
             session.level.playSound(null, session.center.x, session.center.y, session.center.z,
                     SoundEvents.AMETHYST_BLOCK_HIT, SoundSource.PLAYERS, 0.65F, 0.8F + session.energy.charge());
@@ -96,10 +208,39 @@ public final class TwinBladeSuper {
         }
     }
 
+    private static boolean isPrimaryPlayerSwing(Session session, ServerPlayer owner, EntitySlashEffect source, long now) {
+        ISlashBladeState state = owner.getMainHandItem().getCapability(ItemSlashBlade.BLADESTATE)
+                .resolve().orElse(null);
+        if (state != null) {
+            ResourceLocation seq = state.getComboSeq();
+            long actionTime = state.getLastActionTime();
+            if (!Objects.equals(seq, session.lastComboSeq) || actionTime != session.lastComboActionTime) {
+                session.lastComboSeq = seq;
+                session.lastComboActionTime = actionTime;
+                session.comboHadUnmutedSlash = false;
+                session.lastPrimarySlashTick = Long.MIN_VALUE;
+            }
+            float roll = source.getRotationRoll();
+            if (!source.getMute()) {
+                session.comboHadUnmutedSlash = true;
+                session.lastPrimarySlashTick = now;
+                session.lastPrimaryRoll = roll;
+                return true;
+            }
+            // 原版普通平 A（combo_a1/a3/a4/aerial_rave）会在主刀后 1~4 tick 内沿几乎相同角度（偏差 3°~10°）补发 mute=true 加厚刀光；
+            // 而 COMBO_B 等正反手连刺的静音刀角度相差约 180°。仅过滤同招紧随同轨迹的视觉加厚影子刀光。
+            if (session.comboHadUnmutedSlash && now - session.lastPrimarySlashTick <= 4L
+                    && Math.abs(Mth.wrapDegrees(roll - session.lastPrimaryRoll)) <= 16.0F) {
+                return false;
+            }
+            session.lastPrimarySlashTick = now;
+            session.lastPrimaryRoll = roll;
+        }
+        return true;
+    }
+
     private static boolean spawnMirroredSlash(ServerPlayer owner, Vec3 center, EntitySlashEffect source,
             double ratio) {
-        // 虚影绕竖直轴转过 180°，刀光相对脚部的水平偏移也必须同向旋转，才能落在虚影前方。
-        // 保留高度偏移；直接反射 source.position() 会使平地上的虚影刀光下沉。
         Vec3 ghostFeet = TwinBladeMirror.feet(owner, owner.position(), center);
         Vec3 offset = source.position().subtract(owner.position());
         Vec3 position = ghostFeet.add(-offset.x, offset.y, -offset.z);
@@ -113,12 +254,10 @@ public final class TwinBladeSuper {
         copy.getPersistentData().putBoolean(MIRRORED_SLASH, true);
         copy.setPos(position);
         copy.setOwner(owner);
-        // 命中由 handleMirroredAttack 在刀光处选敌，再走玩家的近战与自定义伤害路径。
         copy.setIndirect(false);
         copy.setNoClip(true);
         copy.setMute(source.getMute());
         copy.setLifetime(Mth.clamp(source.getLifetime(), 1, 1000));
-        // 保留本体斩击的滚转与扫掠姿态，仅反转指向。
         copy.setRotationRoll(source.getRotationRoll());
         copy.setRotationOffset(source.getRotationOffset());
         copy.setYRot(Mth.wrapDegrees(source.getYRot() + 180.0F));
@@ -198,7 +337,7 @@ public final class TwinBladeSuper {
         clear(session.owner);
     }
 
-    /** 镜像刀光必须在自身位置选敌；通用 areaAttackScaled 的距离过滤仍以真实玩家为中心。 */
+    /** 镜像刀光必须在自身位置选敌；命中结算期间屏蔽派生刀光递归计入众星。 */
     public static boolean handleMirroredAttack(EntityFDSlashEffect slash) {
         if (!slash.getPersistentData().getBoolean(MIRRORED_SLASH)) return false;
         if (slash.level().isClientSide() || slash.tickCount % 2 != 0
@@ -218,20 +357,25 @@ public final class TwinBladeSuper {
             if (slash.level().registryAccess().registryOrThrow(Registries.DAMAGE_TYPE).containsKey(id))
                 customSource = FDDamageSource.getEntityDamageSource(slash.level(), key, owner);
         }
-        AABB area = new AABB(center, center).inflate(reach);
-        for (LivingEntity target : slash.level().getEntitiesOfClass(LivingEntity.class, area)) {
-            if (!canAttack(owner, target) || target.getBoundingBox().getCenter().distanceToSqr(center) > rangeSqr
-                    || !slash.doCycleHit() && slash.getAlreadyHits().contains(target)) continue;
-            slash.getKnockBack().action.accept(target);
-            FDAttackManager.doMeleeAttackWithSource(owner, target, true, false, ratio, customSource);
-            if (!slash.doCycleHit()) slash.getAlreadyHits().add(target);
+        Session session = SESSIONS.get(owner.getUUID());
+        if (session != null) session.resolvingMirrorHit = true;
+        try {
+            AABB area = new AABB(center, center).inflate(reach);
+            for (LivingEntity target : slash.level().getEntitiesOfClass(LivingEntity.class, area)) {
+                if (!canAttack(owner, target) || target.getBoundingBox().getCenter().distanceToSqr(center) > rangeSqr
+                        || !slash.doCycleHit() && slash.getAlreadyHits().contains(target)) continue;
+                slash.getKnockBack().action.accept(target);
+                FDAttackManager.doMeleeAttackWithSource(owner, target, true, false, ratio, customSource);
+                if (!slash.doCycleHit()) slash.getAlreadyHits().add(target);
+            }
+        } finally {
+            if (session != null) session.resolvingMirrorHit = false;
         }
         return true;
     }
 
     /** 主手有效锁定 → 四格内最近敌人 → 视线敌人 → 十六格内最近敌人，所有层均受球形范围限制。 */
     private static LivingEntity findCurrentTarget(ServerPlayer owner) {
-        // 未锁定或目标已卸载时允许返回 null；先转为 Optional，避免 LazyOptional.map 拒绝空值。
         Entity locked = owner.getMainHandItem().getCapability(ItemSlashBlade.BLADESTATE)
                 .resolve().map(state -> state.getTargetEntity(owner.level())).orElse(null);
         Vec3 center = owner.getBoundingBox().getCenter();
@@ -244,7 +388,6 @@ public final class TwinBladeSuper {
             if (!TwinBladeTargeting.inRange(distanceSqr)) continue;
             double alignment = targetCenter.subtract(eye).normalize().dot(look);
             double sightAlignment = target.getEyePosition(1.0F).subtract(eye).normalize().dot(look);
-            // 近身和主手锁定均不要求视线；只给视线层候选执行遮挡查询。
             boolean visible = target != locked && distanceSqr > TwinBladeTargeting.NEAR_RANGE * TwinBladeTargeting.NEAR_RANGE
                     && TwinBladeTargeting.inSightCone(sightAlignment) && FDTargetSelector.canSee(owner, target);
             candidates.add(new TwinBladeTargeting.Candidate<>(target, distanceSqr, alignment, visible, target == locked));
@@ -270,6 +413,9 @@ public final class TwinBladeSuper {
 
     @SubscribeEvent
     public static void onServerTick(TickEvent.ServerTickEvent event) {
+        // 每刻保底归零线程局部事件深度，防止第三方异常破坏计数栈
+        DO_SLASH_EVENT_DEPTH.set(0);
+        SECONDARY_TRIGGER_DEPTH.set(0);
         if (event.phase != TickEvent.Phase.END) return;
         for (Session session : List.copyOf(SESSIONS.values())) {
             ServerPlayer owner = session.level.getServer().getPlayerList().getPlayer(session.owner);
@@ -312,7 +458,11 @@ public final class TwinBladeSuper {
     }
 
     @SubscribeEvent
-    public static void onServerStopped(ServerStoppedEvent event) { SESSIONS.clear(); }
+    public static void onServerStopped(ServerStoppedEvent event) {
+        SESSIONS.clear();
+        DO_SLASH_EVENT_DEPTH.set(0);
+        SECONDARY_TRIGGER_DEPTH.set(0);
+    }
 
     private static boolean isActive(Session session, ServerPlayer owner) {
         return isUsable(session, owner) && session.level.getGameTime() < session.expireTick;
@@ -348,7 +498,6 @@ public final class TwinBladeSuper {
                 session.center, session.energy.charge());
     }
 
-    /** 沿用星阵的附近玩家与既有观察者广播，覆盖虚影离玩家较远时的观察者。 */
     private static void broadcast(Session session, Object message) {
         ServerPlayer owner = session.level.getServer().getPlayerList().getPlayer(session.owner);
         for (ServerPlayer viewer : session.level.players()) {
@@ -370,6 +519,12 @@ public final class TwinBladeSuper {
         final Set<UUID> viewers = new HashSet<>();
         boolean active = true;
         boolean detonating;
+        boolean resolvingMirrorHit;
+        ResourceLocation lastComboSeq;
+        long lastComboActionTime = Long.MIN_VALUE;
+        long lastPrimarySlashTick = Long.MIN_VALUE;
+        float lastPrimaryRoll;
+        boolean comboHadUnmutedSlash;
         float lastRoll;
         int revision, targetId = -1;
         UUID target;

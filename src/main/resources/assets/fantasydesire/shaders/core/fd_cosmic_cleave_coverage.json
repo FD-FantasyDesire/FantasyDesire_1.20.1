@@ -1,5 +1,11 @@
 {
-  "blend": {"func": "add", "srcrgb": "one", "dstrgb": "zero"},
+  "blend": {
+    "func": "max",
+    "srcrgb": "one",
+    "dstrgb": "one",
+    "srcalpha": "one",
+    "dstalpha": "one"
+  },
   "vertex": "fantasydesire:fd_cosmic_cleave_coverage",
   "fragment": "fantasydesire:fd_cosmic_cleave_coverage",
   "attributes": ["Position", "Color"],

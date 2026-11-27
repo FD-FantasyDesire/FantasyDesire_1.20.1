@@ -1,10 +1,10 @@
 {
   "blend": {
     "func": "add",
-    "srcrgb": "srcalpha",
-    "dstrgb": "one",
+    "srcrgb": "one",
+    "dstrgb": "1-srcalpha",
     "srcalpha": "one",
-    "dstalpha": "one"
+    "dstalpha": "1-srcalpha"
   },
   "vertex": "fantasydesire:fd_bfg_bridge",
   "fragment": "fantasydesire:fd_bfg_bridge",
@@ -13,88 +13,15 @@
     "Color",
     "UV0"
   ],
-  "samplers": [],
+  "samplers": [
+    { "name": "TendrilSampler" }
+  ],
   "uniforms": [
-    {
-      "name": "ModelViewMat",
-      "type": "matrix4x4",
-      "count": 16,
-      "values": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "name": "ProjMat",
-      "type": "matrix4x4",
-      "count": 16,
-      "values": [
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        1
-      ]
-    },
-    {
-      "name": "Time",
-      "type": "float",
-      "count": 1,
-      "values": [
-        0
-      ]
-    },
-    {
-      "name": "Phase",
-      "type": "float",
-      "count": 1,
-      "values": [
-        0
-      ]
-    },
-    {
-      "name": "Distance",
-      "type": "float",
-      "count": 1,
-      "values": [
-        10
-      ]
-    },
-    {
-      "name": "FlowColor",
-      "type": "float",
-      "count": 4,
-      "values": [
-        0.18,
-        1,
-        0.18,
-        1
-      ]
-    }
+    { "name": "ModelViewMat", "type": "matrix4x4", "count": 16, "values": [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1] },
+    { "name": "ProjMat", "type": "matrix4x4", "count": 16, "values": [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1] },
+    { "name": "Time", "type": "float", "count": 1, "values": [0.0] },
+    { "name": "Phase", "type": "float", "count": 1, "values": [0.0] },
+    { "name": "Distance", "type": "float", "count": 1, "values": [10.0] },
+    { "name": "FlowColor", "type": "float", "count": 4, "values": [0.35, 1.0, 0.12, 1.0] }
   ]
 }

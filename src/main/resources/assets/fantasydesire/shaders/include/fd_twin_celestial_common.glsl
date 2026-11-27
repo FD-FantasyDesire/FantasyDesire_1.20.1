@@ -81,25 +81,24 @@ void twinBuildSlashBasis(vec3 duelAxis, float rollRad, out vec3 slashX, out vec3
     slashY = -baseRight * sr + baseUp * cr;
 }
 
-// 4 枚环绕中心的“众星（Constellation Stars）”点亮曲线（对应 4 次交锋 Charge = 0.25, 0.50, 0.75, 1.00）
+// 6 枚环绕中心的“众星（Constellation Stars）”点亮曲线（双色各 3 颗，第 1~6 刀依次点亮，第 7 刀直接引爆）
 float twinStarActivation(int slot, float charge) {
-    float threshold = float(slot) * 0.25;
-    return smoothstep(threshold + 0.02, threshold + 0.20, clamp(charge, 0.0, 1.0));
+    float threshold = (float(slot) + 0.5) / 6.0;
+    return smoothstep(threshold - 0.065, threshold + 0.035, clamp(charge, 0.0, 1.0));
 }
 
-// 实体星钻与正交衍射星芒翼共享的三维双倾角共轨坐标（确保桶 A 与桶 B 严丝合缝对齐）
+// 6 枚众星的三维双倾角六芒共轨坐标（slot=0,2,4 为天狼亮青星；slot=1,3,5 为猎户电品红星，恒定角速度防跳变）
 vec3 twinConstellationStarOffset(int slot, float timeSec, float charge) {
-    bool isOrionSlot = (slot == 1 || slot == 3);
-    float fullResonance = smoothstep(0.92, 1.0, charge);
-    float orbitRadius = mix(1.30, 1.12, fullResonance);
-    float baseAngle = float(slot) * (TWIN_PI * 0.5) + (isOrionSlot ? -timeSec * 1.15 : timeSec * 1.15);
-    float bob = 0.06 * sin(timeSec * 2.8 + float(slot) * 1.7);
+    bool isOrionSlot = ((slot % 2) == 1);
+    float fullResonance = smoothstep(0.94, 1.0, charge);
+    float orbitRadius = mix(1.42, 1.22, fullResonance);
+    float baseAngle = float(slot) * (TWIN_PI / 3.0) + timeSec * 1.05;
+    float bob = (isOrionSlot ? -1.0 : 1.0) * 0.09 * sin(timeSec * 2.4 + float(slot) * 1.047);
     vec3 ringLocal = vec3(cos(baseAngle) * orbitRadius, bob, sin(baseAngle) * orbitRadius);
-    float tiltX = radians(isOrionSlot ? -32.0 : 32.0);
-    float tiltZ = tiltX * (isOrionSlot ? 0.45 : -0.35);
+    float tiltX = radians(isOrionSlot ? -28.0 : 28.0);
+    float tiltZ = tiltX * (isOrionSlot ? 0.42 : -0.35);
     mat3 rx = twinAxisRot(vec3(1.0, 0.0, 0.0), tiltX);
     mat3 rz = twinAxisRot(vec3(0.0, 0.0, 1.0), tiltZ);
-    // 整个星仪缓慢进动
-    mat3 precess = twinAxisRot(vec3(0.0, 1.0, 0.0), timeSec * 0.32);
+    mat3 precess = twinAxisRot(vec3(0.0, 1.0, 0.0), timeSec * 0.28);
     return precess * (rz * (rx * ringLocal));
 }

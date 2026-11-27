@@ -2,24 +2,13 @@
   "shader": "../Shaders/CosmicCleave/assets/cosmiccleave/shaders/core/composite.json",
   "resourceRoots": ["../../src/main/resources"],
   "target": "screen",
-  "state": {
-    "depthTest": false,
-    "depthWrite": false,
-    "cull": false
-  },
-  "scene": {
-    "terrain": true,
-    "entity": true
-  },
-  "camera": {
-    "yaw": 25,
-    "pitch": 15,
-    "distance": 9.5,
-    "fov": 48
-  },
+  "state": {"depthTest": false, "depthWrite": false, "cull": false},
+  "scene": {"terrain": true, "entity": true, "background": true},
+  "camera": {"yaw": 18, "pitch": 12, "distance": 8.2, "fov": 52},
   "uniforms": {
-    "InstanceCount": 1,
-    "Stress": 0
+    "InstanceCount": 3,
+    "Stress": 0,
+    "Intensity": 1.18
   },
   "bindings": {
     "EffectTime": "seconds",
@@ -29,11 +18,12 @@
   },
   "textures": {
     "CoverageSampler": "@geometry_color",
-    "VisibilityDepthSampler": "@scene_depth"
+    "VisibilityDepthSampler": "@scene_depth",
+    "NebulaSampler": "fantasydesire:textures/vfx/starless/starless_nebula_flow.png"
   },
   "geometry": {
     "shader": "../Shaders/CosmicCleave/assets/cosmiccleave/shaders/core/coverage.json",
-    "copies": 12,
-    "quadsPerInstance": 12
+    "copies": 384,
+    "quadsPerInstance": 32
   }
 }

@@ -21,10 +21,10 @@
     "terrainRadius": 20
   },
   "camera": {
-    "yaw": 32,
-    "pitch": 21,
+    "yaw": 22,
+    "pitch": 24,
     "distance": 8.0,
-    "fov": 56
+    "fov": 60
   },
   "sequence": {
     "duration": 0.47,
