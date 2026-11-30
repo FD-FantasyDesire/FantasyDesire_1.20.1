@@ -41,8 +41,8 @@ import java.util.Map;
  */
 public final class TwinBladeDuelVisuals {
     private static final int SKY_BATCH_COPIES = 86;
-    private static final int STREAM_BATCH_COPIES = 18;
-    private static final int STAR_BATCH_COPIES = 2;
+    private static final int STREAM_BATCH_COPIES = 104;
+    private static final int STAR_BATCH_COPIES = 3;
 
     private static final ResourceLocation NEBULA_TEX =
             FantasyDesire.prefix("textures/vfx/twinblade/celestial_sky_nebula.png");
@@ -130,6 +130,70 @@ public final class TwinBladeDuelVisuals {
         return (h & 0x7FFF) / 1024.0F;
     }
 
+    /** 无活动视觉时清空光影延后帧，避免残留旧状态。 */
+    static void clearPending() {
+        pendingShaderPackFrame = null;
+    }
+
+    /**
+     * 无光影时在 {@code AFTER_SKY} 紧随原版天空后绘制 32 格苍穹双星领域天空盒，
+     * 使地形、实体、水体、玻璃、粒子与原版后半段渲染在 Fast / Fancy / Fabulous 下均保持正确遮挡顺序。
+     */
+    static void drawSkyAfterVanillaSky(Matrix4f view, Matrix4f projection, SkyDraw sky) {
+        if (sky == null || sky.skyStrength <= 0.002F || !FDShaderHandler.isTwinDuelShaderLoaded()) return;
+        if (!view.isFinite() || !projection.isFinite()) return;
+        ShaderInstance skyShader = FDShaderHandler.getTwinSkyShader();
+        if (skyShader == null) return;
+
+        Minecraft mc = Minecraft.getInstance();
+        try (ShaderRenderScope ignored = new ShaderRenderScope()) {
+            RenderSystem.disableScissor();
+            mc.getMainRenderTarget().bindWrite(true);
+            ensureTextures(mc);
+            ensureGeometry(mc.getResourceManager());
+            if (skyBatchVbo == null) return;
+
+            int nebulaTexId = mc.getTextureManager().getTexture(NEBULA_TEX).getId();
+            int bladeArcTexId = mc.getTextureManager().getTexture(BLADE_ARC_TEX).getId();
+            int starTexId = mc.getTextureManager().getTexture(STAR_TEX).getId();
+
+            RenderSystem.colorMask(true, true, true, true);
+            RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
+            RenderSystem.enableDepthTest();
+            RenderSystem.depthFunc(GL11.GL_LEQUAL);
+            RenderSystem.depthMask(false);
+            RenderSystem.disableCull();
+            RenderSystem.enableBlend();
+            try {
+                renderSkyPass(skyShader, view, projection, sky, nebulaTexId, bladeArcTexId, starTexId);
+            } finally {
+                VertexBuffer.unbind();
+            }
+        }
+    }
+
+    private static void renderSkyPass(
+            ShaderInstance skyShader,
+            Matrix4f view,
+            Matrix4f projection,
+            SkyDraw s,
+            int nebulaTexId,
+            int bladeArcTexId,
+            int starTexId) {
+        skyShader.setSampler("NebulaSampler", nebulaTexId);
+        skyShader.setSampler("BladeArcSampler", bladeArcTexId);
+        skyShader.setSampler("StarSampler", starTexId);
+        skyShader.safeGetUniform("ModelViewMat").set(view);
+        skyShader.safeGetUniform("ProjMat").set(projection);
+        skyShader.safeGetUniform("ArenaDir").set((float) s.arenaDir.x, (float) s.arenaDir.y, (float) s.arenaDir.z);
+        skyShader.safeGetUniform("TimeSeconds").set(s.timeSeconds);
+        skyShader.safeGetUniform("SkyStrength").set(s.skyStrength);
+        skyShader.safeGetUniform("Charge").set(Mth.clamp(s.charge, 0.0F, 1.0F));
+        skyShader.safeGetUniform("CollideElapsedSec").set(s.collideElapsedSec);
+        skyShader.safeGetUniform("Seed").set(s.seed);
+        drawBuffer(skyBatchVbo, skyShader);
+    }
+
     /**
      * 无光影时在 {@code AFTER_ENTITIES} 直接向当前绑定的世界缓冲零拷贝绘制；
      * 开启光影包时暂存轻量参数，在 {@code AFTER_LEVEL} 向最终合成主缓冲零拷贝绘制。
@@ -203,21 +267,10 @@ public final class TwinBladeDuelVisuals {
             RenderSystem.enableBlend();
 
             try {
-                // 0. 周围 32 格苍穹双星决斗天空盒（硬件 Early-Z 仅填充深度 == 1.0 的真实天空像素，先于世界特效绘制）
+                // 0. 周围 32 格苍穹双星决斗天空盒（仅在光影延后或未于 AFTER_SKY 绘制时借硬件 Early-Z 填充深度 == 1.0 的真实天空像素）
                 if (skyShader != null && frame.sky != null && frame.sky.skyStrength > 0.002F) {
-                    SkyDraw s = frame.sky;
-                    skyShader.setSampler("NebulaSampler", nebulaTexId);
-                    skyShader.setSampler("BladeArcSampler", bladeArcTexId);
-                    skyShader.setSampler("StarSampler", starTexId);
-                    skyShader.safeGetUniform("ModelViewMat").set(frame.view);
-                    skyShader.safeGetUniform("ProjMat").set(frame.projection);
-                    skyShader.safeGetUniform("ArenaDir").set((float) s.arenaDir.x, (float) s.arenaDir.y, (float) s.arenaDir.z);
-                    skyShader.safeGetUniform("TimeSeconds").set(s.timeSeconds);
-                    skyShader.safeGetUniform("SkyStrength").set(s.skyStrength);
-                    skyShader.safeGetUniform("Charge").set(Mth.clamp(s.charge, 0.0F, 1.0F));
-                    skyShader.safeGetUniform("CollideElapsedSec").set(s.collideElapsedSec);
-                    skyShader.safeGetUniform("Seed").set(s.seed);
-                    drawBuffer(skyBatchVbo, skyShader);
+                    renderSkyPass(skyShader, frame.view, frame.projection, frame.sky,
+                            nebulaTexId, bladeArcTexId, starTexId);
                 }
 
                 // 1. 三维立体网格层（星仪+众星 / 三维双新月剑气碰撞 / 三维天体星爆与终幕双巨新月）

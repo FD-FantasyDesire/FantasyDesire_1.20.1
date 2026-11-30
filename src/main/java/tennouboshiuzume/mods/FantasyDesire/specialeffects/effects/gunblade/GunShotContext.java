@@ -31,7 +31,7 @@ public record GunShotContext(Player player, Vec3 muzzle, Vec3 direction, int col
             sword.setStandbyYawPitch(-(float) Math.toDegrees(Math.atan2(d.x, d.z)) + spread[0],
                     -(float) Math.toDegrees(Math.atan2(d.y, d.horizontalDistance())) + spread[1]);
         }
-        Vec3 local = origin.subtract(shot.player.position()).yRot((float) Math.toRadians(shot.player.yBodyRot));
+        Vec3 local = origin.subtract(shot.player.position()).yRot(SmartPistolRigMath.rigYawRad(shot.player));
         sword.setOffset(local);
         sword.setCenterOffset(Vec3.ZERO);
         sword.setBindingType(PhantomSwordBehaviors.GUN);

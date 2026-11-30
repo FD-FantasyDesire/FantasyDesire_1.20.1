@@ -125,7 +125,7 @@ vec3 spHardSurfaceLight(vec3 N, vec3 V, vec3 albedo, float metallic, float rough
     return (diff + specCol) * mix(0.42, 1.0, ao) + rim;
 }
 
-// 曼哈顿电路矩阵扫描构建 / 解构函数（返回 0..1 可见度，edgeGlow 返回高亮扫描前沿）
+// 曼哈顿电路矩阵扫描构建 / 解构函数（返回 0..1 可见度，edgeGlow 返回紧凑锐利前沿）
 float spCircuitDissolve(float latticeVal, float alongOrder, float progress, float edgeWidth, out float edgeGlow) {
     if (progress >= 0.995) {
         edgeGlow = 0.0;
@@ -140,7 +140,42 @@ float spCircuitDissolve(float latticeVal, float alongOrder, float progress, floa
     float frontier = progress * (1.0 + edgeWidth * 2.2) - edgeWidth;
     float vis = step(threshold, frontier);
     float bandDist = abs(threshold - frontier);
-    edgeGlow = (1.0 - smoothstep(0.0, edgeWidth, bandDist)) * smoothstep(0.01, 0.08, progress) * (1.0 - smoothstep(0.92, 0.995, progress));
+    float activeMask = smoothstep(0.01, 0.08, progress) * (1.0 - smoothstep(0.92, 0.995, progress));
+    edgeGlow = exp(-pow(bandDist / max(edgeWidth * 0.45, 0.005), 2.0)) * activeMask;
+    return vis;
+}
+
+// 双层精密电路扫描前沿（分离极锐扫描核心线 coreLine 与柔和克制电子余晖 softHalo）
+float spCircuitDissolveLayered(
+    float latticeVal,
+    float alongOrder,
+    float progress,
+    float edgeWidth,
+    out float coreLine,
+    out float softHalo
+) {
+    if (progress >= 0.995) {
+        coreLine = 0.0;
+        softHalo = 0.0;
+        return 1.0;
+    }
+    if (progress <= 0.005) {
+        coreLine = 0.0;
+        softHalo = 0.0;
+        return 0.0;
+    }
+    float threshold = alongOrder * 0.68 + latticeVal * 0.32;
+    float frontier = progress * (1.0 + edgeWidth * 2.2) - edgeWidth;
+    float vis = step(threshold, frontier);
+    float signedDist = frontier - threshold; // >0 为已构建/尚未消隐侧
+    float activeMask = smoothstep(0.01, 0.07, progress) * (1.0 - smoothstep(0.92, 0.995, progress));
+    // 极锐 1px 级激光扫描核心前沿
+    coreLine = exp(-pow(abs(signedDist) / max(edgeWidth * 0.24, 0.004), 2.0)) * activeMask;
+    // 紧随实体的柔和本色电路微芒余晖（偏向已显现侧，避免体外糊边）
+    float trail = signedDist >= 0.0
+        ? exp(-signedDist / max(edgeWidth * 0.95, 0.01))
+        : exp(signedDist / max(edgeWidth * 0.22, 0.005)) * 0.35;
+    softHalo = trail * activeMask;
     return vis;
 }
 

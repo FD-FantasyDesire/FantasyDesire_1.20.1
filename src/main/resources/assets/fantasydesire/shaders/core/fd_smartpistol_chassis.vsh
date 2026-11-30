@@ -126,7 +126,13 @@ void main() {
         int slot = -1;
 
         if (modId < 0.35) {
-            // 背部主脊柱、反应核与四组动力节肢球窝基座：率先锁紧就位 (0.00..0.34)
+            // 第一人称下整块隐藏背部脊柱与球窝基座，杜绝单顶点 collapse 扯裂三角与贴眼穿模；
+            // 完整保留左右协同机械臂、头顶双哨兵高置炮架、四枪与 6 条动力节肢可见！
+            if (FirstPersonMask > 0.5) {
+                collapseVertex();
+                return;
+            }
+            // 背部主脊柱、反应核与六组动力节肢球窝基座：率先锁紧就位 (0.00..0.34)
             localDeploy = spElasticDeploy(smoothstep(0.0, 0.34, DeployProgress));
             vec3 pivot = vec3(0.0, 1.24 + dH * 0.75, -0.26);
             p = pivot + (p - pivot) * mix(0.65, 1.0, localDeploy);
@@ -150,7 +156,7 @@ void main() {
             float recoil = slot == 0 ? SlotRecoil.x : SlotRecoil.y;
             float morph = slot == 0 ? SlotMorph.x : SlotMorph.y;
             float morphOpen = sin(clamp(morph, 0.0, 1.0) * SP_PI) * 0.095;
-            rel.z -= recoil * 0.075 * kinW;
+            rel.z -= recoil * 0.055 * kinW;
             rel.x += side * morphOpen * kinW;
 
             p = pivot + rel;
@@ -169,20 +175,14 @@ void main() {
 
             float breath = sin(TimeSeconds * 3.0 + float(slot) * 2.1) * 0.010 * kinW;
             float recoil = slot == 2 ? SlotRecoil.z : SlotRecoil.w;
-            rel.y += breath - recoil * 0.025 * kinW;
-            rel.z -= recoil * 0.035 * kinW;
+            rel.y += breath - recoil * 0.022 * kinW;
+            rel.z -= recoil * 0.028 * kinW;
 
             p = pivot + rel;
         }
 
         vec3 worldRel = spBodyToWorld(p, BodyYaw);
         vWorldPos = Origin + worldRel;
-
-        // 第一人称下完整保留四枪支架；仅防背甲中央顶块穿入眼眶近裁面（<0.24 格）
-        if (FirstPersonMask > 0.5 && modId < 0.12 && length(vWorldPos - CameraPosition) < 0.26) {
-            collapseVertex();
-            return;
-        }
 
         vSlot = slot;
         vLocalDeploy = localDeploy;

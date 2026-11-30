@@ -12,7 +12,7 @@ uniform vec3 CameraPosition;
 uniform vec3 Origin;
 uniform float BodyYaw;
 uniform float HeightScale;
-uniform int SubMode;       // 0=全息HUD, 1=三维制退枪口焰, 2=激光与供能总线, 3=部署/过载八角冲击环, 4=节肢平面电磁吸附接触环
+uniform int SubMode;       // 0=全息HUD, 1=三维制退枪口焰, 2=贴臂供能总线, 3=赛博全息协议脉冲扫描场, 4=节肢平面电磁吸附接触环
 uniform int VertsPerCopy;  // muzzle=186, beam=12, anchor_pad=6
 uniform float TimeSeconds;
 uniform float DeployProgress;
@@ -142,14 +142,17 @@ void main() {
         }
 
         vSlot = slot;
-        vGain = appear;
         vec3 worldPos = Origin + spBodyToWorld(p, BodyYaw);
+        float fpFade = FirstPersonMask > 0.5
+            ? smoothstep(0.32, 0.58, length(worldPos - CameraPosition)) * 0.82
+            : 1.0;
+        vGain = appear * fpFade;
         gl_Position = ProjMat * ModelViewMat * vec4(worldPos, 1.0);
         return;
     }
 
     // =========================================================================
-    // SubMode 1: 三维制退器枪口爆焰 + 马赫推进环（copies = 4）
+    // SubMode 1: 三维制退器枪口爆焰 + 马赫推进环（copies = 4，保持原版造型）
     // =========================================================================
     if (SubMode == 1) {
         int vpc = max(VertsPerCopy, 1);
@@ -163,6 +166,14 @@ void main() {
         vAge = age;
 
         vec3 anchorLocal = spSlotAnchorLocal(slot, HeightScale);
+        float side = (slot == 0 || slot == 2) ? 1.0 : -1.0;
+        if (slot < 2) {
+            float morph = slot == 0 ? SlotMorph.x : SlotMorph.y;
+            anchorLocal.x += side * sin(clamp(morph, 0.0, 1.0) * SP_PI) * 0.095;
+            anchorLocal.y += sin(TimeSeconds * 2.4 + float(slot) * 1.6) * 0.012;
+        } else {
+            anchorLocal.y += sin(TimeSeconds * 3.0 + float(slot) * 2.1) * 0.010;
+        }
         vec3 anchorWorld = Origin + spBodyToWorld(anchorLocal, BodyYaw);
 
         vec3 right, up, fwd;
@@ -227,17 +238,19 @@ void main() {
         float activePulse = (pulseM > 0.001 && pulseM < 0.999) ? (1.0 - pulseM) : 0.0;
         float morphPulse = (idx < 2) ? sin(clamp(idx == 0 ? SlotMorph.x : SlotMorph.y, 0.0, 1.0) * SP_PI) : 0.0;
         float camDist = length(CameraPosition - pStart);
-        float radius = 0.014 + clamp(camDist * 0.001, 0.0, 0.008) + 0.018 * max(activePulse, morphPulse) + (idx >= 2 ? OverclockHeat * 0.010 : 0.0);
+        float radius = 0.015 + clamp(camDist * 0.001, 0.0, 0.008) + 0.019 * max(activePulse, morphPulse) + (idx >= 2 ? OverclockHeat * 0.011 : 0.0);
 
         vec3 worldPos = pStart + fwd * (Position.z * len) + (right * Position.x + up * Position.y) * radius;
-        vAge = 0.0;
-        vGain = smoothstep(0.65, 0.92, DeployProgress) * (0.28 + 0.95 * max(activePulse, morphPulse) + (idx >= 2 ? OverclockHeat * 0.55 : 0.0));
+        float fpSafe = FirstPersonMask > 0.5 ? smoothstep(0.26, 0.48, length(worldPos - CameraPosition)) : 1.0;
+        vAge = max(activePulse, morphPulse);
+        vGain = smoothstep(0.65, 0.92, DeployProgress) * (0.34 + 0.92 * max(activePulse, morphPulse) + (idx >= 2 ? OverclockHeat * 0.58 : 0.0)) * fpSafe;
         gl_Position = ProjMat * ModelViewMat * vec4(worldPos, 1.0);
         return;
     }
 
     // =========================================================================
-    // SubMode 3: 三维八角切角协议冲击波（部署展翼 / 过载猩红爆环 / 解除向心收束）
+    // SubMode 3: 精密赛博战术全息脉冲扫描场（展开青绿 / 过载猩红电弧 / 解除收束）
+    // 第一人称下自动隐藏立面背核环与放射光针，仅保留脚底地面扩散波，100% 保护中央准星！
     // =========================================================================
     if (SubMode == 3) {
         if (SurgeProgress <= 0.001 || SurgeProgress >= 0.999) {
@@ -247,48 +260,72 @@ void main() {
 
         float s = clamp(SurgeProgress, 0.0, 1.0);
         float part = Color.r;
+
+        // 第一人称近裁面与视野安全防护：隐藏立面冲环与放射光针，避免近距穿模糊脸！
+        if (FirstPersonMask > 0.5 && part >= 0.25) {
+            collapseVertex();
+            return;
+        }
+
         vec3 p = Position;
 
         if (SurgeMode == 2) {
-            float contract = mix(1.55, 0.08, pow(s, 0.72));
-            p *= contract;
-            p = spRotZ(p, -s * 1.15);
-            p.y += 1.25 + dH * 0.75;
-            p.z -= 0.32;
+            float contract = mix(1.52, 0.10, pow(s, 0.70));
+            if (part < 0.25) {
+                p.xz *= contract;
+                p = spRotY(p, -s * 0.90);
+                p.y += 0.04;
+            } else {
+                p *= contract * 0.88;
+                p = spRotZ(p, -s * 1.10);
+                p.y += 1.25 + dH * 0.75;
+                p.z -= 0.34;
+            }
         } else {
-            float pinch = (SurgeMode == 0) ? mix(0.55, 0.38, smoothstep(0.0, 0.18, s)) : 0.42;
-            float burst = smoothstep(SurgeMode == 0 ? 0.18 : 0.0, 1.0, s);
-            float maxRad = SurgeMode == 1 ? 2.45 : 1.95;
-            float rad = mix(pinch, maxRad, pow(burst, 0.58));
+            float pinch = (SurgeMode == 0) ? mix(0.46, 0.34, smoothstep(0.0, 0.14, s)) : 0.38;
+            float burst = smoothstep(SurgeMode == 0 ? 0.14 : 0.0, 1.0, s);
+            float maxRadGround = SurgeMode == 1 ? 2.38 : 1.98;
+            float maxRadBack   = SurgeMode == 1 ? 2.02 : 1.68;
+            float radGround = mix(pinch, maxRadGround, pow(burst, 0.54));
+            float radBack   = mix(pinch * 0.92, maxRadBack, pow(burst, 0.56));
 
             if (part < 0.25) {
-                p.xz *= rad;
-                p.y *= mix(0.6, 1.4, burst);
-                p.y += 0.08;
+                // 地面水平精密全息扫描波盘（缓慢微旋增加战术仪器动态）
+                p.xz *= radGround;
+                p = spRotY(p, burst * (SurgeMode == 1 ? -0.32 : 0.24));
+                p.y += 0.035;
             } else if (part < 0.75) {
-                p.xy *= rad * 0.92;
-                p.z -= 0.35 + burst * 0.22;
-                p = spRotZ(p, burst * 0.35);
+                // 竖直背核高精度全息脉冲环（紧凑通透不遮挡主体）
+                p.xy *= radBack;
+                p = spRotZ(p, burst * (SurgeMode == 1 ? -0.28 : 0.22));
+                p.z -= 0.36 + burst * 0.18;
                 p.y += 1.25 + dH * 0.75;
             } else {
-                p.xy *= mix(0.30, maxRad * 1.05, pow(burst, 0.65));
-                p.z -= 0.36;
+                // 12 枚纤细锐利立体全息游标光针：随脉冲波前精准外射
+                float pinRad = mix(0.32, maxRadBack * 1.06, pow(burst, 0.60));
+                p.xy *= pinRad;
+                p = spRotZ(p, burst * (SurgeMode == 1 ? 0.16 : -0.14));
+                p.z -= 0.37 + burst * 0.12;
                 p.y += 1.25 + dH * 0.75;
             }
         }
 
         vSlot = SurgeMode;
         vAge = s;
-        vGain = (SurgeMode == 2)
-            ? smoothstep(0.0, 0.18, s) * (1.0 - smoothstep(0.68, 1.0, s))
-            : smoothstep(0.0, 0.12, s) * (1.0 - smoothstep(0.45, 1.0, s));
         vec3 worldPos = Origin + spBodyToWorld(p, BodyYaw);
+        float fpScale = FirstPersonMask > 0.5
+            ? 0.62 * smoothstep(0.42, 0.88, length(worldPos - CameraPosition))
+            : 1.0;
+        vGain = ((SurgeMode == 2)
+            ? smoothstep(0.0, 0.16, s) * (1.0 - smoothstep(0.66, 1.0, s))
+            : smoothstep(0.0, 0.10, s) * (1.0 - smoothstep(0.42, 1.0, s))) * fpScale;
         gl_Position = ProjMat * ModelViewMat * vec4(worldPos, 1.0);
         return;
     }
 
     // =========================================================================
     // SubMode 4: 6 枚全后置动力节肢平面电磁吸附接触环（copies = 6，紧贴地面/墙面/柱面法线！）
+    // 配合距离自适应法线微抬升 + Java 端 PolygonOffset，100% 根除中远距斜视角 Z-fighting！
     // =========================================================================
     int vpc = max(VertsPerCopy, 1);
     int idx = clamp(gl_VertexID / vpc, 0, 5);
@@ -309,12 +346,14 @@ void main() {
     vec3 sRight, sUp, sFwd;
     spBuildSurfaceBasis(surfN, refFwd, sRight, sUp, sFwd);
 
-    // 缓慢战术旋转 + 过载微扩张
+    // 缓慢战术旋转 + 过载微扩张 + 相机距离自适应法线防 Z-fighting 抬升
     float spin = TimeSeconds * (0.9 + OverclockHeat * 2.2) * ((idx % 2 == 0) ? 1.0 : -1.0);
     float sc = mix(0.65, 1.0 + OverclockHeat * 0.22, anchorStrength);
     vec3 lp = spRotY(Position * vec3(sc, 1.0, sc), spin);
+    float camDist = length(footData.xyz - CameraPosition);
+    float distBias = clamp(camDist * 0.0018, 0.0, 0.045);
 
-    vec3 worldPos = footData.xyz + sRight * lp.x + sUp * lp.y + sFwd * lp.z;
+    vec3 worldPos = footData.xyz + surfN * distBias + sRight * lp.x + sUp * lp.y + sFwd * lp.z;
     vSlot = idx;
     vAge = anchorStrength;
     vGain = anchorStrength;

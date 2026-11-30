@@ -32,7 +32,7 @@ public final class PhantomSwordBehaviors {
     public static final ResourceLocation GUN = BINDINGS.register(id("gun"), () -> sword -> {
         if (!(sword.getShooter() instanceof net.minecraft.world.entity.LivingEntity owner)) return null;
         float[] angles = sword.getStandbyYawPitch();
-        Vec3 position = owner.position().add(sword.getOffset().yRot((float) Math.toRadians(-owner.yBodyRot)));
+        Vec3 position = owner.position().add(sword.getOffset().yRot(-tennouboshiuzume.mods.FantasyDesire.specialeffects.effects.gunblade.SmartPistolRigMath.rigYawRad(owner)));
         return new SwordStandbyBinding.Pose(position, Vec3.ZERO, -angles[0], -angles[1], false);
     });
 

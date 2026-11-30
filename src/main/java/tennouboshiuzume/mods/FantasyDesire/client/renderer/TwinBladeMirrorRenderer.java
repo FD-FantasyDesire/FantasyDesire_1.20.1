@@ -64,8 +64,15 @@ public final class TwinBladeMirrorRenderer {
             MultiBufferSource.immediate(new BufferBuilder(262144));
     private static ClientLevel currentLevel;
     private static GhostRenderer normal, slim;
+    private static float activeSkyStrength;
+    private static boolean skyDrawnThisFrame;
 
     private TwinBladeMirrorRenderer() { }
+
+    /** 供云层 Mixin 查询当前帧双子核心 32 格天体冲突领域天穹强度，平滑淡出并隐藏原版方块白云。 */
+    public static float currentSkyStrength() {
+        return activeSkyStrength;
+    }
 
     /** AddLayers 在资源重载后重新提供模型与材质上下文；不缓存旧玩家模型。 */
     public static void reloadRenderers(EntityRendererProvider.Context context) {
@@ -141,6 +148,8 @@ public final class TwinBladeMirrorRenderer {
             SESSIONS.clear();
             PULSES.clear();
             SKY_COLLISION_START_TICKS.clear();
+            activeSkyStrength = 0.0F;
+            skyDrawnThisFrame = false;
             currentLevel = level;
             TwinBladeDuelVisuals.onShaderReload();
         }
@@ -150,13 +159,23 @@ public final class TwinBladeMirrorRenderer {
     public static void onRender(RenderLevelStageEvent event) {
         if (ShaderPackCompat.isRenderingShadowPass()) return;
         RenderLevelStageEvent.Stage stage = event.getStage();
-        if (stage != RenderLevelStageEvent.Stage.AFTER_ENTITIES
+        if (stage != RenderLevelStageEvent.Stage.AFTER_SKY
+                && stage != RenderLevelStageEvent.Stage.AFTER_ENTITIES
                 && stage != RenderLevelStageEvent.Stage.AFTER_LEVEL) return;
 
         Minecraft mc = Minecraft.getInstance();
         changeLevel(mc.level);
-        if (mc.level == null) return;
+        if (mc.level == null) {
+            activeSkyStrength = 0.0F;
+            skyDrawnThisFrame = false;
+            TwinBladeDuelVisuals.clearPending();
+            return;
+        }
 
+        if (stage == RenderLevelStageEvent.Stage.AFTER_SKY) {
+            renderAfterSkyStage(event, mc);
+            return;
+        }
         if (stage == RenderLevelStageEvent.Stage.AFTER_LEVEL) {
             TwinBladeDuelVisuals.renderDeferredForShaderPack(mc.level);
             return;
@@ -164,8 +183,57 @@ public final class TwinBladeMirrorRenderer {
         renderWorldStage(event, mc);
     }
 
+    /**
+     * 每帧起手于 {@code AFTER_SKY} 评估 32 格苍穹双星天空盒强度：
+     * <ul>
+     *   <li>即时更新 {@link #activeSkyStrength}，使 {@code LevelRendererCloudsMixin} 在 {@code renderClouds} 阶段平滑隐藏原版方块白云；</li>
+     *   <li>无光影模式下紧随原版天空后直接绘制 {@code fd_twin_sky}，保证地形、实体、水体、玻璃与粒子全部正确遮挡在其前方（兼容 Fast / Fancy / Fabulous）。</li>
+     * </ul>
+     */
+    private static void renderAfterSkyStage(RenderLevelStageEvent event, Minecraft mc) {
+        activeSkyStrength = 0.0F;
+        skyDrawnThisFrame = false;
+        if (SESSIONS.isEmpty()) return;
+
+        float partial = event.getPartialTick();
+        double tick = mc.level.getGameTime() + partial;
+        float timeSeconds = (float) ((tick % 24000.0D) / 20.0D);
+        Vec3 camera = event.getCamera().getPosition();
+        Vec3 viewerPos = mc.player != null ? mc.player.getPosition(partial) : camera;
+
+        TwinBladeDuelVisuals.SkyDraw bestSky = null;
+        for (TwinBladeMessages.Snapshot session : SESSIONS.values()) {
+            AbstractClientPlayer owner = mc.level.getPlayerByUUID(session.owner()) instanceof AbstractClientPlayer p
+                    ? p : null;
+            boolean activeSession = session.active() && tick < session.expireTick()
+                    && owner != null && owner.isAlive() && !owner.isSpectator();
+            Vec3 ownerPos = owner != null ? owner.getPosition(partial) : session.center();
+            Vec3 center = owner != null
+                    ? resolveSessionCenter(mc.level, session, owner, ownerPos, partial)
+                    : session.center();
+
+            TwinBladeDuelVisuals.SkyDraw candidateSky = evaluateSkyForSession(
+                    session, owner, ownerPos, center, viewerPos, tick, timeSeconds, activeSession);
+            if (candidateSky != null && (bestSky == null || candidateSky.skyStrength() > bestSky.skyStrength())) {
+                bestSky = candidateSky;
+            }
+        }
+        if (bestSky == null || bestSky.skyStrength() <= 0.002F) return;
+
+        activeSkyStrength = bestSky.skyStrength();
+        if (!ShaderPackCompat.isShaderPackInUse()) {
+            Matrix4f view = new Matrix4f(event.getPoseStack().last().pose());
+            Matrix4f projection = new Matrix4f(event.getProjectionMatrix());
+            TwinBladeDuelVisuals.drawSkyAfterVanillaSky(view, projection, bestSky);
+            skyDrawnThisFrame = true;
+        }
+    }
+
     private static void renderWorldStage(RenderLevelStageEvent event, Minecraft mc) {
-        if (SESSIONS.isEmpty() && PULSES.isEmpty()) return;
+        if (SESSIONS.isEmpty() && PULSES.isEmpty()) {
+            TwinBladeDuelVisuals.clearPending();
+            return;
+        }
         float partial = event.getPartialTick();
         double tick = mc.level.getGameTime() + partial;
         float timeSeconds = (float) ((tick % 24000.0D) / 20.0D);
@@ -257,10 +325,17 @@ public final class TwinBladeMirrorRenderer {
             visiblePulses++;
         }
 
-        if (bestSky == null && sessionDraws.isEmpty() && pulseDraws.isEmpty()) return;
+        TwinBladeDuelVisuals.SkyDraw submitSky = skyDrawnThisFrame ? null : bestSky;
+        if (bestSky != null) {
+            activeSkyStrength = bestSky.skyStrength();
+        }
+        if (submitSky == null && sessionDraws.isEmpty() && pulseDraws.isEmpty()) {
+            TwinBladeDuelVisuals.clearPending();
+            return;
+        }
         Matrix4f view = new Matrix4f(pose.last().pose());
         Matrix4f projection = new Matrix4f(event.getProjectionMatrix());
-        TwinBladeDuelVisuals.submitOrDefer(mc.level, view, projection, bestSky, sessionDraws, pulseDraws);
+        TwinBladeDuelVisuals.submitOrDefer(mc.level, view, projection, submitSky, sessionDraws, pulseDraws);
     }
 
     /** 计算周围 32 格内玩家可见的苍穹双星决斗参数，并与该会话最新交锋和星爆实时联动。 */

@@ -24,7 +24,7 @@ uniform vec4 Target0, Target1, Target2, Target3, Target4, Target5, Target6;
 
 out vec2 vUV;
 out vec3 vTint;
-flat out int vKind;      // 0=紧凑卡通缺口激波小环, 1=二次元内凹四角星闪, 2=受击点迸射小四角星屑
+flat out int vKind;      // 0=紧凑卡通缺口激波小环, 1=二次元内凹四角星闪, 2=受击点迸射小四角星屑, 3=中心彩虹 Siri 液态折射光球
 flat out float vGain;
 flat out float vRainbow;
 
@@ -197,11 +197,20 @@ void main() {
             gain = BeamIgnite * irisShrink * (isFullRb ? 1.20 : 0.92);
             rb = isFullRb ? 1.0 : 0.0;
         } else if (id == 14) {
+            // 棱镜环正中心：无外球壳版全光谱彩虹 Siri 灵动变形星核光点 (msVBzw 内核公式, vKind = 3)
             pos = OrbitCenter;
-            tint = COHERENT_CORE_WHITE;
-            float s = (0.58 + 0.25 * clamp(FlareBoost, 0.0, 1.5)) * irisShrink;
-            sx = s; sy = s; roll = Time * 0.4;
-            gain = smoothstep(0.02, 0.25, Time) * irisShrink * 0.88;
+            float openScale = smoothstep(0.01, 0.26, Time);
+            float s = (1.30 + 0.20 * clamp(FlareBoost, 0.0, 1.5) + 0.12 * clamp(Focus, 0.0, 1.0)) * openScale * irisShrink;
+            gain = smoothstep(0.02, 0.28, Time) * irisShrink;
+            if (gain <= 0.005 || s <= 0.005) { discardVert(); return; }
+            vec3 wp = billboardPoint(pos, quad, s, s, 0.0);
+            vUV = UV0;
+            vTint = PURESNOW_WHITE;
+            vKind = 3;
+            vGain = gain;
+            vRainbow = clamp(Focus, 0.0, 1.0);
+            gl_Position = ProjMat * (ModelViewMat * vec4(wp, 1.0));
+            return;
         } else {
             // id == 15 : 4.5m 合束焦点卡通十字主星闪
             float rbAct = clamp(RainbowActive, 0.0, 1.0) * BeamIgnite * irisShrink;

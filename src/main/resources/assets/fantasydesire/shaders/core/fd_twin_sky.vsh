@@ -158,8 +158,8 @@ void main() {
         vec3 tang = twinSafeNormalize(pNext - pPrev, arenaEast);
         vec3 binorm = twinSafeNormalize(cross(tang, pCur), arenaNorth);
 
-        float widthProfile = mix(1.0, 0.08, pow(u, 0.82)) * mix(0.65, 1.0, smoothstep(0.0, 0.06, u));
-        float halfAngWidth = 0.028 * widthProfile;
+        float widthProfile = mix(1.0, 0.16, pow(u, 0.78)) * mix(0.75, 1.0, smoothstep(0.0, 0.05, u));
+        float halfAngWidth = 0.056 * widthProfile;
 
         vec3 finalDir = normalize(pCur + binorm * (across * halfAngWidth));
         vSkyRay = finalDir;
@@ -181,10 +181,10 @@ void main() {
 
         vec3 starDir = evalDuelStarDirection(isOrion, 0.0, arenaCenter, arenaEast, arenaNorth);
         float breathe = 1.0 + 0.07 * sin(TimeSeconds * 6.8 + (isOrion ? 2.1 : 0.0));
-        float boost = 1.0 + 0.38 * contactGlow;
+        float boost = 1.0 + 0.14 * contactGlow;
 
-        // 赋予宽裕的面片半角尺寸，确保片元在抵达面片边界前早已衰减归零，绝不产生裁剪边
-        float halfSize = (isOuterHalo ? 0.135 : 0.078) * breathe * boost;
+        // 赋予宽裕的面片半角尺寸，确保指数衰减日冕柔晕在抵达面片边界前彻底归零，绝不产生裁剪边
+        float halfSize = (isOuterHalo ? 0.185 : 0.088) * breathe * boost;
         float spinAngle = (isOuterHalo ? -TimeSeconds * 0.30 : TimeSeconds * 0.48) + (isOrion ? 0.55 : 0.12);
 
         vec3 outDir;
@@ -192,7 +192,9 @@ void main() {
         vSkyRay = outDir;
         vElemUV = UV0;
         vLayerKind = isOrion ? 4 : 3;
-        vElemGain = clamp(SkyStrength, 0.0, 1.0) * boost * (0.90 + 0.18 * Charge);
+        // 双星真正相撞峰值瞬间，双星本体微弱让路给 Layer 5 相撞星闪，防止 6 层叠加过曝成实心白斑
+        float mergeYield = 1.0 - 0.38 * contactGlow;
+        vElemGain = clamp(SkyStrength, 0.0, 1.0) * mergeYield * (0.90 + 0.15 * Charge);
         vElemAux = isOuterHalo ? 0.0 : 1.0;
 
         vec4 clip = ProjMat * (rotView * vec4(outDir * 80.0, 1.0));
@@ -223,12 +225,12 @@ void main() {
     float halfSize;
     float auxType;
     if (fxId < 2) {
-        // 宽裕承载面 + 内部收敛星针，100% 杜绝圆形裁剪框
-        halfSize = (0.14 + 0.14 * (1.0 - pow(1.0 - p, 2.6))) * (fxId == 0 ? 1.0 : 0.72);
+        // 宽裕承载面 + 内部收敛星针与双极日冕柔晕，100% 杜绝圆形裁剪框与硬光斑
+        halfSize = (0.21 + 0.21 * (1.0 - pow(1.0 - p, 2.4))) * (fxId == 0 ? 1.0 : 0.78);
         auxType = float(fxId);
     } else {
         float ringExpand = 1.0 - pow(1.0 - p, 2.5);
-        halfSize = 0.08 + (fxId == 2 ? 0.42 : 0.28) * ringExpand;
+        halfSize = 0.11 + (fxId == 2 ? 0.44 : 0.30) * ringExpand;
         auxType = fxId == 2 ? 2.0 : 3.0;
     }
 
@@ -237,7 +239,7 @@ void main() {
     vSkyRay = outDir;
     vElemUV = UV0;
     vLayerKind = 5;
-    vElemGain = clamp(SkyStrength, 0.0, 1.0) * fade * 1.15;
+    vElemGain = clamp(SkyStrength, 0.0, 1.0) * fade * 0.90;
     vElemAux = auxType;
 
     vec4 clip = ProjMat * (rotView * vec4(outDir * 80.0, 1.0));

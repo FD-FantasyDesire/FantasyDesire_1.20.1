@@ -49,11 +49,12 @@ import tennouboshiuzume.mods.FantasyDesire.network.PureSnowPrismMessage;
 import static tennouboshiuzume.mods.FantasyDesire.specialeffects.effects.puresnow.PureSnowPrismLogic.*;
 
 /**
+/**
  * PureSnow 超 SA「光通量过载 · 七曜棱镜」赛璐璐卡通风格化四层渲染器（POST_WORLD）：
  * <ol>
- *   <li>{@code fd_puresnow_sky}：超 SA 32 格范围内所有玩家可见的天空盒流动彩虹日冕；</li>
+ *   <li>{@code fd_puresnow_sky}：超 SA 32 格范围内所有玩家可见的天空盒流动彩虹日冕与跨天穹环状日珥；</li>
  *   <li>{@code fd_puresnow_crystal}（桶 A · 写深度）：7 枚赛璐璐二分描边七曜三棱镜；</li>
- *   <li>{@code fd_puresnow_beam}（桶 B · 预乘）：浑仪星冕轨环、逐槽独立扰动卡通激光束与全距离不断裂 6 股旋流彩带；</li>
+ *   <li>{@code fd_puresnow_beam}（桶 B · 预乘）：浑仪星冕轨环、高压喷射激流束（带克制描边外激光柔晕）与全长 6 股螺旋彩带；</li>
  *   <li>{@code fd_puresnow_flare}（桶 B · 预乘）：紧凑卡通缺口冲击小环、四角星闪与菱星花火（移除误导性地面大范围 AOE）。</li>
  * </ol>
  */

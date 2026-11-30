@@ -16,8 +16,8 @@ import java.util.UUID;
 import java.util.function.Supplier;
 
 public final class FDNetwork {
-    // 新增 BFG-9000 与 RefinedMissile 弹药爆炸纯表现事件协议。
-    private static final String PROTOCOL_VERSION = "38";
+    // 新增 SmartPistol 无实体会话快照同步协议（Snapshot）。
+    private static final String PROTOCOL_VERSION = "39";
 
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(FantasyDesire.MODID, "main"),
@@ -69,6 +69,9 @@ public final class FDNetwork {
                 Optional.of(NetworkDirection.PLAY_TO_CLIENT));
         CHANNEL.registerMessage(12, OrdnanceVfxMessages.Spawn.class, OrdnanceVfxMessages.Spawn::encode,
                 OrdnanceVfxMessages.Spawn::decode, OrdnanceVfxMessages.Spawn::handle,
+                Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        CHANNEL.registerMessage(13, SmartPistolMessages.Snapshot.class, SmartPistolMessages.Snapshot::encode,
+                SmartPistolMessages.Snapshot::decode, SmartPistolMessages.Snapshot::handle,
                 Optional.of(NetworkDirection.PLAY_TO_CLIENT));
     }
 

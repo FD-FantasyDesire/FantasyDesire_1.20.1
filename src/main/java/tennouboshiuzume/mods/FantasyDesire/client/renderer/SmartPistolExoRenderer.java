@@ -14,6 +14,7 @@ import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
@@ -31,9 +32,10 @@ import tennouboshiuzume.mods.FantasyDesire.client.FDShaderHandler;
 import tennouboshiuzume.mods.FantasyDesire.client.compat.ShaderPackCompat;
 import tennouboshiuzume.mods.FantasyDesire.client.compat.ShaderRenderScope;
 import tennouboshiuzume.mods.FantasyDesire.config.FDConfig;
-import tennouboshiuzume.mods.FantasyDesire.entity.EntityPhantomGun;
 import tennouboshiuzume.mods.FantasyDesire.mixin.client.BlendModeAccessor;
 import tennouboshiuzume.mods.FantasyDesire.network.SmartPistolMessages;
+import tennouboshiuzume.mods.FantasyDesire.specialeffects.effects.gunblade.SmartPistolRigMath;
+import tennouboshiuzume.mods.FantasyDesire.utils.FDTargetSelector;
 
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -70,6 +72,8 @@ public final class SmartPistolExoRenderer {
     private static final double MIN_STEP_TICKS = 1.30D;
     private static final double MAX_STEP_TICKS = 3.80D;
     private static final int LIMB_COUNT = 6;
+    private static final double[] LIMB_MAX_REACHES = {2.17D, 2.17D, 2.51D, 2.51D, 2.61D, 2.61D};
+    private static final double LIMB_SNAP_RESET_FACTOR = 1.45D;
     // 六足全后置经典三脚架步态邻居表（0/1=左右外低, 2/3=左右中侧, 4/5=左右后尾）：
     // 三角组 A = {0, 3, 4} 与 三角组 B = {1, 2, 5} 天然交替步进，任意时刻至少 3 足稳固支撑！
     private static final int[][] LIMB_NEIGHBORS = {
@@ -94,8 +98,15 @@ public final class SmartPistolExoRenderer {
     private static final ResourceLocation MUZZLE_TEX =
             FantasyDesire.prefix("textures/vfx/smartpistol/muzzle_ballistic_atlas.png");
 
+    private static final double COMPANION_MAX_CONVERGE_RAD = Math.toRadians(28.0D);
+    private static final long SESSION_STALE_TIMEOUT_TICKS = 120L;
+
+    private static final Map<UUID, ClientRigSession> SESSIONS = new HashMap<>();
     private static final Map<UUID, OwnerPulseState> PULSES = new HashMap<>();
     private static final Map<UUID, RetractSnapshot> RETRACTING = new HashMap<>();
+
+    private record ClientRigSession(SmartPistolMessages.Snapshot snapshot, long lastReceiveTick) {
+    }
 
     private static ClientLevel currentLevel;
     private static ExoMeshes exoMeshes;
@@ -142,6 +153,14 @@ public final class SmartPistolExoRenderer {
                 new LimbGaitState(), new LimbGaitState(), new LimbGaitState()
         };
         long lastSeenTick = -1000L;
+
+        // 帧率无关 60~240 FPS 丝滑旋转平滑状态（彻底消灭 8-bit 实体转角阶梯抖动与空场反指后背！）
+        long lastRenderNanos;
+        boolean gunDirsInitialized;
+        final Vec3[] smoothedGunDirs = {
+                new Vec3(0, 0, 1), new Vec3(0, 0, 1),
+                new Vec3(0, 0, 1), new Vec3(0, 0, 1)
+        };
 
         // 实时低通滤波玩家移动速度估算（驱动速度超前预判落点与动态步频）
         boolean hasVelSample;
@@ -243,7 +262,8 @@ public final class SmartPistolExoRenderer {
             int vertsPerMuzzle,
             VertexBuffer beamBatch,
             int vertsPerBeam,
-            VertexBuffer surgeRing) {
+            VertexBuffer surgeRing,
+            int vertsPerSurgeRing) {
         void closeAll() {
             chassis.close();
             limbsBatch.close();
@@ -253,6 +273,55 @@ public final class SmartPistolExoRenderer {
             muzzleBatch.close();
             beamBatch.close();
             surgeRing.close();
+        }
+    }
+
+    public static void acceptSnapshot(SmartPistolMessages.Snapshot msg) {
+        Minecraft mc = Minecraft.getInstance();
+        ClientLevel level = mc.level;
+        changeLevel(level);
+        if (level == null || !msg.dimension().equals(level.dimension().location())) return;
+
+        long now = level.getGameTime();
+        ClientRigSession existing = SESSIONS.get(msg.owner());
+        if (existing != null && !msg.newerThan(existing.snapshot)) {
+            return;
+        }
+
+        if (!msg.active()) {
+            SESSIONS.remove(msg.owner());
+            OwnerPulseState st = PULSES.get(msg.owner());
+            if (st != null) {
+                st.disengageTick = now;
+                st.lastSeenTick = now;
+                if (st.lastOwnerPos.lengthSqr() > 1e-6D && !RETRACTING.containsKey(msg.owner())) {
+                    RETRACTING.put(msg.owner(), new RetractSnapshot(msg.owner(), now, st));
+                }
+            }
+            return;
+        }
+
+        boolean isNewCast = existing == null || !existing.snapshot.castId().equals(msg.castId());
+        SESSIONS.put(msg.owner(), new ClientRigSession(msg, now));
+
+        OwnerPulseState st = PULSES.computeIfAbsent(msg.owner(), k -> new OwnerPulseState());
+        st.lastSeenTick = now;
+        if (isNewCast) {
+            RETRACTING.remove(msg.owner());
+            st.deployTick = msg.spawnTick();
+            st.disengageTick = -1000L;
+            st.morphTick = -1000L;
+            st.overclockSurgeTick = -1000L;
+            st.hasVelSample = false;
+            st.smoothedVelPerSec = Vec3.ZERO;
+            st.gunDirsInitialized = false;
+            st.lastRenderNanos = 0L;
+            for (int i = 0; i < 4; i++) {
+                st.fireTick[i] = -1000L;
+            }
+            for (int i = 0; i < LIMB_COUNT; i++) {
+                st.limbs[i].initialized = false;
+            }
         }
     }
 
@@ -276,6 +345,8 @@ public final class SmartPistolExoRenderer {
                 st.overclockSurgeTick = -1000L;
                 st.hasVelSample = false;
                 st.smoothedVelPerSec = Vec3.ZERO;
+                st.gunDirsInitialized = false;
+                st.lastRenderNanos = 0L;
                 for (int i = 0; i < 4; i++) {
                     st.fireTick[i] = -1000L;
                 }
@@ -294,8 +365,9 @@ public final class SmartPistolExoRenderer {
             case SmartPistolMessages.VisualEvent.MORPH -> st.morphTick = eventTick;
             case SmartPistolMessages.VisualEvent.OVERCLOCK -> st.overclockSurgeTick = eventTick;
             case SmartPistolMessages.VisualEvent.DISENGAGE -> {
+                SESSIONS.remove(msg.owner());
                 st.disengageTick = eventTick;
-                if (st.lastOwnerPos.lengthSqr() > 1e-6D) {
+                if (st.lastOwnerPos.lengthSqr() > 1e-6D && !RETRACTING.containsKey(msg.owner())) {
                     RETRACTING.put(msg.owner(), new RetractSnapshot(msg.owner(), eventTick, st));
                 }
             }
@@ -310,6 +382,7 @@ public final class SmartPistolExoRenderer {
         changeLevel(level);
         if (level == null) return;
         long now = level.getGameTime();
+        SESSIONS.values().removeIf(s -> now - s.lastReceiveTick > SESSION_STALE_TIMEOUT_TICKS);
         PULSES.values().removeIf(st -> now - st.lastSeenTick > 1400L);
         RETRACTING.values().removeIf(r -> (now - r.startTick) / 20.0D > RETRACT_DURATION_SEC + 0.15D);
     }
@@ -323,6 +396,7 @@ public final class SmartPistolExoRenderer {
         if (currentLevel != level) {
             currentLevel = level;
             pendingShaderPackFrame = null;
+            SESSIONS.clear();
             PULSES.clear();
             RETRACTING.clear();
             if (level == null) {
@@ -393,32 +467,22 @@ public final class SmartPistolExoRenderer {
     }
 
     private static List<RigDraw> collectRigs(Minecraft mc, ClientLevel level, Vec3 camera, float partial) {
-        Map<UUID, EntityPhantomGun[]> grouped = new HashMap<>();
-        Map<UUID, LivingEntity> owners = new HashMap<>();
-        for (Entity entity : level.entitiesForRendering()) {
-            if (!(entity instanceof EntityPhantomGun gun) || gun.isRemoved()) continue;
-            LivingEntity owner = gun.owner();
-            if (owner == null || !owner.isAlive() || owner.isSpectator()) continue;
-            int slot = gun.slot();
-            if (slot < 0 || slot > 3) continue;
-            UUID ownerId = owner.getUUID();
-            grouped.computeIfAbsent(ownerId, k -> new EntityPhantomGun[4])[slot] = gun;
-            owners.put(ownerId, owner);
-        }
-
         double nowTick = level.getGameTime() + partial;
         long gameTick = level.getGameTime();
         float timeSeconds = (float) ((nowTick % 24000.0D) / 20.0D);
         boolean localFirstPerson = mc.options.getCameraType().isFirstPerson();
         long reloadDuration = Math.max(1L, FDConfig.TRIPLE_BULLET.reloadCooldown());
+        long nowNanos = System.nanoTime();
         List<RigDraw> result = new ArrayList<>();
 
-        for (Map.Entry<UUID, EntityPhantomGun[]> entry : grouped.entrySet()) {
+        for (Map.Entry<UUID, ClientRigSession> entry : SESSIONS.entrySet()) {
             if (result.size() >= MAX_CONCURRENT_RIGS) break;
             UUID ownerId = entry.getKey();
-            LivingEntity owner = owners.get(ownerId);
-            EntityPhantomGun[] guns = entry.getValue();
-            if (owner == null) continue;
+            SmartPistolMessages.Snapshot snap = entry.getValue().snapshot;
+            if (!snap.active() || !snap.dimension().equals(level.dimension().location())) continue;
+
+            Player owner = level.getPlayerByUUID(ownerId);
+            if (owner == null || !owner.isAlive() || owner.isSpectator() || owner.isRemoved()) continue;
 
             Vec3 ownerPos = owner.getPosition(partial);
             if (ownerPos.distanceToSqr(camera) > MAX_RENDER_DIST_SQR) continue;
@@ -426,24 +490,19 @@ public final class SmartPistolExoRenderer {
             OwnerPulseState st = PULSES.computeIfAbsent(ownerId, k -> new OwnerPulseState());
             st.lastSeenTick = gameTick;
 
-            float bodyYawDeg = Mth.rotLerp(partial, owner.yBodyRotO, owner.yBodyRot);
-            float bodyYawRad = (float) Math.toRadians(bodyYawDeg);
-            float heightScale = Mth.clamp(owner.getBbHeight() / 1.80F, 0.50F, 1.40F);
+            // 帧率无关高精度渲染时间步（保证 60~240 FPS 旋转平滑响应一致！）
+            double dtSec = st.lastRenderNanos > 0L
+                    ? Mth.clamp((nowNanos - st.lastRenderNanos) / 1_000_000_000.0D, 0.0005D, 0.08D)
+                    : 0.016D;
+            st.lastRenderNanos = nowNanos;
 
-            long syncedSpawn = Long.MAX_VALUE;
-            long maxOverclockUntil = 0L;
-            for (EntityPhantomGun g : guns) {
-                if (g == null) continue;
-                if (g.spawnTick() > 0L && g.spawnTick() < syncedSpawn) syncedSpawn = g.spawnTick();
-                if (g.overclockUntil() > maxOverclockUntil) maxOverclockUntil = g.overclockUntil();
-            }
-            if (syncedSpawn == Long.MAX_VALUE) syncedSpawn = st.deployTick > 0L ? st.deployTick : gameTick - 40L;
-            if (st.disengageTick >= syncedSpawn && RETRACTING.containsKey(ownerId)) {
-                continue;
-            }
-            if (RETRACTING.containsKey(ownerId) && syncedSpawn > st.disengageTick) {
-                RETRACTING.remove(ownerId);
-            }
+            // 双端同源外骨骼基座偏航角与身高缩放（零 yBodyRot 死区滞后、与服务端出膛点 100% 对齐！）
+            float rigYawRad = SmartPistolRigMath.rigYawRad(owner, partial);
+            float heightScale = SmartPistolRigMath.heightScale(owner);
+
+            long syncedSpawn = snap.spawnTick() > 0L ? snap.spawnTick()
+                    : (st.deployTick > 0L ? st.deployTick : gameTick - 40L);
+            long maxOverclockUntil = snap.overclockUntil();
 
             double deployAgeSec = Math.max(0.0D, (nowTick - syncedSpawn) / 20.0D);
             float deployProgress = computeDeployCurve((float) (deployAgeSec / DEPLOY_DURATION_SEC));
@@ -470,7 +529,7 @@ public final class SmartPistolExoRenderer {
                 surgeMode = 0;
             }
 
-            float[] slotModes = {0.0F, 1.0F, 0.0F, 0.0F};
+            float[] slotModes = {snap.modeB0() ? 1.0F : 0.0F, snap.modeB1() ? 1.0F : 0.0F, 0.0F, 0.0F};
             float[] slotAmmo = {1.0F, 1.0F, 1.0F, 1.0F};
             float[] slotRecoil = {0.0F, 0.0F, 0.0F, 0.0F};
             float[] slotMuzzle = {0.0F, 0.0F, 0.0F, 0.0F};
@@ -484,25 +543,28 @@ public final class SmartPistolExoRenderer {
                 slotMorph[1] = mp;
             }
 
-            Vec3 ownerView = owner.getViewVector(partial);
-            for (int i = 0; i < 4; i++) {
-                EntityPhantomGun gun = guns[i];
-                if (gun != null) {
-                    if (i < 2) {
-                        slotModes[i] = gun.modeB() ? 1.0F : 0.0F;
-                        long reloadUntil = gun.reloadUntil();
-                        if (reloadUntil > 0L && nowTick < reloadUntil) {
-                            float rem = (float) ((reloadUntil - nowTick) / (double) reloadDuration);
-                            slotMorph[2 + i] = Mth.clamp(1.0F - rem, 0.02F, 0.99F);
-                        }
-                    }
-                    slotAmmo[i] = Mth.clamp((float) gun.ammo() / (float) gun.syncedCapacity(), 0.0F, 1.0F);
-                    gunDirs[i] = (i < 2) ? ownerView : entityLookVector(gun, partial);
-                } else {
-                    gunDirs[i] = ownerView;
-                }
+            // 同源 35 格共同视线落点射线（驱动左右合击枪每渲染帧精确内八字汇聚瞄准！）
+            Vec3 ownerEye = owner.getEyePosition(partial);
+            Vec3 ownerView = SmartPistolRigMath.safeNormalize(owner.getViewVector(partial), new Vec3(0.0D, 0.0D, 1.0D));
+            SmartPistolRigMath.AimPoint aim = SmartPistolRigMath.raycastAim(
+                    level,
+                    owner,
+                    ownerEye,
+                    ownerView,
+                    living -> living.isAlive() && !living.isSpectator()
+                            && living != owner && FDTargetSelector.canAttackEnemy(owner, living));
 
-                // 单枪射击脉冲 + 哨兵零延迟瞬时目标朝向校正（彻底消除实体角度同步 1 tick 滞后！）
+            for (int i = 0; i < 4; i++) {
+                if (i < 2) {
+                    long reloadUntil = snap.reloadUntilAt(i);
+                    if (reloadUntil > 0L && nowTick < reloadUntil) {
+                        float rem = (float) ((reloadUntil - nowTick) / (double) reloadDuration);
+                        slotMorph[2 + i] = Mth.clamp(1.0F - rem, 0.02F, 0.99F);
+                    }
+                }
+                slotAmmo[i] = Mth.clamp((float) snap.ammoAt(i) / (float) snap.capacityAt(i), 0.0F, 1.0F);
+
+                // 单枪开火后坐力与星瓣枪口焰脉冲
                 double fireAgeSec = (nowTick - st.fireTick[i]) / 20.0D;
                 float fireDur = i < 2 ? (st.fireIsSa[i] ? 0.22F : 0.16F) : (st.fireIsSa[i] ? 0.11F : 0.13F);
                 if (st.fireTick[i] > 0L && fireAgeSec >= 0.0D && fireAgeSec < fireDur) {
@@ -510,29 +572,74 @@ public final class SmartPistolExoRenderer {
                     slotMuzzle[i] = Mth.clamp(u, 0.015F, 0.985F);
                     slotRecoil[i] = u < 0.18F ? (u / 0.18F) : (float) Math.pow(Math.max(0.0F, 1.0F - (u - 0.18F) / 0.82F), 1.65F);
                 }
-                if (i >= 2 && st.fireTick[i] > 0L && fireAgeSec >= 0.0D && fireAgeSec < 0.30D
-                        && st.fireTarget[i].lengthSqr() > 1e-6D) {
-                    Vec3 anchorW = slotAnchorWorld(ownerPos, bodyYawRad, heightScale, i);
-                    Vec3 toTarget = st.fireTarget[i].subtract(anchorW);
-                    if (toTarget.lengthSqr() > 1e-4D) {
-                        Vec3 instantDir = toTarget.normalize();
-                        float blend = 1.0F - smoothstep(0.14F, 0.30F, (float) fireAgeSec);
-                        Vec3 mixed = gunDirs[i].lerp(instantDir, blend);
-                        gunDirs[i] = mixed.lengthSqr() > 1e-6D ? mixed.normalize() : instantDir;
+
+                Vec3 anchorW = SmartPistolRigMath.slotAnchorWorld(ownerPos, rigYawRad, heightScale, i);
+                Vec3 desiredDir;
+                double smoothRate;
+
+                if (i < 2) {
+                    // 合击枪：实时射线交点汇聚 + 防极近贴脸自穿肩夹角限幅
+                    if (aim.point() != null) {
+                        Vec3 rawDir = aim.directionFrom(anchorW);
+                        Vec3 clamped = SmartPistolRigMath.clampAngleToCone(rawDir, ownerView, COMPANION_MAX_CONVERGE_RAD);
+                        double hitDist = aim.point().distanceTo(ownerEye);
+                        if (hitDist < 1.60D) {
+                            float closeBlend = smoothstep(0.65F, 1.60F, (float) hitDist);
+                            desiredDir = SmartPistolRigMath.safeNormalize(ownerView.lerp(clamped, closeBlend), ownerView);
+                        } else {
+                            desiredDir = clamped;
+                        }
+                    } else {
+                        desiredDir = ownerView;
+                    }
+                    smoothRate = 28.0D;
+                } else {
+                    // 哨兵枪：基于服务端权威 sentryTargetId 实时插值锁定实体中心；空场丝滑归正回玩家前方视线！
+                    int targetId = snap.sentryTargetAt(i);
+                    Entity target = targetId >= 0 ? level.getEntity(targetId) : null;
+                    boolean hasLiveTarget = target instanceof LivingEntity living
+                            && living.isAlive() && !living.isSpectator() && !living.isRemoved();
+                    if (hasLiveTarget) {
+                        Vec3 targetCenter = target.getPosition(partial).add(0.0D, target.getBbHeight() * 0.5D, 0.0D);
+                        desiredDir = SmartPistolRigMath.safeNormalize(targetCenter.subtract(anchorW), ownerView);
+                        smoothRate = (st.fireTick[i] > 0L && fireAgeSec >= 0.0D && fireAgeSec < 0.16D) ? 40.0D : 24.0D;
+                    } else if (st.fireTick[i] > 0L && fireAgeSec >= 0.0D && fireAgeSec < 0.10D
+                            && st.fireTarget[i].lengthSqr() > 1e-6D) {
+                        // 最后一击秒杀敌人的 0.10s 极短尾帧维持出膛对齐，随后立即平滑归正！
+                        desiredDir = SmartPistolRigMath.safeNormalize(st.fireTarget[i].subtract(anchorW), ownerView);
+                        smoothRate = 32.0D;
+                    } else {
+                        // 空场 / 目标死亡 / 空匣休眠：平滑归正跟随玩家正前方视线（活跃态附带极微弱 ±2.2° 警戒呼吸扫视）
+                        if (slotAmmo[i] > 0.001F) {
+                            float scanYaw = (float) (Math.sin(timeSeconds * 1.6D + i * 2.1D) * 0.038D);
+                            desiredDir = SmartPistolRigMath.safeNormalize(ownerView.yRot(scanYaw), ownerView);
+                        } else {
+                            desiredDir = ownerView;
+                        }
+                        smoothRate = 10.5D;
                     }
                 }
+
+                if (!st.gunDirsInitialized) {
+                    st.smoothedGunDirs[i] = desiredDir;
+                } else {
+                    double alpha = 1.0D - Math.exp(-dtSec * smoothRate);
+                    st.smoothedGunDirs[i] = slerpDirection(st.smoothedGunDirs[i], desiredDir, alpha);
+                }
+                gunDirs[i] = st.smoothedGunDirs[i];
             }
+            st.gunDirsInitialized = true;
 
             // 更新 6 条全后置压低姿态动力节肢的三脚架步态与实时平面吸附
             Vec3[] limbFootRel = new Vec3[LIMB_COUNT];
             float[] limbAnchor = new float[LIMB_COUNT];
             Vec3[] limbNorm = new Vec3[LIMB_COUNT];
-            updateLimbGaits(level, owner, ownerPos, bodyYawRad, heightScale, gameTick, nowTick, st,
+            updateLimbGaits(level, owner, ownerPos, rigYawRad, heightScale, gameTick, nowTick, st,
                     camera, limbFootRel, limbAnchor, limbNorm);
 
             // 缓存本帧状态用于退场无缝衔接
             st.lastOwnerPos = ownerPos;
-            st.lastBodyYawRad = bodyYawRad;
+            st.lastBodyYawRad = rigYawRad;
             st.lastHeightScale = heightScale;
             System.arraycopy(slotModes, 0, st.lastSlotModes, 0, 4);
             System.arraycopy(slotAmmo, 0, st.lastSlotAmmo, 0, 4);
@@ -541,7 +648,7 @@ public final class SmartPistolExoRenderer {
             float fpMask = (localFirstPerson && owner == mc.player) ? 1.0F : 0.0F;
             result.add(new RigDraw(
                     ownerPos.subtract(camera),
-                    bodyYawRad,
+                    rigYawRad,
                     heightScale,
                     timeSeconds,
                     deployProgress,
@@ -577,7 +684,7 @@ public final class SmartPistolExoRenderer {
             var player = level.getPlayerByUUID(snap.owner);
             if (player != null && player.isAlive() && !player.isSpectator()) {
                 pos = player.getPosition(partial);
-                yawRad = (float) Math.toRadians(Mth.rotLerp(partial, player.yBodyRotO, player.yBodyRot));
+                yawRad = SmartPistolRigMath.rigYawRad(player, partial);
                 fpMask = (localFirstPerson && player == mc.player) ? 1.0F : 0.0F;
             }
             if (pos.distanceToSqr(camera) > MAX_RENDER_DIST_SQR) continue;
@@ -586,7 +693,12 @@ public final class SmartPistolExoRenderer {
             float dissolveRem = 1.0F - smoothstep(0.06F, 0.96F, u);
             Vec3[] limbRel = new Vec3[LIMB_COUNT];
             for (int i = 0; i < LIMB_COUNT; i++) {
-                limbRel[i] = snap.limbFootWorld[i].subtract(camera);
+                Vec3 hipW = limbHipWorld(pos, yawRad, snap.heightScale, i);
+                Vec3 footW = snap.limbFootWorld[i];
+                if (footW.distanceTo(hipW) > LIMB_MAX_REACHES[i] * LIMB_SNAP_RESET_FACTOR) {
+                    footW = airborneIdleFootWorld(pos, yawRad, snap.heightScale, i);
+                }
+                limbRel[i] = footW.subtract(camera);
             }
             result.add(new RigDraw(
                     pos.subtract(camera),
@@ -684,7 +796,7 @@ public final class SmartPistolExoRenderer {
         // 2. 先结算本帧已完成的跨步，并预计算 6 条全后置压低节肢的理想落足点与步进紧迫度
         Vec3[] hipWorlds = new Vec3[LIMB_COUNT];
         Vec3[] homeWorlds = new Vec3[LIMB_COUNT];
-        double[] maxReaches = {2.17D, 2.17D, 2.51D, 2.51D, 2.61D, 2.61D};
+        double[] maxReaches = LIMB_MAX_REACHES;
         double[] urgency = new double[LIMB_COUNT];
         boolean[] wantsStep = new boolean[LIMB_COUNT];
         boolean[] emergencyStep = new boolean[LIMB_COUNT];
@@ -706,26 +818,24 @@ public final class SmartPistolExoRenderer {
             }
 
             if (!g.initialized) {
-                SurfaceHit initHit = findBestFoothold(level, owner, ownerPos, bodyYawRad, hipWorlds[i], homeWorlds[i], i, maxReaches[i]);
-                g.initialized = true;
-                g.stepping = false;
-                if (initHit != null) {
-                    g.anchored = true;
-                    g.anchorPos = initHit.pos;
-                    g.anchorNormal = initHit.normal;
-                } else {
-                    g.anchored = false;
-                    g.anchorPos = airborneIdleFootWorld(ownerPos, bodyYawRad, heightScale, i);
-                    g.anchorNormal = new Vec3(0.0D, 1.0D, 0.0D);
-                }
+                snapResetLimb(level, owner, ownerPos, bodyYawRad, heightScale, hipWorlds[i], homeWorlds[i], i, maxReaches[i], g);
                 continue;
             }
 
+            double snapLimit = maxReaches[i] * LIMB_SNAP_RESET_FACTOR;
             if (g.stepping) {
-                // 空中跨步期间若玩家爆发反向极速冲刺导致目标越界，提前截断并在下帧立刻重抓
+                Vec3 stepPos = evaluateStepPos(g, ownerPos, bodyYawRad, heightScale, nowTick, i);
+                // 瞬移 / 击飞 / 拔刀瞬步脱节硬保护：起点、终点或当前插值点任一越界 > 1.45x 最大伸展，立即本地重置绝不拉百米蜘蛛腿！
+                if (g.stepFrom.distanceTo(hipWorlds[i]) > snapLimit
+                        || (g.stepToAnchored && g.stepTo.distanceTo(hipWorlds[i]) > snapLimit)
+                        || stepPos.distanceTo(hipWorlds[i]) > snapLimit) {
+                    snapResetLimb(level, owner, ownerPos, bodyYawRad, heightScale, hipWorlds[i], homeWorlds[i], i, maxReaches[i], g);
+                    continue;
+                }
+                // 空中跨步期间若玩家爆发反向极速冲刺导致目标略越界，提前截断并在下帧立刻重抓
                 if (g.stepToAnchored && g.stepTo.distanceTo(hipWorlds[i]) > maxReaches[i] * 1.12D) {
                     g.stepping = false;
-                    g.anchorPos = evaluateStepPos(g, ownerPos, bodyYawRad, heightScale, nowTick, i);
+                    g.anchorPos = stepPos;
                     g.anchored = false;
                 } else {
                     continue;
@@ -733,9 +843,15 @@ public final class SmartPistolExoRenderer {
             }
 
             // 每帧计算偏离理想落点距离（加入部分速度提前量让疾跑更早抬脚！）
+            double hipDist = g.anchorPos.distanceTo(hipWorlds[i]);
+            // 超远瞬移 / 击飞脱节保护：旧落点已被甩开 > 1.45x 最大伸展时，严禁从旧点做贝塞尔跨步拉丝，直接本地瞬时重锁！
+            if (hipDist > snapLimit) {
+                snapResetLimb(level, owner, ownerPos, bodyYawRad, heightScale, hipWorlds[i], homeWorlds[i], i, maxReaches[i], g);
+                continue;
+            }
+
             Vec3 triggerHome = homeWorlds[i].add(velocityLead.scale(0.32D));
             double drift = g.anchorPos.distanceTo(triggerHome);
-            double hipDist = g.anchorPos.distanceTo(hipWorlds[i]);
             double strideThreshold = horizSpeed > 3.5D ? 0.65D : 0.86D;
 
             boolean blockLost = false;
@@ -784,9 +900,18 @@ public final class SmartPistolExoRenderer {
 
             Vec3 predictedHome = homeWorlds[idx].add(velocityLead);
             SurfaceHit hit = findBestFoothold(level, owner, ownerPos, bodyYawRad, hipWorlds[idx], predictedHome, idx, maxReaches[idx]);
+            double snapLimit = maxReaches[idx] * LIMB_SNAP_RESET_FACTOR;
+            boolean oldTooFar = g.anchorPos.distanceTo(hipWorlds[idx]) > snapLimit;
+
             if (hit != null) {
-                // 若原本未吸附或新落点与旧落点有明显位移，触发丝滑贝塞尔跨步
-                if (!g.anchored || hit.pos.distanceToSqr(g.anchorPos) > 0.04D || emergencyStep[idx]) {
+                // 双重保险：旧点已脱节或新旧点跨度超限时直接本地瞬锁，绝不从远处拉丝插值！
+                if (oldTooFar || g.anchorPos.distanceTo(hit.pos) > maxReaches[idx] * 1.60D) {
+                    g.stepping = false;
+                    g.anchored = true;
+                    g.anchorPos = hit.pos;
+                    g.anchorNormal = hit.normal;
+                } else if (!g.anchored || hit.pos.distanceToSqr(g.anchorPos) > 0.04D || emergencyStep[idx]) {
+                    // 正常范围内的丝滑贝塞尔跨步
                     g.stepping = true;
                     g.stepStartTick = nowTick;
                     g.stepDurationTicks = emergencyStep[idx] ? Math.min(dynamicStepTicks, 1.6D) : dynamicStepTicks;
@@ -796,14 +921,22 @@ public final class SmartPistolExoRenderer {
                     g.stepToAnchored = true;
                 }
             } else if (g.anchored) {
-                // 周围无任何固体表面（跳崖/飞行），平滑抬起收回空中蓄势姿态
-                g.stepping = true;
-                g.stepStartTick = nowTick;
-                g.stepDurationTicks = Math.max(dynamicStepTicks, 2.8D);
-                g.stepFrom = g.anchorPos;
-                g.stepTo = airborneIdleFootWorld(ownerPos, bodyYawRad, heightScale, idx);
-                g.stepNormal = new Vec3(0.0D, 1.0D, 0.0D);
-                g.stepToAnchored = false;
+                Vec3 airIdle = airborneIdleFootWorld(ownerPos, bodyYawRad, heightScale, idx);
+                if (oldTooFar || g.anchorPos.distanceTo(airIdle) > maxReaches[idx] * 1.60D) {
+                    g.stepping = false;
+                    g.anchored = false;
+                    g.anchorPos = airIdle;
+                    g.anchorNormal = new Vec3(0.0D, 1.0D, 0.0D);
+                } else {
+                    // 周围无任何固体表面（跳崖/飞行），平滑抬起收回空中蓄势姿态
+                    g.stepping = true;
+                    g.stepStartTick = nowTick;
+                    g.stepDurationTicks = Math.max(dynamicStepTicks, 2.8D);
+                    g.stepFrom = g.anchorPos;
+                    g.stepTo = airIdle;
+                    g.stepNormal = new Vec3(0.0D, 1.0D, 0.0D);
+                    g.stepToAnchored = false;
+                }
             }
         }
 
@@ -824,7 +957,11 @@ public final class SmartPistolExoRenderer {
                 anchorVal = 1.0F;
             } else {
                 Vec3 targetAir = airborneIdleFootWorld(ownerPos, bodyYawRad, heightScale, i);
-                g.anchorPos = g.anchorPos.lerp(targetAir, 0.28D);
+                if (g.anchorPos.distanceTo(targetAir) > maxReaches[i] * LIMB_SNAP_RESET_FACTOR) {
+                    g.anchorPos = targetAir;
+                } else {
+                    g.anchorPos = g.anchorPos.lerp(targetAir, 0.28D);
+                }
                 footW = g.anchorPos;
                 surfN = new Vec3(0.0D, 1.0D, 0.0D);
                 anchorVal = 0.0F;
@@ -836,6 +973,32 @@ public final class SmartPistolExoRenderer {
             outFootRel[i] = footW.subtract(camera);
             outAnchor[i] = anchorVal;
             outNorm[i] = surfN;
+        }
+    }
+
+    /** 超远瞬移 / 击飞脱节时将单条节肢原地瞬间重锁到当前玩家附近表面或空中蓄势位，彻底杜绝百米拉丝蜘蛛腿！ */
+    private static void snapResetLimb(
+            ClientLevel level,
+            LivingEntity owner,
+            Vec3 ownerPos,
+            float bodyYawRad,
+            float heightScale,
+            Vec3 hipWorld,
+            Vec3 homeWorld,
+            int limbIdx,
+            double maxReach,
+            LimbGaitState g) {
+        SurfaceHit localHit = findBestFoothold(level, owner, ownerPos, bodyYawRad, hipWorld, homeWorld, limbIdx, maxReach);
+        g.initialized = true;
+        g.stepping = false;
+        if (localHit != null) {
+            g.anchored = true;
+            g.anchorPos = localHit.pos;
+            g.anchorNormal = localHit.normal;
+        } else {
+            g.anchored = false;
+            g.anchorPos = airborneIdleFootWorld(ownerPos, bodyYawRad, heightScale, limbIdx);
+            g.anchorNormal = new Vec3(0.0D, 1.0D, 0.0D);
         }
     }
 
@@ -1001,19 +1164,31 @@ public final class SmartPistolExoRenderer {
         return ownerPos.add(bodyToWorld(local, bodyYawRad));
     }
 
-    private static Vec3 slotAnchorWorld(Vec3 ownerPos, float bodyYawRad, float heightScale, int slot) {
-        double bbH = 1.80D * Math.max(0.4D, heightScale);
-        double side = ((slot == 0 || slot == 2) ? 1.0D : -1.0D) * (slot < 2 ? 0.85D : 0.65D);
-        double h = slot < 2 ? (bbH * 0.75D) : (bbH + 0.35D);
-        return ownerPos.add(bodyToWorld(new Vec3(side, h, -0.15D), bodyYawRad));
-    }
-
     private static Vec3 bodyToWorld(Vec3 local, float bodyYawRad) {
-        return local.yRot(-bodyYawRad);
+        return SmartPistolRigMath.bodyToWorld(local, bodyYawRad);
     }
 
-    private static Vec3 worldToBody(Vec3 worldDelta, float bodyYawRad) {
-        return worldDelta.yRot(bodyYawRad);
+    /** 单位方向向量的球面平滑插值（大角度 180° 反向转身也永不退化为零向量！）。 */
+    private static Vec3 slerpDirection(Vec3 current, Vec3 target, double alpha) {
+        Vec3 a = SmartPistolRigMath.safeNormalize(current, target);
+        Vec3 b = SmartPistolRigMath.safeNormalize(target, a);
+        double t = Mth.clamp(alpha, 0.0D, 1.0D);
+        double dot = Mth.clamp(a.dot(b), -1.0D, 1.0D);
+        if (dot > 0.9995D) {
+            return SmartPistolRigMath.safeNormalize(a.lerp(b, t), b);
+        }
+        if (dot < -0.995D) {
+            // 近 180° 反向时绕世界 Y 轴构造切向量平顺旋转，绝不瞬跳或出现零向量
+            Vec3 axis = Math.abs(a.y) < 0.9D ? new Vec3(0.0D, 1.0D, 0.0D) : new Vec3(1.0D, 0.0D, 0.0D);
+            Vec3 ortho = SmartPistolRigMath.safeNormalize(axis.cross(a), new Vec3(1.0D, 0.0D, 0.0D));
+            double ang = Math.PI * t;
+            return a.scale(Math.cos(ang)).add(ortho.scale(Math.sin(ang))).normalize();
+        }
+        double theta = Math.acos(dot);
+        double sinTheta = Math.sin(theta);
+        double wA = Math.sin((1.0D - t) * theta) / sinTheta;
+        double wB = Math.sin(t * theta) / sinTheta;
+        return SmartPistolRigMath.safeNormalize(a.scale(wA).add(b.scale(wB)), b);
     }
 
     private static float computeDeployCurve(float t) {
@@ -1027,14 +1202,6 @@ public final class SmartPistolExoRenderer {
     private static float smoothstep(float e0, float e1, float x) {
         float t = Mth.clamp((x - e0) / Math.max(e1 - e0, 1e-5F), 0.0F, 1.0F);
         return t * t * (3.0F - 2.0F * t);
-    }
-
-    private static Vec3 entityLookVector(EntityPhantomGun gun, float partial) {
-        float yawRad = (float) Math.toRadians(Mth.rotLerp(partial, gun.yRotO, gun.getYRot()));
-        float pitchRad = (float) Math.toRadians(Mth.lerp(partial, gun.xRotO, gun.getXRot()));
-        float cosP = Mth.cos(pitchRad);
-        Vec3 dir = new Vec3(-Mth.sin(yawRad) * cosP, -Mth.sin(pitchRad), Mth.cos(yawRad) * cosP);
-        return dir.lengthSqr() > 1e-8D ? dir.normalize() : new Vec3(0.0D, 0.0D, 1.0D);
     }
 
     private static void drawFrame(DeferredFrame frame, boolean bindMainTarget) {
@@ -1105,7 +1272,7 @@ public final class SmartPistolExoRenderer {
                 for (RigDraw r : frame.rigs) {
                     uploadFxCommonUniforms(fxShader, r);
 
-                    // 1) 紧贴方块表面的 6 枚电磁吸附接触环
+                    // 1) 紧贴方块表面的 6 枚电磁吸附接触环（配合 PolygonOffset + 距离自适应法线抬升彻底防 Z-fighting！）
                     boolean anyAnchor = false;
                     for (int i = 0; i < LIMB_COUNT; i++) {
                         if (r.limbAnchor[i] > 0.02F) { anyAnchor = true; break; }
@@ -1113,7 +1280,14 @@ public final class SmartPistolExoRenderer {
                     if (anyAnchor) {
                         fxShader.safeGetUniform("SubMode").set(4);
                         fxShader.safeGetUniform("VertsPerCopy").set(exoMeshes.vertsPerAnchorPad);
-                        drawBuffer(exoMeshes.anchorPadBatch, fxShader);
+                        RenderSystem.enablePolygonOffset();
+                        RenderSystem.polygonOffset(-1.0F, -2.0F);
+                        try {
+                            drawBuffer(exoMeshes.anchorPadBatch, fxShader);
+                        } finally {
+                            RenderSystem.polygonOffset(0.0F, 0.0F);
+                            RenderSystem.disablePolygonOffset();
+                        }
                     }
 
                     // 2) 战术全息 HUD（第一人称保留四枪侧 HUD，自动隐藏背核圆盘）
@@ -1138,10 +1312,10 @@ public final class SmartPistolExoRenderer {
                         drawBuffer(exoMeshes.muzzleBatch, fxShader);
                     }
 
-                    // 5) 三维八角协议展开/过载/解除冲击波
+                    // 5) 赛博全息协议展开/过载/解除脉冲扫描场
                     if (r.surgeProgress > 0.001F && r.surgeProgress < 0.999F) {
                         fxShader.safeGetUniform("SubMode").set(3);
-                        fxShader.safeGetUniform("VertsPerCopy").set(144);
+                        fxShader.safeGetUniform("VertsPerCopy").set(exoMeshes.vertsPerSurgeRing);
                         drawBuffer(exoMeshes.surgeRing, fxShader);
                     }
                 }
@@ -1312,6 +1486,7 @@ public final class SmartPistolExoRenderer {
             List<ObjVert> padVerts = groups.get("anchor_pad");
             List<ObjVert> muzzleVerts = groups.get("muzzle_cone");
             List<ObjVert> beamVerts = groups.get("beam_unit");
+            List<ObjVert> surgeVerts = groups.get("surge_ring");
 
             VertexBuffer chassisVbo = uploadObjVerts(groups.get("exo_chassis"), 1); allocated.add(chassisVbo);
             VertexBuffer limbsVbo = uploadObjVerts(limbVerts, LIMB_COUNT); allocated.add(limbsVbo);
@@ -1320,7 +1495,7 @@ public final class SmartPistolExoRenderer {
             VertexBuffer padVbo = uploadObjVerts(padVerts, LIMB_COUNT); allocated.add(padVbo);
             VertexBuffer muzzleVbo = uploadObjVerts(muzzleVerts, 4); allocated.add(muzzleVbo);
             VertexBuffer beamVbo = uploadObjVerts(beamVerts, 4); allocated.add(beamVbo);
-            VertexBuffer surgeVbo = uploadObjVerts(groups.get("surge_ring"), 1); allocated.add(surgeVbo);
+            VertexBuffer surgeVbo = uploadObjVerts(surgeVerts, 1); allocated.add(surgeVbo);
 
             return new ExoMeshes(
                     chassisVbo,
@@ -1335,7 +1510,8 @@ public final class SmartPistolExoRenderer {
                     muzzleVerts.size(),
                     beamVbo,
                     beamVerts.size(),
-                    surgeVbo);
+                    surgeVbo,
+                    surgeVerts.size());
         } catch (RuntimeException error) {
             for (VertexBuffer vbo : allocated) vbo.close();
             throw error;

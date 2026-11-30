@@ -1,0 +1,29 @@
+{
+  "blend": {
+    "func": "add",
+    "srcrgb": "one",
+    "dstrgb": "1-srcalpha",
+    "srcalpha": "zero",
+    "dstalpha": "one"
+  },
+  "vertex": "fantasydesire:fd_vfx_bloom",
+  "fragment": "fantasydesire:fd_vfx_bloom",
+  "attributes": [
+    "Position",
+    "UV0"
+  ],
+  "samplers": [
+    { "name": "SourceSampler" },
+    { "name": "BloomSampler" }
+  ],
+  "uniforms": [
+    { "name": "Pass", "type": "int", "count": 1, "values": [3] },
+    { "name": "TexelSize", "type": "float", "count": 2, "values": [0.001, 0.001] },
+    { "name": "BloomGain", "type": "float", "count": 1, "values": [0.75] },
+    { "name": "Threshold", "type": "float", "count": 1, "values": [0.28] },
+    { "name": "Knee", "type": "float", "count": 1, "values": [0.52] },
+    { "name": "Saturation", "type": "float", "count": 1, "values": [1.15] },
+    { "name": "RollOff", "type": "float", "count": 1, "values": [0.55] },
+    { "name": "InkProtect", "type": "float", "count": 1, "values": [0.0] }
+  ]
+}

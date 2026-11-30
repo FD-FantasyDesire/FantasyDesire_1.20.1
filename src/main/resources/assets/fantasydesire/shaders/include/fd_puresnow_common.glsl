@@ -45,15 +45,21 @@ vec3 puresnowSpectrum(float phase) {
 vec3 puresnowMixedColor(int mask, out float count) {
     vec3 sum = vec3(0.0);
     count = 0.0;
+    int firstSlot = 0;
     for (int j = 0; j < 7; ++j) {
         if ((mask & (1 << j)) != 0) {
+            if (count < 0.5) firstSlot = j;
             sum += puresnowWavelength(j);
             count += 1.0;
         }
     }
     vec3 mean = sum / max(count, 1.0);
-    float peak = max(mean.r, max(mean.g, max(mean.b, 0.001)));
-    return mix(mean / peak, PURESNOW_WHITE, 0.12);
+    // 互补色相加易退化为灰白；扣除部分共模白底并结合首槽主色相，保持 2~6 色部分合束依然饱和鲜明！
+    float minC = min(mean.r, min(mean.g, mean.b));
+    vec3 vivid = max(mean - vec3(minC * 0.62), vec3(0.0));
+    float peak = max(vivid.r, max(vivid.g, max(vivid.b, 0.001)));
+    vec3 normCol = peak > 0.08 ? (vivid / peak) : puresnowWavelength(firstSlot);
+    return mix(normCol, PURESNOW_WHITE, 0.06);
 }
 
 vec3 puresnowRollOff(vec3 hdr) {

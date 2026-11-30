@@ -88,6 +88,7 @@ public class FDShaderHandler {
     private static ShaderInstance pureSnowBeamShader;
     private static ShaderInstance pureSnowFlareShader;
     private static ShaderInstance pureSnowSkyShader;
+    private static ShaderInstance vfxBloomShader;
     private static ShaderInstance sealedFateSanctumShader;
     private static ShaderInstance sealedFateStarsShader;
     private static ShaderInstance sealedFateSpearsShader;
@@ -110,6 +111,8 @@ public class FDShaderHandler {
     public static ShaderInstance getPureSnowBeamShader() { return pureSnowBeamShader; }
     public static ShaderInstance getPureSnowFlareShader() { return pureSnowFlareShader; }
     public static ShaderInstance getPureSnowSkyShader() { return pureSnowSkyShader; }
+    public static ShaderInstance getVfxBloomShader() { return vfxBloomShader; }
+    public static boolean isVfxBloomShaderLoaded() { return vfxBloomShader != null; }
     public static boolean isPureSnowOpticalLoaded() {
         return pureSnowCrystalShader != null
                 && pureSnowBeamShader != null
@@ -381,7 +384,13 @@ public class FDShaderHandler {
         pureSnowBeamShader = null;
         pureSnowFlareShader = null;
         pureSnowSkyShader = null;
+        vfxBloomShader = null;
         tennouboshiuzume.mods.FantasyDesire.client.renderer.PureSnowPrismRenderer.onShaderReload();
+        try {
+            ShaderInstance vfxBloom = new ShaderInstance(event.getResourceProvider(),
+                    FantasyDesire.prefix("fd_vfx_bloom"), DefaultVertexFormat.POSITION_TEX);
+            FDShaderCompat.registerShader(event, vfxBloom, FDShaderCompat.Pass.POST_WORLD, loaded -> vfxBloomShader = loaded);
+        } catch (IOException error) { System.err.println("[FantasyDesire] 通用离屏辉光着色器加载失败: " + error); }
         try {
             ShaderInstance prism = new ShaderInstance(event.getResourceProvider(),
                     FantasyDesire.prefix("fd_pure_snow_prism"), DefaultVertexFormat.POSITION_TEX);

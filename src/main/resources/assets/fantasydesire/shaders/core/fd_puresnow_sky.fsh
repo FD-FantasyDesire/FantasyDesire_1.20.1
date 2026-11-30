@@ -27,7 +27,7 @@ void main() {
     vec3 ray = normalize(vSkyDir);
 
     // -------------------------------------------------------------------------
-    // Mode 1 : 以 XZ 边缘两点为直径、直接越过天穹的环状彩虹日珥能量线（保持当前已确认表现！）
+    // Mode 1 : 以 XZ 边缘两点为直径、直接越过天穹的环状彩虹日珥能量线（纤细流光核 + 柔和克制虹彩辉光晕）
     // -------------------------------------------------------------------------
     if (vMode == 1) {
         float horizonFade = smoothstep(-0.03, 0.09, ray.y);
@@ -41,49 +41,60 @@ void main() {
         // 射出飞行阶段 (shootReach < 1) 前端平滑收尖；当抵达对侧 XZ 边缘点后平滑过渡为完整连续环宽！
         float landed = smoothstep(0.88, 0.995, shootReach);
         float headTaper = mix(pow(max(1.0 - uNorm, 0.0), 0.72), 1.0, landed);
-        float stripFrac = clamp(headTaper * 0.88, 0.0, 0.90);
+        float stripFrac = clamp(headTaper * 0.92, 0.0, 0.94);
         if (stripFrac <= 0.004) discard;
 
         float normAcross = across / stripFrac;
         float normR = abs(normAcross);
-        if (normR > 1.20) discard;
+        if (normR > 1.0) discard;
+
+        // 核心丝带按几何放宽倍数 (1.95x) 缩回原纤细宽度，外侧留出柔和克制的虹彩辉光空间！
+        float coreR = normR * 1.95;
 
         // 双速差频滚动采样：驱动彩虹等离子流丝沿整道跨天穹圆环从 A 端源源不断流向 B 端！
-        float sampleV = across / max(stripFrac, 0.28);
+        float sampleV = clamp(normAcross * 1.68, -1.0, 1.0);
         vec4 flowA = textureLod(SkySampler, vec2(u * 2.40 - Time * 0.95 + vColorSeed, sampleV * 0.28 + 0.5), 0.0);
         vec4 flowB = textureLod(SkySampler, vec2(u * 4.30 - Time * 1.72 - vColorSeed * 0.7, sampleV * 0.45 + 0.5), 0.0);
         float energyStream = flowA.g * 0.55 + flowB.a * 0.50;
 
-        float aa = clamp(fwidth(normR) * 1.2, 0.05, 0.22);
-        float warpedR = normR - (energyStream - 0.50) * 0.15;
+        float aa = clamp(fwidth(coreR) * 1.2, 0.06, 0.24);
+        float warpedR = coreR - (energyStream - 0.50) * 0.15;
 
         float outerSilk = 1.0 - smoothstep(0.72 - aa, 0.98 + aa, warpedR);
         float innerBand = 1.0 - smoothstep(0.34 - aa, 0.58 + aa, warpedR);
         float slimCore  = (1.0 - smoothstep(0.06 - aa * 0.5, 0.16 + aa * 0.5, warpedR))
                         * smoothstep(0.45, 0.88, vThinning);
 
+        // 柔和克制的环状日珥虹彩外晕（边缘平滑归零，清爽通透不过曝）
+        float haloZero = 1.0 - smoothstep(0.46, 1.0, normR);
+        haloZero *= haloZero;
+        float haloDist = max(normR - 0.20, 0.0) / 0.80;
+        float arcNearGlow = exp(-haloDist * 4.2) * haloZero;
+        float arcWideGlow = exp(-haloDist * 1.90) * haloZero;
+
         float headAlphaFade = mix(1.0 - smoothstep(0.86, 1.0, uNorm), 1.0, landed);
-        float mask = outerSilk * headAlphaFade * horizonFade;
-        if (mask * vOpacity < 0.003) discard;
+        float envMask = headAlphaFade * horizonFade * vOpacity;
+        if ((outerSilk + arcWideGlow) * envMask < 0.002) discard;
 
         float rainbowPhase = u * 2.15 - Time * 0.92 + vColorSeed
                            + (flowA.g - flowB.g) * 0.18 + normAcross * 0.12;
         vec3 outerHue = puresnowSpectrum(rainbowPhase);
         vec3 innerHue = puresnowCelSpectrum(rainbowPhase + 0.09);
 
-        vec3 ribbonRgb = mix(outerHue * (0.62 + 0.52 * energyStream),
-                             innerHue * (0.90 + 0.36 * energyStream),
+        vec3 ribbonRgb = mix(outerHue * (0.64 + 0.50 * energyStream),
+                             innerHue * (0.90 + 0.34 * energyStream),
                              innerBand);
-        ribbonRgb = mix(ribbonRgb, COHERENT_CORE_WHITE * 1.15, slimCore * 0.56);
+        ribbonRgb = mix(ribbonRgb, COHERENT_CORE_WHITE * 1.12, slimCore * 0.48);
 
-        vec3 col = ribbonRgb * (outerSilk * headAlphaFade * horizonFade * vOpacity);
+        vec3 auroraHalo = outerHue * ((arcNearGlow * 0.44 + arcWideGlow * 0.20) * (0.76 + 0.34 * energyStream));
+        vec3 col = (ribbonRgb * outerSilk + auroraHalo) * envMask;
         if (max(col.r, max(col.g, col.b)) < 0.002) discard;
         fragColor = vec4(puresnowRollOff(col), 0.0);
         return;
     }
 
     // -------------------------------------------------------------------------
-    // Mode 0 : 100% 原样恢复先前版本的天空盒（横贯 360° 彩虹日冕丝带 + 头顶巨大七瓣星环与 14 道涡旋光芒 + 四角闪烁星）
+    // Mode 0 : 100% 原样恢复清爽干净的赛璐璐天空盒（360° 彩虹日冕丝带 + 天顶七瓣星环与 14 道涡旋光芒 + 四角闪烁星）
     // -------------------------------------------------------------------------
     float strength = clamp(CoronaStrength, 0.0, 1.25);
     if (strength <= 0.002) discard;

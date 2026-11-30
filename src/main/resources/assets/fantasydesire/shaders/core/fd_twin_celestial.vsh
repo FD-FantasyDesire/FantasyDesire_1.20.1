@@ -28,10 +28,12 @@ out vec3 vLocalDir;
 flat out int vSubMode;
 flat out float vPhaseData;
 flat out float vCamOutside;
+flat out float vShellRadius;
 
 void collapseVertex() {
     vPhaseData = -2.0;
     vCamOutside = 1.0;
+    vShellRadius = 0.0;
     vWorldPos = CenterPoint;
     vWorldNormal = vec3(0.0, 1.0, 0.0);
     vLocalDir = vec3(0.0, 1.0, 0.0);
@@ -44,6 +46,7 @@ void main() {
     vSubMode = SubMode;
     vPhaseData = 1.0;
     vCamOutside = 1.0;
+    vShellRadius = 0.0;
     vLocalDir = Position;
 
     if (Strength <= 0.001) {
@@ -65,7 +68,8 @@ void main() {
             // 中心猎户视界吸光暗核球
             float coreScale = 1.0 + 0.06 * sin(TimeSeconds * 4.0) - 0.08 * Charge;
             localPos = Position * coreScale;
-            vCamOutside = camDist > (0.28 * coreScale) ? 1.0 : 0.0;
+            vCamOutside = camDist;
+            vShellRadius = 0.25 * coreScale;
             vPhaseData = Charge;
         } else if (role < 0.44) {
             // 双生对转伴星核（0.24 天狼亮青 / 0.36 猎户电品红）
@@ -95,13 +99,13 @@ void main() {
             float lit = twinStarActivation(slot, Charge);
             vPhaseData = lit;
             vec3 starCenter = twinConstellationStarOffset(slot, TimeSeconds, Charge);
-            float starScale = mix(0.44, 1.10, lit * (1.0 + 0.12 * sin(TimeSeconds * 6.2 + float(slot) * 1.047)));
+            float starScale = mix(0.38, 1.04, lit * (1.0 + 0.08 * sin(TimeSeconds * 6.2 + float(slot) * 1.047)));
             // 恒定自转速度，避免 Charge 跳变导致自转角瞬移
             mat3 selfSpin = twinAxisRot(vec3(0.24, 0.94, 0.23), TimeSeconds * 2.4 + float(slot));
             localPos = starCenter + selfSpin * (Position * starScale);
             localNrm = selfSpin * Normal;
         } else {
-            // 6 枚众星点亮时的正交夫琅禾费衍射星针翼
+            // 6 枚众星点亮时的正交夫琅禾费衍射星针翼（尺寸凝练紧致，6 颗全亮时颗颗分明绝不糊成棉球）
             int slot = clamp(int(floor(Color.g * 6.0)), 0, 5);
             float lit = twinStarActivation(slot, Charge);
             if (lit <= 0.02) {
@@ -110,7 +114,7 @@ void main() {
             }
             vPhaseData = lit;
             vec3 starCenter = twinConstellationStarOffset(slot, TimeSeconds, Charge);
-            float wingScale = (0.62 + 0.42 * lit) * (1.0 + 0.10 * sin(TimeSeconds * 6.8 + float(slot) * 1.047));
+            float wingScale = (0.58 + 0.44 * lit) * (1.0 + 0.08 * sin(TimeSeconds * 6.8 + float(slot) * 1.047));
             mat3 spin = twinAxisRot(vec3(0.0, 1.0, 0.0), TimeSeconds * 0.75 + float(slot) * 0.5236);
             localPos = starCenter + spin * (Position * wingScale);
             localNrm = spin * Normal;
@@ -213,7 +217,8 @@ void main() {
             pinchScale = mix(0.68, 0.16, pinchCurve) * R;
         }
         if (role < 0.30) {
-            vCamOutside = camDist > (pinchScale * 1.05) ? 1.0 : 0.0;
+            vCamOutside = camDist;
+            vShellRadius = pinchScale;
         }
         mat3 swirlIn = twinAxisRot(vec3(0.0, 1.0, 0.0), pinchCurve * 1.25 * (role > 0.52 ? -1.0 : 1.0));
         scaledLocal = swirlIn * (Position * pinchScale);
@@ -224,16 +229,17 @@ void main() {
         vPhaseData = expProgress;
 
         if (role < 0.30) {
-            // 三维封闭球壳菲涅尔星冕波（记录相机内外状态以剔除背面减半 Overdraw！）
+            // 三维星冕撕裂流场球壳（传递真实 camDist 与 shellR 供片元执行零硬切内外平滑穿壳！）
             float shellEase = 1.0 - pow(1.0 - clamp(expProgress * 1.35, 0.0, 1.0), 3.4);
             float shellR = mix(0.08, 0.98, shellEase) * R;
-            vCamOutside = camDist > (shellR * 1.04) ? 1.0 : 0.0;
+            vCamOutside = camDist;
+            vShellRadius = shellR;
             scaledLocal = Position * shellR;
         } else if (role < 0.52) {
             // +19° 三维倾斜赤道日冕冲击盘
             float discEase = 1.0 - pow(1.0 - clamp(expProgress * 1.25, 0.0, 1.0), 3.6);
             float discR = mix(0.08, 1.06, discEase) * R;
-            mat3 spin = twinAxisRot(normalize(vec3(0.18, 0.96, 0.20)), expProgress * 1.45);
+            mat3 spin = twinAxisRot(normalize(vec3(0.18, 0.96, 0.20)), expProgress * 1.65);
             scaledLocal = spin * (Position * discR);
             rotatedNrm = spin * Normal;
         } else if (role < 0.70) {
@@ -241,15 +247,15 @@ void main() {
             float delayedP = clamp((expProgress - 0.035) / 0.965, 0.0, 1.0);
             float crossEase = 1.0 - pow(1.0 - clamp(delayedP * 1.28, 0.0, 1.0), 3.3);
             float crossR = mix(0.06, 1.02, crossEase) * R;
-            mat3 spin = twinAxisRot(normalize(vec3(-0.25, 0.92, -0.28)), -expProgress * 1.75);
+            mat3 spin = twinAxisRot(normalize(vec3(-0.25, 0.92, -0.28)), -expProgress * 1.95);
             scaledLocal = spin * (Position * crossR);
             rotatedNrm = spin * Normal;
         } else if (role < 0.90) {
-            // 12 束三维放射状恒星日珥流光矛
+            // 12 束三维凌厉放射状恒星日珥流光长矛（刺破赤道盘外沿制造高速破空张力！）
             float raySeed = fract(Color.g * 13.7 + Seed * 0.29);
-            float rayP = clamp((expProgress - raySeed * 0.05) * (1.35 + 0.30 * raySeed), 0.0, 1.0);
+            float rayP = clamp((expProgress - raySeed * 0.045) * (1.38 + 0.30 * raySeed), 0.0, 1.0);
             float rayEase = 1.0 - pow(1.0 - rayP, 3.8);
-            scaledLocal = Position * (mix(0.10, 1.04 + 0.14 * raySeed, rayEase) * R);
+            scaledLocal = Position * (mix(0.12, 1.16 + 0.20 * raySeed, rayEase) * R);
         } else {
             // FINALE 终幕专属：两道交叉斜切向外猛烈破空扩散的巨型三维新月剑气波！
             float waveEase = 1.0 - pow(1.0 - clamp(expProgress * 1.32, 0.0, 1.0), 3.4);
@@ -260,7 +266,23 @@ void main() {
 
     vec3 worldOffset = baseOrient * scaledLocal;
     vec3 worldNrm = baseOrient * rotatedNrm;
-    vLocalDir = scaledLocal;
+    // 对赤道激波盘与副交叉环传入精确平面坐标供片元解析真圆形极坐标，100% 根除 40 边形梯田折角；
+    // 对球壳与其余部件传入以真实决斗轴对齐的双极极性方向
+    if (AgeTicks >= detonateStart && role >= 0.30 && role < 0.70) {
+        vec3 flatDisk;
+        if (role < 0.52) {
+            flatDisk = twinAxisRot(vec3(1.0, 0.0, 0.0), radians(-19.0))
+                     * (twinAxisRot(vec3(0.0, 0.0, 1.0), radians(11.0)) * Position);
+        } else {
+            flatDisk = twinAxisRot(vec3(1.0, 0.0, 0.0), radians(26.0))
+                     * (twinAxisRot(vec3(0.0, 0.0, 1.0), radians(-21.0)) * Position);
+        }
+        vLocalDir = vec3(flatDisk.x, flatDisk.z, 1.0);
+    } else {
+        vec3 dAxis = twinSafeNormalize(DuelAxis, vec3(0.0, 0.0, 1.0));
+        vec3 dRight = twinSafeNormalize(cross(vec3(0.0, 1.0, 0.0), dAxis), vec3(1.0, 0.0, 0.0));
+        vLocalDir = vec3(-dot(worldOffset, dAxis), worldOffset.y, dot(worldOffset, dRight));
+    }
     vWorldPos = CenterPoint + worldOffset;
     vWorldNormal = twinSafeNormalize(worldNrm, vec3(0.0, 1.0, 0.0));
     gl_Position = ProjMat * (ModelViewMat * vec4(vWorldPos, 1.0));

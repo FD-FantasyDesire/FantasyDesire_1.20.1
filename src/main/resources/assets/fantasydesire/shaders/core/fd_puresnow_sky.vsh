@@ -71,8 +71,8 @@ void main() {
 
     // -------------------------------------------------------------------------
     // Mode 1 (copyId = 6..389) : 8 道越过天穹的巨型环状彩虹日珥
-    //   - 几何：在 XZ 地平线圆周上取一个边缘点 A 与另一个随机远端边缘点 B，以 AB 为直径做成半圆环，直接越过天穹！
-    //   - 演进：从 A 射出沿巨环越过天穹直抵 B -> 持续一段时间、彩虹光在环内滚滚流动 -> 慢慢变细变淡消失！
+    //   - 生成频率与同屏密度精确降低为原先的一半（period 翻倍为 6.4~10.4s，占空比减半为 0.43），
+    //     单道日珥射出、流动与消散的真实秒数速度保持 100% 原汁原味不变！
     // -------------------------------------------------------------------------
     int id = copyId - 6;
     int arcId = id / ARC_SEGS;
@@ -82,17 +82,17 @@ void main() {
     float layerScale = arcId < 3 ? 1.22 : (arcId < 6 ? 0.90 : 0.62);
     float layerAlpha = arcId < 3 ? 0.96 : (arcId < 6 ? 0.76 : 0.56);
 
-    float period = 3.2 + puresnowHash01(Seed + fa * 7.13) * 2.0;
+    float period = 6.4 + puresnowHash01(Seed + fa * 7.13) * 4.0;
     float tScaled = (Time + puresnowHash01(Seed + fa * 19.37) * 31.0) / period;
     float epoch = floor(tScaled);
     float cycle = fract(tScaled);
 
-    if (cycle >= 0.86) {
+    if (cycle >= 0.43) {
         vSkyDir = vec3(0, 1, 0); vArcCoord = vec4(0, 0, 0, 1); vMode = 1; vOpacity = 0.0; vColorSeed = 0.0; vThinning = 0.0;
         gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
         return;
     }
-    float life = cycle / 0.86; // 0.0 -> 1.0
+    float life = cycle / 0.43; // 0.0 -> 1.0
 
     float eKey = Seed * 5.3 + fa * 31.7 + epoch * 59.1;
 
@@ -151,9 +151,9 @@ void main() {
     vec3 tang   = normalize(dirNext - dirPrev + vec3(1e-5));
     vec3 binorm = normalize(cross(tang, dirCenter));
 
-    // 环顶略饱满、两端稳健扎入地平线；保持几何带宽非零避免梯形对角线折痕，射出前端尖梢在片元内逐像素裁出
+    // 适度放宽包络 (1.95x) 供片元仅在环状日珥能量丝外侧渲染柔和克制的虹彩辉光晕
     float archBelly = 0.82 + 0.26 * sin(u * PS_PI);
-    float angularHalfWidth = (0.026 + 0.014 * puresnowHash01(eKey + 8.0))
+    float angularHalfWidth = (0.026 + 0.014 * puresnowHash01(eKey + 8.0)) * 1.95
                            * layerScale * archBelly * timeWidth * (1.0 + 0.15 * FocusBoost);
 
     vec3 finalDir = normalize(dirCenter + binorm * (across * angularHalfWidth));

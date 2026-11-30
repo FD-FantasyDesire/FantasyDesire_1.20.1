@@ -99,7 +99,7 @@ public class GunBladeEffects {
                     ThunderOn, random);
             player.getCooldowns().addCooldown(blade.getItem(), ENERGY_BULLET.cooldown());
         }
-        if (TripleOn != EnergyOn) SmartPistolSuper.onPlayerShot(player, ratio);
+        if (TripleOn != EnergyOn) SmartPistolSuper.onPlayerShot(player, ratio, EnergyOn && !TripleOn);
         event.setCanceled(true);
     }
 

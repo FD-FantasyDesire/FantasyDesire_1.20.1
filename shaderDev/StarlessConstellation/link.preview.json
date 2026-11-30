@@ -4,21 +4,25 @@
   "target": "screen",
   "state": {"depthTest": false, "depthWrite": false, "cull": false},
   "scene": {"terrain": true, "entity": true, "background": true},
-  "camera": {"yaw": 12, "pitch": 12, "distance": 9.2, "fov": 60},
-  "textures": {"DepthSampler": "@scene_depth", "NebulaSampler": "fantasydesire:textures/vfx/starless/starless_nebula_flow.png"},
+  "camera": {"yaw": 18, "pitch": 10, "distance": 16, "fov": 64},
+  "textures": {
+    "DepthSampler": "@scene_depth",
+    "NebulaSampler": "fantasydesire:textures/vfx/starless/starless_nebula_flow.png"
+  },
   "uniforms": {
     "EffectMode": 2,
-    "EffectRadius": 0.12,
+    "EffectRadius": 0.16,
     "EffectSeed": 37,
-    "LifeOpacity": 1.4,
+    "LifeOpacity": 1.35,
     "OwnerMarker": 1,
     "Selected": 0,
     "ChargePower": 1.0,
-    "TailOffset": [3.8, 3.8, -2.4]
+    "TailOffset": [3.6, 12.5, -2.4]
   },
   "bindings": {
     "InvViewProj": "inverse_view_projection_rotation",
-    "EffectCenter": {"source": "camera_relative", "value": [0.0, 2.2, 0.0]},
-    "EffectAge": "seconds"
+    "EffectCenter": {"source": "camera_relative", "value": [-1.8, 1.4, 0.6]},
+    "EffectAge": "seconds",
+    "ActivationAge": "seconds"
   }
 }

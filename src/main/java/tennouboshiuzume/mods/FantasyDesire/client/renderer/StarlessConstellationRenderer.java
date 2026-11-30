@@ -334,7 +334,8 @@ public final class StarlessConstellationRenderer {
                 shader.safeGetUniform("Selected").set(effect.selected ? 1 : 0);
                 shader.safeGetUniform("OwnerMarker").set(effect.owner ? 1 : 0);
                 shader.safeGetUniform("EffectMode").set(effect.mode);
-                shader.safeGetUniform("ActivationAge").set(effect.mode == 0 ? (float) effect.right.x : 99F);
+                shader.safeGetUniform("ActivationAge").set(
+                        (effect.mode == 0 || effect.mode == 2) ? (float) effect.right.x : 99F);
                 shader.safeGetUniform("FocusFade").set(effect.mode == 0 ? (float) effect.right.y : 1F);
                 shader.safeGetUniform("SelectionRadius").set((float) StarlessStar.SELECT_RADIUS);
                 shader.safeGetUniform("SlashRight").set((float) effect.right.x, (float) effect.right.y, (float) effect.right.z);
@@ -519,12 +520,6 @@ public final class StarlessConstellationRenderer {
                         lit ? 8 : 1.6F, star.seed(), fade, current == session && selected == i, selectable, 0,
                         new Vec3(Math.max(0, activationAge), focusFade, StarlessStar.SELECT_RADIUS), Vec3.ZERO, lit ? 1 : 0));
             }
-            for (int i = 1; i < session.activationOrder().size(); i++) {
-                int a = session.activationOrder().get(i - 1), b = session.activationOrder().get(i);
-                if ((session.activeMask() & (1 << a)) == 0 || (session.activeMask() & (1 << b)) == 0) continue;
-                addBeam(effects, session.stars().get(a).end(), session.stars().get(b).end(), origin, camera,
-                        (float) (tick / 20), owner, 0.045F, 0.7F, a * 131 + b * 17);
-            }
             StarlessNova nova = session.nova();
             if (nova != null && tick < nova.impactTick()) {
                 Vec3 center = nova.position(tick);
@@ -535,7 +530,7 @@ public final class StarlessConstellationRenderer {
                     float fallProgress = charging ? 0.0F
                             : (float) Math.max(0.0D, Math.min(1.0D,
                                     (tick - nova.chargeEndTick()) / (double) StarlessNova.FALL_TICKS));
-                    // 20 tick 加速坠落期以 TailOffset 指向起点 nova.start()，由 fd_starless_effect 渲染弓形激波与三层虚空烈焰长彗尾
+                    // 20 tick 加速坠落期以 TailOffset 指向起点 nova.start()，由 fd_starless_effect 渲染炽烈恒星核、弓形激波与三层虚空烈焰长彗尾
                     Vec3 novaTail = charging ? Vec3.ZERO : nova.start().subtract(center);
                     effects.add(new Effect(center.subtract(origin), novaTail, age,
                             StarlessNova.VISUAL_RADIUS, seed, 1, current == session && selected == StarlessNova.TARGET,
@@ -557,10 +552,18 @@ public final class StarlessConstellationRenderer {
                         }
                     }
                     if (charging) {
-                        for (int index : session.activationOrder())
-                            if ((session.activeMask() & (1 << index)) != 0)
-                                addBeam(effects, session.stars().get(index).position(tick), center, origin, camera, age, owner, 0.12F, 1.4F,
-                                        session.stars().get(index).seed());
+                        // 移除呆板地面折线与直线光束，改由每颗被斩碎星辰腾空而起，沿优美三维螺旋弧线盘旋飞入超新星正中心
+                        for (int index : session.activationOrder()) {
+                            if ((session.activeMask() & (1 << index)) == 0) continue;
+                            StarlessStar star = session.stars().get(index);
+                            float actAge = Math.max(0.0F, (float) ((tick - ACTIVATIONS.getOrDefault(
+                                    new Activation(session.castId(), index, star.birthTick()),
+                                    (long) tick - 2000)) / 20.0D));
+                            if (actAge < 2.05F) {
+                                addSpiralArc(effects, star.position(tick), center, origin, camera, age, actAge, owner,
+                                        0.16F, 1.35F, star.seed());
+                            }
+                        }
                     }
                 }
             }
@@ -573,16 +576,23 @@ public final class StarlessConstellationRenderer {
         return effects;
     }
 
-    private static void addBeam(List<Effect> effects, Vec3 start, Vec3 end, Vec3 origin, Vec3 camera,
-            float age, boolean owner, float width, float opacity, float seed) {
+    private static void addSpiralArc(List<Effect> effects, Vec3 start, Vec3 end, Vec3 origin, Vec3 camera,
+            float age, float activationAge, boolean owner, float width, float opacity, float seed) {
         if (start.distanceToSqr(camera) > 160 * 160 && end.distanceToSqr(camera) > 160 * 160) return;
         effects.add(new Effect(start.subtract(origin), end.subtract(start), age, width, seed, opacity,
-                false, owner, 2, Vec3.ZERO, Vec3.ZERO, 1));
+                false, owner, 2, new Vec3(activationAge, 0.0D, 0.0D), Vec3.ZERO, 1));
     }
 
-    /** 按世界包围域裁剪片元覆盖面积；穿过近裁面或镜头进入体积时使用全屏，避免截断。 */
+    /** 按世界包围域裁剪片元覆盖面积；Mode 2 螺旋弧线动态覆盖最大外拱幅度，穿过近裁面或镜头进入体积时全屏防截断。 */
     private static boolean scissor(Effect effect, Matrix4f projection, int width, int height) {
-        double radius = effect.mode == 2 ? effect.radius * 8 : effect.radius * (effect.mode == 1 ? 1.4 : 1.8);
+        double radius;
+        if (effect.mode == 2) {
+            double chordLen = effect.tail.length();
+            double spiralBulge = Math.max(1.8D, Math.min(6.5D, chordLen * 0.16D));
+            radius = Math.max(effect.radius * 8.0D, spiralBulge + 2.4D);
+        } else {
+            radius = effect.radius * (effect.mode == 1 ? 1.4D : 1.8D);
+        }
         if (effect.mode == 0 && effect.power < 0.5F) radius = Math.max(radius, effect.right.z + 0.2);
         ScreenBounds bounds = projectedBounds(effect, projection, width, height, radius, 2);
         if (bounds == null) return false;

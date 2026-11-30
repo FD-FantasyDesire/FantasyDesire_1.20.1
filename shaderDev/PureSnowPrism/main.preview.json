@@ -205,8 +205,8 @@
       {
         "id": "collimated-beams",
         "preview": "components/collimated-beams.preview.json",
-        "start": 0.12,
-        "duration": 5.24,
+        "start": 0.0,
+        "duration": 5.36,
         "curves": {
           "PumpGain": {
             "interpolation": "smooth",
@@ -216,15 +216,19 @@
                 "value": 0.0
               },
               {
-                "time": 0.34,
+                "time": 0.12,
+                "value": 0.0
+              },
+              {
+                "time": 0.46,
                 "value": 1.25
               },
               {
-                "time": 0.5,
+                "time": 0.62,
                 "value": 1.0
               },
               {
-                "time": 5.24,
+                "time": 5.36,
                 "value": 1.0
               }
             ]
@@ -237,15 +241,15 @@
                 "value": 0.0
               },
               {
-                "time": 0.4,
+                "time": 0.52,
                 "value": 0.0
               },
               {
-                "time": 0.54,
+                "time": 0.66,
                 "value": 1.0
               },
               {
-                "time": 5.24,
+                "time": 5.36,
                 "value": 1.0
               }
             ]
@@ -258,15 +262,15 @@
                 "value": 0.0
               },
               {
-                "time": 1.98,
+                "time": 2.1,
                 "value": 0.0
               },
               {
-                "time": 2.34,
+                "time": 2.46,
                 "value": 1.0
               },
               {
-                "time": 5.24,
+                "time": 5.36,
                 "value": 1.0
               }
             ]
@@ -279,15 +283,15 @@
                 "value": 0.0
               },
               {
-                "time": 2.06,
+                "time": 2.18,
                 "value": 0.0
               },
               {
-                "time": 2.38,
+                "time": 2.5,
                 "value": 1.0
               },
               {
-                "time": 5.24,
+                "time": 5.36,
                 "value": 1.0
               }
             ]
@@ -300,15 +304,15 @@
                 "value": 0.0
               },
               {
-                "time": 4.38,
+                "time": 4.5,
                 "value": 0.0
               },
               {
-                "time": 5.16,
+                "time": 5.28,
                 "value": 1.0
               },
               {
-                "time": 5.24,
+                "time": 5.36,
                 "value": 1.0
               }
             ]
@@ -318,8 +322,8 @@
       {
         "id": "optical-flares",
         "preview": "components/optical-flares.preview.json",
-        "start": 0.15,
-        "duration": 5.21,
+        "start": 0.0,
+        "duration": 5.36,
         "curves": {
           "BeamIgnite": {
             "interpolation": "smooth",
@@ -329,15 +333,15 @@
                 "value": 0.0
               },
               {
-                "time": 0.37,
+                "time": 0.52,
                 "value": 0.0
               },
               {
-                "time": 0.52,
+                "time": 0.67,
                 "value": 1.0
               },
               {
-                "time": 5.21,
+                "time": 5.36,
                 "value": 1.0
               }
             ]
@@ -350,31 +354,31 @@
                 "value": 0.0
               },
               {
-                "time": 0.24,
+                "time": 0.39,
                 "value": 0.0
               },
               {
-                "time": 0.32,
+                "time": 0.47,
                 "value": 1.45
               },
               {
-                "time": 0.46,
+                "time": 0.61,
                 "value": 0.0
               },
               {
-                "time": 1.95,
+                "time": 2.1,
                 "value": 0.0
               },
               {
-                "time": 2.22,
+                "time": 2.37,
                 "value": 1.25
               },
               {
-                "time": 2.45,
+                "time": 2.6,
                 "value": 0.0
               },
               {
-                "time": 5.21,
+                "time": 5.36,
                 "value": 0.0
               }
             ]
@@ -387,15 +391,15 @@
                 "value": 0.0
               },
               {
-                "time": 1.95,
+                "time": 2.1,
                 "value": 0.0
               },
               {
-                "time": 2.31,
+                "time": 2.46,
                 "value": 1.0
               },
               {
-                "time": 5.21,
+                "time": 5.36,
                 "value": 1.0
               }
             ]
@@ -408,15 +412,15 @@
                 "value": 0.0
               },
               {
-                "time": 2.03,
+                "time": 2.18,
                 "value": 0.0
               },
               {
-                "time": 2.35,
+                "time": 2.5,
                 "value": 1.0
               },
               {
-                "time": 5.21,
+                "time": 5.36,
                 "value": 1.0
               }
             ]
@@ -429,15 +433,15 @@
                 "value": 0.0
               },
               {
-                "time": 4.35,
+                "time": 4.5,
                 "value": 0.0
               },
               {
-                "time": 5.15,
+                "time": 5.3,
                 "value": 1.0
               },
               {
-                "time": 5.21,
+                "time": 5.36,
                 "value": 1.0
               }
             ]

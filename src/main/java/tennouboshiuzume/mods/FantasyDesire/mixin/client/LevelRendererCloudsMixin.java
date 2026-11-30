@@ -11,9 +11,10 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import tennouboshiuzume.mods.FantasyDesire.client.compat.ShaderPackCompat;
 import tennouboshiuzume.mods.FantasyDesire.client.renderer.StarlessConstellationRenderer;
+import tennouboshiuzume.mods.FantasyDesire.client.renderer.TwinBladeMirrorRenderer;
 
 /**
- * 在无星之夜 32 格圆柱领域内平滑淡出并隐藏原版方块白云，防止白色云块挡在碎裂天穹空洞前方。
+ * 在无星之夜与双子核心 32 格天穹领域内平滑淡出并隐藏原版方块白云，防止白色云块挡在星海空洞与冲突双星前方。
  */
 @Mixin(LevelRenderer.class)
 public final class LevelRendererCloudsMixin {
@@ -33,7 +34,9 @@ public final class LevelRendererCloudsMixin {
             float partialTick, double camX, double camY, double camZ, CallbackInfo ci) {
         fantasydesire$cloudColorModified = false;
         if (ShaderPackCompat.isRenderingShadowPass()) return;
-        float strength = StarlessConstellationRenderer.currentSkyStrength();
+        float strength = Math.max(
+                StarlessConstellationRenderer.currentSkyStrength(),
+                TwinBladeMirrorRenderer.currentSkyStrength());
         if (strength <= 0.002F) return;
         if (strength >= 0.98F) {
             ci.cancel();

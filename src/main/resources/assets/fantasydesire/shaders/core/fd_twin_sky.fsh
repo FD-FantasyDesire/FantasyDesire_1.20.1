@@ -111,7 +111,7 @@ void main() {
     }
 
     // =========================================================================
-    // Layer 1 & 2: 天狼星 Sirius (1) 与猎户星 Orion (2) 的修长弧形流光彗尾
+    // Layer 1 & 2: 天狼星 Sirius (1) 与猎户星 Orion (2) 的修长弧形流光彗尾 + 柔和日冕外晕
     // =========================================================================
     if (vLayerKind == 1 || vLayerKind == 2) {
         bool isOrion = (vLayerKind == 2);
@@ -120,22 +120,28 @@ void main() {
 
         vec4 arc = texture(BladeArcSampler, vec2(fract(u * 2.2 - TimeSeconds * 1.65), clamp(1.0 - across * 0.86, 0.04, 0.96)));
 
-        float coreSpine = exp(-pow(across / 0.24, 2.0));
-        float softAura  = exp(-pow(across / 0.72, 2.0)) * pow(clamp(1.0 - across * across, 0.0, 1.0), 1.8);
-        float headHot   = exp(-u * 5.5);
-        float tailFade  = pow(1.0 - u, 1.35) * smoothstep(0.0, 0.03, u);
+        float edgeFade  = pow(clamp(1.0 - across * across, 0.0, 1.0), 2.2);
+        float coreSpine = exp(-pow(across / 0.135, 2.0));
+        float midCorona = exp(-pow(across / 0.34, 2.0)) * edgeFade;
+        float outerHalo = exp(-across * 3.8) * edgeFade;
+        float headHot   = exp(-u * 5.2);
+        float tailFade  = pow(1.0 - u, 1.32) * smoothstep(0.0, 0.03, u);
 
-        float streamDetail = 0.60 + 0.65 * (isOrion ? arc.g : arc.r) + 0.45 * arc.b;
-        float intensity = (coreSpine * 1.25 + softAura * 0.72 * streamDetail) * tailFade * vElemGain * horizonFade;
-        if (intensity < 0.003) discard;
+        float streamDetail = 0.62 + 0.62 * (isOrion ? arc.g : arc.r) + 0.42 * arc.b;
+        float coreWeight = coreSpine * 1.18 * tailFade * vElemGain * horizonFade;
+        float midWeight  = midCorona * 0.56 * streamDetail * tailFade * vElemGain * horizonFade;
+        float haloWeight = outerHalo * (0.34 + 0.24 * headHot) * pow(1.0 - u, 1.15) * smoothstep(0.0, 0.025, u) * vElemGain * horizonFade;
+        if (coreWeight + midWeight + haloWeight < 0.0025) discard;
 
         vec3 tailCol;
         if (isOrion) {
-            tailCol = orionGravityRamp(0.42 + coreSpine * 0.75 + headHot * 0.45) * intensity;
-            tailCol += SIRIUS_SOLAR_WHITE * (coreSpine * headHot * 0.65 * vElemGain * horizonFade);
+            tailCol = orionGravityRamp(0.46 + coreSpine * 0.72 + headHot * 0.42) * (coreWeight + midWeight);
+            tailCol += mix(ORION_DEEP_CRIMSON, ORION_PULSE_MAGENTA, 0.65 + 0.35 * headHot) * haloWeight;
+            tailCol += SIRIUS_SOLAR_WHITE * (coreSpine * headHot * 0.68 * vElemGain * horizonFade);
         } else {
-            tailCol = siriusCoronaRamp(0.46 + coreSpine * 0.78 + headHot * 0.45) * intensity;
-            tailCol += SIRIUS_SOLAR_WHITE * (coreSpine * headHot * 0.75 * vElemGain * horizonFade);
+            tailCol = siriusCoronaRamp(0.50 + coreSpine * 0.75 + headHot * 0.42) * (coreWeight + midWeight);
+            tailCol += mix(SIRIUS_ION_BLUE, SIRIUS_CORONA_CYAN, 0.65 + 0.35 * headHot) * haloWeight;
+            tailCol += SIRIUS_SOLAR_WHITE * (coreSpine * headHot * 0.76 * vElemGain * horizonFade);
         }
         fragColor = vec4(celestialRollOff(tailCol), 0.0);
         return;
@@ -159,9 +165,12 @@ void main() {
         vec3 deepHue    = isOrion ? ORION_DEEP_CRIMSON  : SIRIUS_ION_BLUE;
 
         if (!isCoreSpikes) {
-            float softGlow = exp(-rSq * 6.8) * softBoundary;
-            float innerBloom = exp(-rSq * 22.0);
-            vec3 haloCol = mix(deepHue, primaryHue, innerBloom) * (softGlow * 0.75 + innerBloom * 0.68);
+            float wideCorona = exp(-r * 3.8) * softBoundary;
+            float midGlow    = exp(-rSq * 10.5) * softBoundary;
+            float innerBloom = exp(-rSq * 32.0);
+            vec3 haloCol = mix(deepHue, primaryHue, clamp(midGlow * 0.80 + innerBloom * 0.45, 0.0, 1.0))
+                         * (wideCorona * 0.30 + midGlow * 0.42)
+                         + mix(primaryHue, SIRIUS_SOLAR_WHITE, 0.25) * (innerBloom * 0.34);
             haloCol *= vElemGain * horizonFade;
             if (max(haloCol.r, max(haloCol.g, haloCol.b)) < 0.002) discard;
             fragColor = vec4(celestialRollOff(haloCol), 0.0);
@@ -169,12 +178,13 @@ void main() {
         }
 
         vec4 starTex = texture(StarSampler, clamp(vElemUV, vec2(0.01), vec2(0.99)));
-        float stellarDisc = exp(-rSq * 56.0);
-        float coronaRing  = starTex.g * 0.48 * softBoundary;
-        float spikes      = pow(starTex.r, 1.15) * softBoundary;
+        float stellarDisc = exp(-rSq * 74.0);
+        float coreHalo    = exp(-rSq * 18.0) * softBoundary;
+        float coronaRing  = starTex.g * 0.36 * softBoundary;
+        float spikes      = pow(starTex.r, 1.24) * softBoundary;
 
-        vec3 starCol = SIRIUS_SOLAR_WHITE * (stellarDisc * 1.85 + pow(spikes, 2.0) * 0.75)
-                     + primaryHue * (spikes * 1.45 + coronaRing + starTex.b * 0.60 * softBoundary);
+        vec3 starCol = SIRIUS_SOLAR_WHITE * (stellarDisc * 1.35 + pow(spikes, 2.2) * 0.48)
+                     + primaryHue * (spikes * 1.25 + coronaRing + coreHalo * 0.34 + starTex.b * 0.38 * softBoundary);
         starCol *= vElemGain * horizonFade;
         if (max(starCol.r, max(starCol.g, starCol.b)) < 0.002) discard;
         fragColor = vec4(celestialRollOff(starCol), 0.0);
@@ -187,18 +197,24 @@ void main() {
     if (vElemAux < 1.5) {
         vec4 starTex = texture(StarSampler, clamp(vElemUV, vec2(0.01), vec2(0.99)));
         bool secondCross = (vElemAux > 0.5);
-        vec3 tint = secondCross ? ORION_PULSE_MAGENTA : SIRIUS_CORONA_CYAN;
-        float sharpSpike = pow(starTex.r, 1.18) * softBoundary;
-        vec3 em = SIRIUS_SOLAR_WHITE * (sharpSpike * 1.40 + exp(-rSq * 85.0) * 0.65)
-                + tint * (sharpSpike * 1.35 + starTex.g * 0.35 * softBoundary)
-                + CELESTIAL_CLASH_GOLD * (exp(-rSq * 60.0) * 0.28);
-        em *= vElemGain * horizonFade * 0.82;
+        vec3 tint    = secondCross ? ORION_PULSE_MAGENTA : SIRIUS_CORONA_CYAN;
+        vec3 deepCol = secondCross ? ORION_DEEP_CRIMSON  : SIRIUS_ION_BLUE;
+        float sharpSpike  = pow(starTex.r, 1.48) * softBoundary;
+        float softCorona  = exp(-r * 3.8) * softBoundary;
+        float innerGlow   = exp(-rSq * 26.0) * softBoundary;
+        float pinpoint    = exp(-rSq * 190.0);
+
+        vec3 em = SIRIUS_SOLAR_WHITE * (pow(sharpSpike, 1.7) * 0.72 + pinpoint * 0.56)
+                + tint * (sharpSpike * 1.24 + innerGlow * 0.20 + starTex.g * 0.24 * softBoundary)
+                + mix(deepCol, tint, clamp(innerGlow * 0.85, 0.0, 1.0)) * (softCorona * 0.28)
+                + CELESTIAL_CLASH_GOLD * (exp(-rSq * 58.0) * 0.30);
+        em *= vElemGain * horizonFade * 0.58;
         if (max(em.r, max(em.g, em.b)) < 0.002) discard;
         fragColor = vec4(celestialRollOff(em), 0.0);
         return;
     }
 
-    // 倾斜透视双新月星冕激波弧：严格收敛在 ellipR ≈ 0.46（最大外径 r < 0.60），绝不触碰 r = 1.0 边界！
+    // 倾斜透视双新月星冕激波弧：严格收敛在 ellipR ≈ 0.48（最大外径 r < 0.60），绝不触碰 r = 1.0 边界！
     bool isInnerArc = (vElemAux > 2.5);
     vec2 tiltedP = vec2(p.x * 1.12, p.y * 2.10);
     float ellipR = length(tiltedP);
@@ -206,14 +222,16 @@ void main() {
 
     float arcWidth = isInnerArc ? 0.105 : 0.082;
     float crescentMod = pow(0.5 + 0.5 * (isInnerArc ? -p.x : p.x) / max(r, 1e-4), 0.85);
-    float ringWave = exp(-pow((ellipR - 0.48) / arcWidth, 2.0))
-                   * pow(clamp(1.0 - ellipR / 0.92, 0.0, 1.0), 2.2)
-                   * (0.30 + 0.70 * crescentMod)
-                   * softBoundary;
+    float ringEnvelope = pow(clamp(1.0 - ellipR / 0.92, 0.0, 1.0), 2.2)
+                       * (0.30 + 0.70 * crescentMod)
+                       * softBoundary;
+    float ringWave = exp(-pow((ellipR - 0.48) / arcWidth, 2.0)) * ringEnvelope;
+    float ringHalo = exp(-pow((ellipR - 0.48) / (arcWidth * 2.25), 2.0)) * ringEnvelope;
 
     float angleMix = 0.5 + 0.5 * (p.x / max(r, 1e-4));
     vec3 ringCol = mix(SIRIUS_CORONA_CYAN, ORION_PULSE_MAGENTA, isInnerArc ? (1.0 - angleMix) : angleMix);
-    vec3 em = (ringCol * 1.12 + SIRIUS_SOLAR_WHITE * 0.42) * (ringWave * vElemGain * horizonFade * 0.92);
+    vec3 em = (ringCol * (ringWave * 1.08 + ringHalo * 0.36) + SIRIUS_SOLAR_WHITE * (ringWave * 0.40))
+            * (vElemGain * horizonFade * 0.90);
     if (max(em.r, max(em.g, em.b)) < 0.002) discard;
     fragColor = vec4(celestialRollOff(em), 0.0);
 }

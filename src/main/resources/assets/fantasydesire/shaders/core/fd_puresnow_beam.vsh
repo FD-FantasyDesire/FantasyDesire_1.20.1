@@ -28,6 +28,7 @@ out vec2 vBeamUV;
 out vec3 vTint;
 out float vEndFade;
 out float vExitZone;     // 0.0 = 命中前高压主喷流段, 0.0->1.0 = 射穿目标后穿出的分叉激流尾羽段！
+out float vAlongU;       // 沿光束归一化进度 (0=喷口高压端 .. 1=终点)
 flat out int vKind;      // 0=高压喷射激流主面, 1=正交喷流飞翼, 2=星冕轨环/源光丝, 3=全长不断裂螺旋激流彩带
 flat out float vRainbow;
 flat out float vGain;
@@ -60,7 +61,7 @@ vec4 getTarget(int i) {
 }
 
 void discardVert() {
-    vBeamUV = vec2(0.0); vTint = vec3(0.0); vEndFade = 1.0; vExitZone = 0.0;
+    vBeamUV = vec2(0.0); vTint = vec3(0.0); vEndFade = 1.0; vExitZone = 0.0; vAlongU = 0.5;
     vKind = 0; vRainbow = 0.0; vGain = 0.0; vPinch = 0.0; vSlotSeed = 0.0;
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
 }
@@ -86,7 +87,6 @@ vec3 evalJetPoint(vec3 effStart, vec3 axis, vec3 side, vec3 up, float totalLen,
 
     // 喷口高压收束 -> 高速马赫激波节奔涌 -> 射穿目标瞬间激流炸开鼓包 -> 穿出段锥形喷射收尖！
     float nozzle = mix(0.45, 1.05, smoothstep(0.0, 0.09, u));
-    float surgeFreq = 2.5 + floor(h2 * 3.0);
     float surgeSpd  = 8.5 + h3 * 5.5;
     float machSurge = 0.86 + 0.32 * pow(0.5 + 0.5 * sin(worldDist * 0.85 * (0.8 + 0.4 * h1) - Time * surgeSpd + h3 * 6.0), 1.8);
 
@@ -147,7 +147,8 @@ bool emitJetTorrent(vec3 startP, vec3 hitEndP, float overshoot, int seg, int seg
         vec3 toEye = CameraPosition - center;
         vec3 perp = cross(localTang, toEye);
         float pLen = length(perp);
-        lateral = (pLen > 1e-4 ? perp / pLen : side) * (hw * 1.95);
+        // 适度克制放宽激光主面横向包络 (1.95 -> 2.95)，仅紧贴深靛墨描边外侧渲染柔和激光辉光，清爽不泛滥！
+        lateral = (pLen > 1e-4 ? perp / pLen : side) * (hw * 2.95);
     } else {
         float rot = Time * (2.6 + puresnowHash01(slotKey) * 2.0) + slotKey;
         lateral = (side * cos(rot) + up * sin(rot)) * (hw * 1.30);
@@ -171,71 +172,46 @@ void main() {
     float pinchBoost = smoothstep(0.05, 0.55, ShutterClose) * (1.0 - smoothstep(0.65, 0.98, ShutterClose));
 
     // -------------------------------------------------------------------------
-    // 1. copyId = 0..48 : 倾角七曜浑仪星冕轨环 (0..27) + 7 道纯白辐条源光丝 (28..48)
+    // 1. copyId = 0..48 : 倾角七曜浑仪星冕外圈轨环 (0..27)；28..48 原中心辐射连线已移除！
     // -------------------------------------------------------------------------
     if (copyId < 49) {
         float pGain = clamp(PumpGain, 0.0, 1.5) * closeFade;
-        if (pGain <= 0.004) { discardVert(); return; }
+        if (copyId >= 28 || pGain <= 0.004) { discardVert(); return; }
 
-        if (copyId < 28) {
-            int sector = copyId / 4;
-            int subSeg = copyId % 4;
-            vec3 v0 = getSource(sector) - OrbitCenter;
-            vec3 v1 = getSource((sector + 1) % 7) - OrbitCenter;
-            float r0 = max(length(v0), 0.1);
-            float r1 = max(length(v1), 0.1);
+        int sector = copyId / 4;
+        int subSeg = copyId % 4;
+        vec3 v0 = getSource(sector) - OrbitCenter;
+        vec3 v1 = getSource((sector + 1) % 7) - OrbitCenter;
+        float r0 = max(length(v0), 0.1);
+        float r1 = max(length(v1), 0.1);
 
-            float tA = float(subSeg) / 4.0;
-            float tB = float(subSeg + 1) / 4.0;
-            vec3 dirA = normalize(mix(v0 / r0, v1 / r1, tA));
-            vec3 dirB = normalize(mix(v0 / r0, v1 / r1, tB));
-            float ringCollapse = mix(1.0, 0.04, smoothstep(0.10, 0.92, ShutterClose));
-            vec3 ptA = OrbitCenter + dirA * (mix(r0, r1, tA) * ringCollapse);
-            vec3 ptB = OrbitCenter + dirB * (mix(r0, r1, tB) * ringCollapse);
+        float tA = float(subSeg) / 4.0;
+        float tB = float(subSeg + 1) / 4.0;
+        vec3 dirA = normalize(mix(v0 / r0, v1 / r1, tA));
+        vec3 dirB = normalize(mix(v0 / r0, v1 / r1, tB));
+        float ringCollapse = mix(1.0, 0.04, smoothstep(0.10, 0.92, ShutterClose));
+        vec3 ptA = OrbitCenter + dirA * (mix(r0, r1, tA) * ringCollapse);
+        vec3 ptB = OrbitCenter + dirB * (mix(r0, r1, tB) * ringCollapse);
 
-            vec3 mid = (ptA + ptB) * 0.5;
-            vec3 tang = ptB - ptA;
-            if (length(tang) < 1e-4) { discardVert(); return; }
-            vec3 perp = cross(tang, CameraPosition - mid);
-            float pLen = length(perp);
-            perp = pLen > 1e-5 ? perp / pLen : vec3(0.0, 1.0, 0.0);
+        vec3 mid = (ptA + ptB) * 0.5;
+        vec3 tang = ptB - ptA;
+        if (length(tang) < 1e-4) { discardVert(); return; }
+        vec3 perp = cross(tang, CameraPosition - mid);
+        float pLen = length(perp);
+        perp = pLen > 1e-5 ? perp / pLen : vec3(0.0, 1.0, 0.0);
 
-            vec3 wp = mix(ptA, ptB, along) + perp * (across * 0.032);
-            float arcU = (float(copyId) + along) / 28.0;
-            vBeamUV = vec2(arcU * 7.0, across);
-            vTint = mix(PURESNOW_WHITE, mix(puresnowWavelength(sector), puresnowWavelength((sector + 1) % 7), mix(tA, tB, along)), 0.42);
-            vEndFade = 1.0;
-            vExitZone = 0.0;
-            vKind = 2;
-            vRainbow = 0.0;
-            vGain = pGain * 0.85;
-            vPinch = pinchBoost;
-            vSlotSeed = float(sector) * 0.17;
-            gl_Position = ProjMat * (ModelViewMat * vec4(wp, 1.0));
-            return;
-        }
-
-        int pIdx = copyId - 28;
-        int slot = pIdx / 3;
-        int seg  = pIdx % 3;
-        vec3 prismPos = getSource(slot);
-        vec3 pumpEnd = mix(OrbitCenter, prismPos, clamp(pGain, 0.0, 1.0));
-        vec3 wp;
-        float uCoord, exZ;
-        if (!emitJetTorrent(OrbitCenter, pumpEnd, 0.0, seg, 3, 0, 0.042, along, across, 0.45, ShutterClose, float(slot) + 31.0, 0.02, wp, uCoord, exZ)) {
-            discardVert();
-            return;
-        }
-
-        vBeamUV = vec2(uCoord * 2.0, across);
-        vTint = mix(PURESNOW_WHITE, LENS_CHAMPAGNE_GOLD, 0.25);
-        vEndFade = smoothstep(0.0, 0.12, uCoord);
+        vec3 wp = mix(ptA, ptB, along) + perp * (across * 0.032);
+        float arcU = (float(copyId) + along) / 28.0;
+        vBeamUV = vec2(arcU * 7.0, across);
+        vTint = mix(PURESNOW_WHITE, mix(puresnowWavelength(sector), puresnowWavelength((sector + 1) % 7), mix(tA, tB, along)), 0.42);
+        vEndFade = 1.0;
         vExitZone = 0.0;
+        vAlongU = arcU;
         vKind = 2;
         vRainbow = 0.0;
-        vGain = pGain * 0.70;
+        vGain = pGain * 0.85;
         vPinch = pinchBoost;
-        vSlotSeed = float(slot) * 0.23;
+        vSlotSeed = float(sector) * 0.17;
         gl_Position = ProjMat * (ModelViewMat * vec4(wp, 1.0));
         return;
     }
@@ -246,7 +222,7 @@ void main() {
     }
 
     // -------------------------------------------------------------------------
-    // 2. copyId = 49..188 : 7 道高压喷射激流束（单色直束自动射穿目标并向后喷出 1.75 格分叉尾流！）
+    // 2. copyId = 49..188 : 7 道高压喷射激流束
     // -------------------------------------------------------------------------
     if (copyId < 189) {
         int id = copyId - 49;
@@ -269,7 +245,6 @@ void main() {
         vec3 curEnd = mix(src, dynEntry, 1.0 - pow(1.0 - slotIgnite, 3.0));
 
         bool joinsLens = (getMeeting(slot).w > 0.5) || (OrbitSim > 0.5 && Focus * RainbowActive > 0.35);
-        // Target.w = 1.0 + overshootBlocks；直射敌人的单色激流贯穿目标穿出一小段距离！
         float overshoot = joinsLens ? 0.0 : max(tgt.w - 1.0, 0.0) * slotIgnite;
 
         float slotKey = Seed * 0.71 + float(slot + 1) * 11.3;
@@ -287,8 +262,10 @@ void main() {
         float totalLen = max(length(curEnd - src) + overshoot, 0.25);
         vBeamUV = vec2(uCoord * totalLen * (0.52 + 0.18 * puresnowHash01(slotKey)), across);
         vTint = puresnowWavelength(slot);
-        vEndFade = smoothstep(0.0, 0.04, uCoord) * (joinsLens ? 1.0 : (1.0 - smoothstep(0.75, 1.0, exitZ) * 0.75));
+        float joinAtten = 1.0 - smoothstep(0.78, 1.0, uCoord) * 0.45;
+        vEndFade = smoothstep(0.0, 0.04, uCoord) * (joinsLens ? joinAtten : (1.0 - smoothstep(0.75, 1.0, exitZ) * 0.75));
         vExitZone = exitZ;
+        vAlongU = uCoord;
         vKind = (plane == 0) ? 0 : 1;
         vRainbow = 0.0;
         vGain = slotIgnite * closeFade * (plane == 0 ? 1.05 : 0.76);
@@ -299,7 +276,7 @@ void main() {
     }
 
     // -------------------------------------------------------------------------
-    // 3. copyId = 189..412 : 合束/完整虹色高压主喷射激流（射穿目标并向后暴烈穿出 2.0~2.65 格激流尾羽！）
+    // 3. copyId = 189..412 : 合束/完整虹色高压主喷射激流
     // -------------------------------------------------------------------------
     if (copyId < 413) {
         int id = copyId - 189;
@@ -361,6 +338,7 @@ void main() {
         vTint = tint;
         vEndFade = smoothstep(0.0, 0.04, uCoord) * (1.0 - smoothstep(0.72, 1.0, exitZ) * 0.78);
         vExitZone = exitZ;
+        vAlongU = uCoord;
         vKind = (plane == 0) ? 0 : 1;
         vRainbow = rbFlag;
         vGain = activeGain * closeFade * (plane == 0 ? 1.15 : 0.82);
@@ -371,7 +349,7 @@ void main() {
     }
 
     // -------------------------------------------------------------------------
-    // 4. copyId = 413..700 : 全距离不断裂 6 股螺旋激流彩带（一并射穿目标并在穿出段向外张开喷流尾花！）
+    // 4. copyId = 413..700 : 全距离不断裂 6 股螺旋激流彩带
     // -------------------------------------------------------------------------
     int hid = copyId - 413;
     if (hid >= 288) { discardVert(); return; }
@@ -426,7 +404,6 @@ void main() {
 
         float exUk = uHit < 0.995 ? clamp((uk - uHit) / max(1.0 - uHit, 0.015), 0.0, 1.0) : 0.0;
         float startCap = smoothstep(0.0, min(0.45, rbExtent * 0.20), dk);
-        // 穿出目标后螺旋激流先略微向外炸开飞溅 (1.0 + 0.55*exUk)，随后迅速削尖消散！
         float exitSpray = (1.0 + 0.55 * exUk) * (1.0 - smoothstep(0.25, 1.0, exUk));
         float endEnv = startCap * (uHit < 0.995 ? exitSpray : (1.0 - smoothstep(rbExtent - 0.55, rbExtent, dk)));
         if (k == 0) spiralEnv = clamp(endEnv, 0.0, 1.4);
@@ -444,7 +421,8 @@ void main() {
     perp = pLen > 1e-5 ? perp / pLen : rbSide;
 
     float worldAlong = alongU * rbExtent;
-    float ribbonW = (isWhiteAccent ? 0.046 : (0.058 + 0.028 * rHash2)) * min(spiralEnv, 1.0) * pinch;
+    // 克制放宽螺旋彩带承载宽度 (1.82x)，仅赋予清爽紧致的微辉光
+    float ribbonW = (isWhiteAccent ? 0.084 : (0.105 + 0.050 * rHash2)) * min(spiralEnv, 1.0) * pinch;
     vec3 wp = spiralPts[0] + perp * (across * ribbonW);
 
     vBeamUV = vec2(worldAlong * 0.55, across);
@@ -453,6 +431,7 @@ void main() {
         : puresnowCelSpectrum(float(strand) / 5.0 + worldAlong * 0.065 - Time * 0.35);
     vEndFade = clamp(spiralEnv, 0.0, 1.0);
     vExitZone = exitZ;
+    vAlongU = alongU;
     vKind = 3;
     vRainbow = isWhiteAccent ? 0.0 : 1.0;
     vGain = rbPower * (isWhiteAccent ? 1.05 : 1.18);

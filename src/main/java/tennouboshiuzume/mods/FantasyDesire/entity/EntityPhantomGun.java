@@ -59,11 +59,11 @@ public class EntityPhantomGun extends Entity {
     public boolean isOverclocked() { return level().getGameTime() < overclockUntil(); }
     public int color() { return slot() >= 2 ? (isOverclocked() ? 0xFF0000 : 0xFF8800) : modeB() ? 0x99FF00 : 0x00FFFF; }
     public static Vec3 anchor(LivingEntity owner, int slot) {
-        double side = (slot % 2 == 0 ? 1 : -1) * (slot < 2 ? 0.85 : 0.65);
-        double height = slot < 2 ? owner.getBbHeight() * 0.75 : owner.getBbHeight() + 0.35;
-        return owner.position().add(new Vec3(side, height, -0.15).yRot((float) Math.toRadians(-owner.yBodyRot)));
+        return tennouboshiuzume.mods.FantasyDesire.specialeffects.effects.gunblade.SmartPistolRigMath.slotAnchorWorld(owner, slot);
     }
-    public Vec3 muzzle(Vec3 direction) { return position().add(direction.normalize().scale(0.55)); }
+    public Vec3 muzzle(Vec3 direction) {
+        return tennouboshiuzume.mods.FantasyDesire.specialeffects.effects.gunblade.SmartPistolRigMath.muzzleWorld(position(), direction);
+    }
     public void aim(Vec3 direction) {
         if (direction.lengthSqr() < 1e-12) return;
         setYRot((float) Math.toDegrees(Math.atan2(-direction.x, direction.z)));
